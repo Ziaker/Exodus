@@ -8,6 +8,7 @@
 - **Magias dos Animais (D-140 — este documento):** **Arte Egípcia Animada 100% 2D** (`AQUA`, `CRYO`, `VENO`/`TOXI`, `LEAF`).
 
 **Referência HTML canônica aprovada:** [`docs/vfx_refs/animal_egyptian/animal_elements_vfx_canon.html`](vfx_refs/animal_egyptian/animal_elements_vfx_canon.html) ([`README`](vfx_refs/animal_egyptian/README.md))  
+**Prompts faseados de implementação (Claude / Agentes):** [`docs/CLAUDE_PROMPTS_D140_D141.md`](CLAUDE_PROMPTS_D140_D141.md)  
 **Delegação elemental (D-138):** [`docs/MAESTO_UNIVERSE_AUDIT.md`](MAESTO_UNIVERSE_AUDIT.md) (§4.5 e §7)  
 **Lore egípcia / Daemas Tier 4 (D-127):** [`docs/ART_DIRECTION.md`](ART_DIRECTION.md) (§1)
 

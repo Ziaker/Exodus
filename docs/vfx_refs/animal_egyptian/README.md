@@ -3,6 +3,7 @@
 **Decisões:** D-140 · D-141 · 2026-11-27/28 (validação visual + nomenclatura egípcia + 4 mecânicas enxutas aprovadas pelo criador)  
 **Arquivo canônico único:** [`animal_elements_vfx_canon.html`](animal_elements_vfx_canon.html)  
 **Documento de estética, catálogo & implementação:** [`docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`](../../ANIMAL_EGYPTIAN_VFX_STYLE.md)  
+**Prompts faseados de implementação (Claude / Agentes):** [`docs/CLAUDE_PROMPTS_D140_D141.md`](../../CLAUDE_PROMPTS_D140_D141.md)  
 **Regras relacionadas:** [`docs/NON_PRAYER_VFX_STYLE.md`](../../NON_PRAYER_VFX_STYLE.md) (D-125 / D-137) · [`docs/PRAYER_VFX_RULE.md`](../../PRAYER_VFX_RULE.md) (D-113) · [`docs/DECISIONS.md`](../../DECISIONS.md) (D-138 / D-140 / D-141)
 
 > [!IMPORTANT]
