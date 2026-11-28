@@ -1,10 +1,10 @@
 # Banco de Vocabulário Mágico Hebraico — EXODUS (D-116)
 
-**Status:** **BANCO DE REFERÊNCIA / CANDIDATOS PARA USO EVENTUAL** (D-116 · 2026-11-26).  
+**Status:** **BANCO DE REFERÊNCIA / CANDIDATOS PARA USO EVENTUAL** (D-116 · 2026-11-26), com **Hineni confirmado narrativamente para Yoch na D-144**; custos, alcance e implementação continuam pendentes.  
 **Índice canônico:** [`docs/DECISIONS.md`](DECISIONS.md) · **GDD:** [`docs/GDD.md`](GDD.md) (§9 e Apêndice A) · **Combate:** [`docs/COMBAT_SPEC.md`](COMBAT_SPEC.md) (§Reza) · **Regra VFX:** [`docs/PRAYER_VFX_RULE.md`](PRAYER_VFX_RULE.md) (D-113).
 
 > [!NOTE]
-> Este documento registra ideias, nomes hebraicos e direções conceituais para **uso futuro/eventual** em EXODUS. **Nenhum item novo listado aqui está implementado nem possui custos, fórmulas, usuários autorizados ou regras de desbloqueio definidos**, salvo as **11 rezas já canônicas** (D-048, D-107, D-112, D-115). A associação entre palavras hebraicas e efeitos mágicos é autoral, e não uma atribuição de poderes presente na Bíblia.
+> Este documento registra ideias, nomes hebraicos e direções conceituais para **uso futuro/eventual** em EXODUS. **Nenhum item novo listado aqui está implementado nem possui custos, fórmulas ou regras de desbloqueio definidos**, salvo as **11 rezas já canônicas** (D-048, D-107, D-112, D-115). **D-144:** Hineni deixou de ser apenas candidato **na narrativa**: Yoch é usuário confirmado para possibilitar a saída dos companheiros das dungeons dos anjos; não há autorização de implementar custos, desbloqueio, VFX ou regras do teleporte. A associação entre palavras hebraicas e efeitos mágicos é autoral, e não uma atribuição de poderes presente na Bíblia.
 
 ---
 
@@ -25,8 +25,9 @@ Qualquer adição futura deve respeitar as rezas já implementadas em `scripts/c
 
 * **Hineni** (*Here I am · Eis-me aqui*) — referência à resposta de Moisés diante da sarça ardente (Êxodo 3:4). Grafia recomendada: **Hineni** (não *Hireni*).
 * **Conceito:** magia de exploração / retorno espacial. Não significa literalmente "teleporte", mas a **manifestação da própria presença em outro lugar**.
+* **D-144 — CÂNONE NARRATIVO:** Yoch permanece do lado de fora das dungeons dos anjos para conjurar **Hineni** e possibilitar a saída dos demais. **Sem implementação aprovada** nesta decisão; funcionamento preciso, custo, destinos e interação com a party ainda estão pendentes.
 * **Sugestão visual (pendente de aprovação/lore):** o conjurador se desfaz em letras hebraicas que desaparecem progressivamente até o corpo se reconstituir no destino, dialogando com os efeitos de absorção (D-052) e a regra tipográfica das rezas (D-113).
-  * *Nota de lore pendente:* decidir se apenas humanos (Yoch/Reza) usam magia hebraica ou se Deviron (Fallen) também pode usar *Hineni*/vocabulário hebraico.
+  * *Nota de lore pendente (atualizada pela D-144):* Yoch usa **Hineni** na narrativa. Permanece pendente se Deviron (Fallen) também pode usar *Hineni*/vocabulário hebraico.
 
 ---
 
@@ -36,7 +37,7 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 
 | Nome | Hebraico | Significado | Efeito proposto | Status |
 |---|---|---|---|---|
-| **Hineni** | הִנֵּנִי | Eis-me aqui | Teleporte para outros pontos do mapa. | Candidato |
+| **Hineni** | הִנֵּנִי | Eis-me aqui | Teleporte para saída das dungeons dos anjos por Yoch (D-144); demais destinos propostos ainda pendentes. | Cânone narrativo; não implementado |
 | **Shuv** | שׁוּב | Retornar | Retorno à entrada da dungeon. | Candidato |
 | **Zakhar** | זָכַר | Lembrar | Memoriza uma localização para retorno posterior. | Candidato |
 | **Ot** | אוֹת | Sinal | Cria uma marca espiritual no ambiente. | Candidato |
