@@ -774,12 +774,21 @@ func shop_rerolls() -> int:
 ## Relíquia à venda no estrato (semente + estrato; evita repetir relíquias já obtidas).
 func shop_relic(slot: int = 0) -> String:
 	var s := SurvivalState.data()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271 + shop_rerolls() * 104_729) % 2147483647
-	var pick := SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 2)
-	if pick.size() <= slot:
+	# D-143: as 2 relíquias da prateleira são sorteadas uma vez por "estrato:rerolls" e guardadas;
+	# antes, comprar a primeira mudava o sorteio e trocava a segunda na frente do jogador.
+	var key := "%d:%d" % [SurvivalState.stratum(), shop_rerolls()]
+	var offers: Dictionary = s.get("shop_offers", {})
+	var pick: Array = offers.get(key, [])
+	if not offers.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271 + shop_rerolls() * 104_729) % 2147483647
+		pick = SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 2)
+		var saved := offers.duplicate()
+		saved[key] = pick
+		SurvivalState.patch({"shop_offers": saved})
+	if pick.size() <= slot or (s.get("relics", []) as Array).has(String(pick[slot])):
 		return ""
-	return pick[slot]
+	return String(pick[slot])
 
 
 func relic_price() -> int:
@@ -882,6 +891,9 @@ func event_options() -> Array[Dictionary]:
 		"pilgrim":
 			var gifts: Array[Dictionary] = []
 			var st := SurvivalState.data()
+			# Uma dívida por vez: um segundo pagamento apagaria o peregrino que ainda vai voltar.
+			if not (st.get("pilgrim", {}) as Dictionary).is_empty():
+				return [{"id": "leave", "label": "LEAVE (ANOTHER PILGRIM OWES YOU)"}]
 			for item_id in SurvivalState.ITEM_KEYS:
 				if int(st.get(item_id, 0)) > 0 and gifts.size() < 3:
 					gifts.append({"id": "give:" + item_id, "label": "GIVE %s" % String(SurvivalData.shop_item(item_id).get("name", item_id.to_upper()))})
@@ -999,6 +1011,7 @@ func _confirm_fortune_event(id: String) -> bool:
 			else:
 				var foe := SurvivalFortune.stratum_foe(run_seed, stratum, String(active_event.id)) + SurvivalFortune.ELITE_TAG
 				_finish_event("Its guardian wakes!")
+				_pending_advantage = "normal"
 				_begin_battle({"id": foe})
 			return true
 		"bet":
@@ -1042,6 +1055,7 @@ func _confirm_fortune_event(id: String) -> bool:
 			var room_id := String(active_event.id)
 			close_event()
 			SurvivalState.patch({"challenge": {"id": room_id, "wave": 0, "waves": waves}})
+			_pending_advantage = "normal"
 			_begin_battle({"id": "%s@challenge0" % waves[0]})
 			return true
 		"unlock":
@@ -3072,6 +3086,7 @@ func _interact_prop(prop: Dictionary) -> bool:
 		if bool(prop.get("mimic", false)):
 			show_notice("MIMIC! The chest bares its teeth.")
 			SurvivalState.patch({"encounter_extra": {"mimic_chest": cid}})
+			_pending_advantage = "normal"
 			_begin_battle({"id": SurvivalFortune.stratum_foe(int(s.get("seed", 1)), SurvivalState.stratum(), cid) + SurvivalFortune.MIMIC_TAG})
 			return true
 		var loot := SurvivalProps.roll_chest_loot(

@@ -499,6 +499,9 @@ static func floater_eye_def() -> Dictionary:
 static func floater_eye_count(seed: int, id: String) -> int:
 	if seed < 0 or id.is_empty() or is_floater_eye_id(id) or SurvivalStrata.is_warden(id):
 		return 0
+	# D-143 (7): o demônio tesouro anda e luta sozinho.
+	if SurvivalFortune.is_treasure(seed, id):
+		return 0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (absi(seed) * 1009 + absi(id.hash()) * 37 + FLOATER_EYE_SALT) % 2147483647
 	if rng.randf() >= FLOATER_EYE_CHANCE:

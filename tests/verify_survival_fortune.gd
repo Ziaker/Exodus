@@ -44,6 +44,7 @@ func _run() -> void:
 	await _test_battle_moon_dread()
 	await _test_battle_mimic_sarcophagus()
 	await _test_battle_challenge()
+	await _test_audit_fixes()
 
 	_check(ProgressStore.load_gains() == gains_before, "Campaign ProgressStore untouched")
 	SurvivalState.clear()
@@ -681,7 +682,8 @@ func _test_battle_treasure() -> void:
 	var tid := SurvivalFortune.treasure_of(seed, 1)
 	# Foge no fim da 3ª rodada e some do mapa sem render nada.
 	SurvivalState.reset()
-	SurvivalState.patch({"seed": seed, "encounter_id": tid, "encounter_instance": tid, "battles": 3})
+	SurvivalState.patch({"seed": seed, "encounter_id": tid, "encounter_instance": tid, "battles": 3,
+		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 40}})
 	var b := _battle()
 	_check(await _wait_mode(b, "plan"), "treasure battle starts")
 	_check(b.treasure_fight and b.encounter_ids.size() == 1, "7: the treasure fights alone")
@@ -704,7 +706,8 @@ func _test_battle_treasure() -> void:
 	await process_frame
 	# Derrotado: 5x a Macca média ou 1 relíquia.
 	SurvivalState.reset()
-	SurvivalState.patch({"seed": seed, "encounter_id": tid, "encounter_instance": tid, "battles": 3})
+	SurvivalState.patch({"seed": seed, "encounter_id": tid, "encounter_instance": tid, "battles": 3,
+		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 40}})
 	b = _battle()
 	_check(await _wait_mode(b, "plan"), "treasure battle 2 starts")
 	foe = _foe(b)
@@ -759,7 +762,8 @@ func _test_battle_mimic_sarcophagus() -> void:
 	var lay := SurvivalStrata.layout(12, 1)
 	var chest: Dictionary = lay.chests.filter(func(c: Dictionary) -> bool: return String(c.tier) == "normal")[0]
 	SurvivalState.patch({"seed": 12, "encounter_id": "pixie", "encounter_instance": "pixie@mimic",
-		"encounter_extra": {"mimic_chest": String(chest.id)}, "battles": 3})
+		"encounter_extra": {"mimic_chest": String(chest.id)}, "battles": 3,
+		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 40}})
 	var b := _battle()
 	_check(await _wait_mode(b, "plan"), "mimic battle starts")
 	var foe := _foe(b)
@@ -810,4 +814,74 @@ func _test_battle_challenge() -> void:
 	_check((SurvivalState.data().relics as Array).size() == relics_before + 1, "3.3 prize: 1 relic")
 	_check(String(Engine.get_meta(b.DUNGEON_RETURN_META, "")) == SurvivalData.WORLD_SCENE, "after the last wave, back to the map")
 	b.queue_free()
+	await process_frame
+
+
+# ------------------------------------------------------------------ auditoria 2026-11-28
+
+func _test_audit_fixes() -> void:
+	# A + B: a relíquia extra do MARKET não muda ao comprar a primeira nem volta depois de recarregar.
+	SurvivalState.reset()
+	SurvivalState.patch({"seed": 2024, "stratum": 2, "macca": 5000, "cell": [12, 10]})
+	_choose(2, "market", "gilded")
+	var w := await _world()
+	var rows: Array[Dictionary] = w.shop_rows()
+	var first := ""
+	var second := ""
+	for r in rows:
+		if String(r.kind) == "relic":
+			first = String(r.id)
+		elif String(r.kind) == "relic2":
+			second = String(r.id)
+	_check(not first.is_empty() and not second.is_empty(), "audit: MARKET shows 2 relics")
+	w.shop_open = true
+	w.shop_index = rows.map(func(r: Dictionary) -> String: return String(r.kind)).find("relic")
+	w.confirm_shop()
+	var still: Array = w.shop_rows().filter(func(r: Dictionary) -> bool: return String(r.kind) == "relic2")
+	_check(still.size() == 1 and String(still[0].id) == second, "audit: buying the first relic keeps the second (%s)" % second)
+	w.shop_index = w.shop_rows().map(func(r: Dictionary) -> String: return String(r.kind)).find("relic2")
+	w.confirm_shop()
+	w.queue_free()
+	await process_frame
+	SurvivalState.save_to_file()
+	_check(SurvivalState.load_from_file(), "audit: save with market_relic_sold reloads")
+	_check((SurvivalState.data().market_relic_sold as Array).has(2), "audit: market_relic_sold is int after load")
+	w = await _world()
+	_check(not w.shop_rows().any(func(r: Dictionary) -> bool: return String(r.kind) == "relic2"),
+			"audit: the bought extra relic does not come back after reloading")
+	_check(not w.shop_rows().any(func(r: Dictionary) -> bool: return (SurvivalState.data().relics as Array).has(String(r.id)) and String(r.kind).begins_with("relic")),
+			"audit: the shop never sells a relic you already own")
+	# C: uma dívida de peregrino por vez.
+	SurvivalState.patch({"pilgrim": {"from": 1, "paid": true}, "bead": 3})
+	_event_npc(w, "pilgrim")
+	var opts: Array[Dictionary] = w.event_options()
+	_check(opts.size() == 1 and String(opts[0].id) == "leave", "audit: a second pilgrim cannot overwrite the debt")
+	w.close_event()
+	w.queue_free()
+	await process_frame
+	# D: o tesouro nunca anda com Floater Eyes.
+	var with_eyes := 0
+	for seed in 2000:
+		for st in range(1, SurvivalStrata.COUNT + 1):
+			var t := SurvivalFortune.treasure_of(seed, st)
+			if not t.is_empty() and SurvivalData.floater_eye_count(seed, t) > 0:
+				with_eyes += 1
+	_check(with_eyes == 0, "audit: treasure never has Floater Eyes on the map")
+	# E: a iniciativa do último passo não vaza para o mímico.
+	var mseed := -1
+	for seed in 400:
+		var lay := SurvivalStrata.layout(seed, 1)
+		if lay.chests.any(func(c: Dictionary) -> bool: return bool(c.mimic)):
+			mseed = seed
+			break
+	_check(mseed >= 0, "audit: found a seed with a mimic")
+	SurvivalState.reset()
+	SurvivalState.patch({"seed": mseed})
+	w = await _world()
+	var mimic: Dictionary = w.chests.filter(func(c: Dictionary) -> bool: return bool(c.mimic))[0]
+	w._pending_advantage = "enemy"
+	w._interact_prop(mimic)
+	_check(String(SurvivalState.data().encounter_advantage) == "normal", "audit: mimic fight starts without a stale ambush")
+	_check(SurvivalFortune.tag_of(String(SurvivalState.data().encounter_instance)) == SurvivalFortune.MIMIC_TAG, "audit: opening a mimic chest starts the mimic fight")
+	w.queue_free()
 	await process_frame

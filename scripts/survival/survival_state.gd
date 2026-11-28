@@ -115,6 +115,8 @@ static func _default_state() -> Dictionary:
 		"market_relic_sold": [],
 		## D-143 (12.5): dívida do peregrino ({"from": estrato, "paid": bool}).
 		"pilgrim": {},
+		## D-143 (1.2 / 13.3): relíquias à venda fixadas por "estrato:rerolls" (a compra de uma não troca a outra).
+		"shop_offers": {},
 		## D-143: dados do encontro especial em curso ({"mimic_chest": id}).
 		"encounter_extra": {},
 	}
@@ -275,7 +277,7 @@ static func _valid_fortune(s: Dictionary) -> bool:
 			return false
 	if not _in_range(s.get("moon_steps"), 0, 100_000_000):
 		return false
-	for key in ["fortune_paths", "shop_rerolls", "challenge", "pilgrim", "encounter_extra"]:
+	for key in ["fortune_paths", "shop_rerolls", "challenge", "pilgrim", "encounter_extra", "shop_offers"]:
 		if not (s.get(key) is Dictionary):
 			return false
 	var paths: Dictionary = s.get("fortune_paths")
@@ -292,6 +294,14 @@ static func _valid_fortune(s: Dictionary) -> bool:
 	if not ch.is_empty():
 		if not (ch.get("id") is String) or not _in_range(ch.get("wave"), 0, 9) or not (ch.get("waves") is Array):
 			return false
+	var known_relics := SurvivalRelics.all_ids()
+	for k in (s.get("shop_offers") as Dictionary).keys():
+		var offer: Variant = (s.get("shop_offers") as Dictionary)[k]
+		if not (k is String) or not (offer is Array):
+			return false
+		for id in (offer as Array):
+			if not (id is String) or not known_relics.has(id):
+				return false
 	var pg: Dictionary = s.get("pilgrim")
 	if not pg.is_empty() and (not _in_range(pg.get("from"), 1, SurvivalStrata.COUNT) or not (pg.get("paid") is bool)):
 		return false
@@ -386,6 +396,15 @@ static func load_from_file() -> bool:
 		restored.merge({"cell": [entrance.x, entrance.y], "facing": 0,
 			"visited": [], "seen": [], "enemies": [], "necropole": true}, true)
 	_move_off_doors(restored)
+	# D-143: o JSON devolve números como float; a lista é comparada com o estrato (int).
+	var sold_fix: Array = []
+	if restored.get("market_relic_sold") is Array:
+		for v in (restored.market_relic_sold as Array):
+			if v is int or v is float:
+				sold_fix.append(int(v))
+			else:
+				sold_fix.append(v)
+		restored["market_relic_sold"] = sold_fix
 	if not _valid_state(restored) or not _valid_stratum_history(restored):
 		return false
 	Engine.set_meta(META_KEY, restored)
