@@ -170,8 +170,9 @@ func _run() -> void:
 	restored.battle_scene = ""
 	root.add_child(restored)
 	await process_frame
-	_check(restored.enemies.entries.size() == SurvivalStrata.PER_STRATUM - 2 + 1,  # D-107: +1 human group
-			"Defeated demons stay off the map after reload (got %d)" % restored.enemies.entries.size())
+	var total_s1 := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
+	_check(restored.enemies.entries.size() == total_s1 - 2,
+			"Defeated demons stay off the map after reload (got %d, expected %d)" % [restored.enemies.entries.size(), total_s1 - 2])
 	restored.queue_free()
 	await process_frame
 

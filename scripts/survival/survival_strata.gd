@@ -37,8 +37,11 @@ const TEMPERAMENT_LABELS := {
 }
 
 
+const NECROPOLE_EXTRA_DEMONS := 12
+const MAZE_EXTRA_DEMONS := 4
+
 static func temperament(id: String) -> String:
-	return String(TEMPERAMENTS.get(id, "trickster"))
+	return String(TEMPERAMENTS.get(SurvivalData.species_of(id), "trickster"))
 
 
 static func power(demon: Dictionary) -> int:
@@ -73,12 +76,13 @@ static func ids_for(stratum: int) -> Array[String]:
 
 
 static func stratum_of(id: String) -> int:
+	var sp := SurvivalData.species_of(id)
 	# D-107: humans_sN (group) and human_sN_x (unit) belong to stratum N.
-	if id.begins_with("humans_s"):
-		return int(id.substr(8, 1))
-	if id.begins_with("human_s"):
-		return int(id.substr(7, 1))
-	var idx := ranked_ids().find(id)
+	if sp.begins_with("humans_s"):
+		return int(sp.substr(8, 1))
+	if sp.begins_with("human_s"):
+		return int(sp.substr(7, 1))
+	var idx := ranked_ids().find(sp)
 	return 0 if idx < 0 else idx / PER_STRATUM + 1
 
 
@@ -98,8 +102,9 @@ static func warden_of(stratum: int) -> String:
 
 
 static func is_warden(id: String) -> bool:
-	var s := stratum_of(id)
-	return s > 0 and warden_of(s) == id
+	var sp := SurvivalData.species_of(id)
+	var s := stratum_of(sp)
+	return s > 0 and warden_of(s) == sp
 
 
 static func _rng(seed: int, stratum: int, salt: int) -> RandomNumberGenerator:
@@ -243,15 +248,96 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		candidates[i] = candidates[j]
 		candidates[j] = tmp
 	var demons := {warden: deepest}
-	var k := 0
+	var occupied := {deepest: true}
+	var extra_demons: Array = []
+	var non_warden: Array[String] = []
 	for id in ids:
-		if id == warden:
-			continue
-		demons[id] = candidates[k]
-		k += 1
+		if id != warden:
+			non_warden.append(id)
+
+	var mob_cells: Array[Vector2i] = []
+	if stratum == 1:
+		# Estrato 1 (Necrópole, 55 salas): distribui 19 encontros móveis pelas 5 zonas I..V
+		# com espaçamento mínimo para que nenhuma zona fique vazia.
+		var by_zone := {}
+		for z in SurvivalProps.ZONE_ORDER:
+			by_zone[z] = []
+		for c in candidates:
+			var zcode := String(SurvivalProps.necropole_zone_of(c).code)
+			(by_zone[zcode] as Array).append(c)
+		var wanted := non_warden.size() + 1 + NECROPOLE_EXTRA_DEMONS
+		var z_idx := 0
+		var guard := 0
+		while mob_cells.size() < wanted and guard < 600:
+			guard += 1
+			var z: String = SurvivalProps.ZONE_ORDER[z_idx % SurvivalProps.ZONE_ORDER.size()]
+			z_idx += 1
+			var pool: Array = by_zone[z]
+			while not pool.is_empty():
+				var cand: Vector2i = pool.pop_back()
+				if occupied.has(cand):
+					continue
+				var spaced := true
+				for prev in mob_cells:
+					if absi(prev.x - cand.x) + absi(prev.y - cand.y) < 5:
+						spaced = false
+						break
+				if spaced:
+					mob_cells.append(cand)
+					occupied[cand] = true
+					break
+		# Fallback caso alguma zona esgote o espaçamento de 5 tiles.
+		for c in candidates:
+			if mob_cells.size() >= wanted:
+				break
+			if not occupied.has(c):
+				mob_cells.append(c)
+				occupied[c] = true
+	else:
+		var wanted := non_warden.size() + 1 + MAZE_EXTRA_DEMONS
+		for c in candidates:
+			if mob_cells.size() >= wanted:
+				break
+			if occupied.has(c):
+				continue
+			var spaced := true
+			for prev in mob_cells:
+				if absi(prev.x - cand_vec(c).x) + absi(prev.y - cand_vec(c).y) < 3:
+					spaced = false
+					break
+			if spaced:
+				mob_cells.append(c)
+				occupied[c] = true
+		for c in candidates:
+			if mob_cells.size() >= wanted:
+				break
+			if not occupied.has(c):
+				mob_cells.append(c)
+				occupied[c] = true
+
+	var m_i := 0
+	for id in non_warden:
+		demons[id] = mob_cells[m_i]
+		m_i += 1
 	# D-107: o grupo de humanos do estrato ocupa mais uma célula.
-	demons[SurvivalData.human_group_id(stratum)] = candidates[k]
-	k += 1
+	var hgroup := SurvivalData.human_group_id(stratum)
+	demons[hgroup] = mob_cells[m_i]
+	m_i += 1
+	# Patrulhas extras do estrato (espécies repetidas com instance_id species#N).
+	var extra_count := NECROPOLE_EXTRA_DEMONS if stratum == 1 else MAZE_EXTRA_DEMONS
+	var counts := {}
+	for id in non_warden:
+		counts[id] = 1
+	counts[hgroup] = 1
+	for e_i in extra_count:
+		if m_i >= mob_cells.size():
+			break
+		var sp: String = hgroup if (stratum == 1 and e_i == extra_count - 1) else non_warden[e_i % non_warden.size()]
+		var n_inst := int(counts.get(sp, 1)) + 1
+		counts[sp] = n_inst
+		extra_demons.append({"id": "%s#%d" % [sp, n_inst], "species": sp, "cell": mob_cells[m_i]})
+		m_i += 1
+
 	var kinds: Array = EVENT_KINDS.duplicate()
 	var krng := _rng(seed, stratum, 3)
 	for i in range(kinds.size() - 1, 0, -1):
@@ -260,12 +346,30 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		kinds[i] = kinds[j]
 		kinds[j] = tmp
 	var events: Array = []
-	for e in EVENTS_PER_STRATUM:
-		events.append({"id": "s%d_e%d" % [stratum, e], "kind": String(kinds[e % kinds.size()]),
-			"cell": candidates[k]})
-		k += 1
-	# D-111: células que sobram (embaralhadas) para os recrutáveis do mapa e o Yoch.
+	var c_idx := 0
+	while events.size() < EVENTS_PER_STRATUM and c_idx < candidates.size():
+		var ev_cell: Vector2i = candidates[c_idx]
+		c_idx += 1
+		if occupied.has(ev_cell):
+			continue
+		occupied[ev_cell] = true
+		events.append({"id": "s%d_e%d" % [stratum, events.size()],
+			"kind": String(kinds[events.size() % kinds.size()]), "cell": ev_cell})
+
+	# Fase 1: escada de descida, waystones/checkpoints e baús (normais e raros).
+	var props := SurvivalProps.layout_props(seed, stratum, rows, dist, occupied, deepest)
+
+	# D-111: células que sobram (embaralhadas e não ocupadas) para os recrutáveis do mapa e o Yoch.
 	var spare: Array = []
-	for i in range(k, candidates.size()):
-		spare.append(candidates[i])
-	return {"maze": rows, "demons": demons, "events": events, "warden": warden, "spare": spare}
+	for c in candidates:
+		if not occupied.has(c):
+			spare.append(c)
+	return {
+		"maze": rows, "demons": demons, "extra_demons": extra_demons,
+		"events": events, "warden": warden, "spare": spare,
+		"stairs": props.stairs, "waystones": props.waystones, "chests": props.chests,
+	}
+
+
+static func cand_vec(v: Vector2i) -> Vector2i:
+	return v

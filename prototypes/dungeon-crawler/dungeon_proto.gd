@@ -1006,7 +1006,7 @@ func _draw_automap() -> void:
 					automap.draw_rect(Rect2(p + Vector2(0.5, 0.5), Vector2(CELL_PX - 1, CELL_PX - 1)), Color(1, 1, 1, 0.08), false, 1)
 				elif visited.has(m):
 					for d in 4:
-						if is_wall(m + DIRS[d]):
+						if not _can_step(m, m + DIRS[d]):
 							automap.draw_line(p + ends[d][0], p + ends[d][1], Color(1, 1, 1, 0.9), 1)
 	for m in marked_cells():
 		automap.draw_texture(marker_tex, center + Vector2((m - cell) * CELL_PX))

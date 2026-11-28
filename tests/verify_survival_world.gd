@@ -41,12 +41,13 @@ func _run() -> void:
 	var start := SurvivalStrata.entrance(1)
 	var far := SurvivalStrata.NECROPOLE.sepulchre()
 	_check(w.grid == SurvivalStrata.maze(int(SurvivalState.data().seed), 1), "SurvivalWorld loads the Necropolis")
-	# D-066: o estrato 1 tem 7 dos 35 demônios (os outros esperam nos estratos 2..5).
-	_check(w.enemies.entries.size() == SurvivalStrata.PER_STRATUM + 1, "SurvivalWorld spawns the 7 demons and the human group of stratum 1 (got %d)" % w.enemies.entries.size())
+	# Fase 1: o estrato 1 (Necrópole, 55 salas) povoa 20 encontros distribuídos pelas 5 zonas.
+	var expected_enemies := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
+	_check(w.enemies.entries.size() == expected_enemies and expected_enemies >= 20, "SurvivalWorld spawns the %d encounters of stratum 1 (got %d)" % [expected_enemies, w.enemies.entries.size()])
 	var expected_floaters := 0
 	for e in w.enemies.entries:
 		expected_floaters += SurvivalData.floater_eye_count(int(SurvivalState.data().seed), String(e.id))
-	_check(w.enemy_sprites.size() == SurvivalStrata.PER_STRATUM + 1 and w.viewport.find_children("*", "Sprite3D", true, false).size() == SurvivalStrata.PER_STRATUM + 1 + expected_floaters + w.npc_sprites.size(), "All 7 stratum demons, the human group and their Floater Eyes (+ the NPC sprites) have 3D corridor silhouettes")
+	_check(w.enemy_sprites.size() == expected_enemies and w.viewport.find_children("*", "Sprite3D", true, false).size() == expected_enemies + expected_floaters + w.npc_sprites.size() + w.prop_sprites.size(), "All stratum encounters, Floater Eyes, NPCs and SMT props (chests/stairs/waystones) have 3D sprites")
 	_check(w.cell == start and w.facing == 0, "Player starts at sanctuary facing North toward healer/vendor")
 	# Criador 2026-11-27: de frente só há o sprite 3D (sem zoom); a figura grande e a conversa são no bloco do NPC.
 	_check(not w.npc_picture.visible and w.npc_near().is_empty(), "Healer/vendor: no zoom and no talking from the block ahead")

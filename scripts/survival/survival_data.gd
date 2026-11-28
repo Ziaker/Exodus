@@ -425,14 +425,21 @@ const DEMONS := [
 ]
 
 
+## Normaliza um instance_id do mapa ("pixie#2", "humans_s1#2") para o species_id ("pixie", "humans_s1").
+static func species_of(id: String) -> String:
+	var cut := id.find("#")
+	return id if cut < 0 else id.substr(0, cut)
+
+
 static func demon_by_id(id: String) -> Dictionary:
-	if is_floater_eye_id(id):
+	var sp := species_of(id)
+	if is_floater_eye_id(sp):
 		return floater_eye_def()
 	for entry in DEMONS:
-		if String(entry.id) == id:
+		if String(entry.id) == sp:
 			return entry
 	for entry in human_defs():
-		if String(entry.id) == id:
+		if String(entry.id) == sp:
 			return entry
 	return {}
 
@@ -508,15 +515,16 @@ static func human_group_id(stratum: int) -> String:
 
 
 static func is_human_id(id: String) -> bool:
-	return id.begins_with("human")
+	return species_of(id).begins_with("human")
 
 
 ## Grupo (humans_sN) a que um humano (human_sN_x) pertence.
 static func human_group_of(id: String) -> String:
-	if id.begins_with("humans_s"):
-		return id
-	if id.begins_with("human_s") and id.length() >= 8:
-		return human_group_id(int(id.substr(7, 1)))
+	var sp := species_of(id)
+	if sp.begins_with("humans_s"):
+		return sp
+	if sp.begins_with("human_s") and sp.length() >= 8:
+		return human_group_id(int(sp.substr(7, 1)))
 	return ""
 
 
@@ -577,15 +585,18 @@ static func demon_cells(seed: int) -> Array[Vector2i]:
 	return cells
 
 
-## D-066: só os demônios do estrato, nas células do layout da semente.
+## D-066 + Fase 1: todos os encontros do estrato (os 7 demônios + grupo humano base +
+## patrulhas extras distribuídas pelas zonas/salas para povoar o dungeon crawler).
 static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
-	var cells: Dictionary = SurvivalStrata.layout(seed, stratum).demons
+	var lay := SurvivalStrata.layout(seed, stratum)
+	var cells: Dictionary = lay.demons
 	var out: Array = []
 	for id in SurvivalStrata.ids_for(stratum):
 		var entry := demon_by_id(id)
 		var is_w := SurvivalStrata.warden_of(stratum) == id
 		out.append({
 			"id": id,
+			"species": id,
 			"name": String(entry.name),
 			"cell": cells[id],
 			"picture": String(entry.silhouette),
@@ -597,12 +608,29 @@ static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
 	var group := demon_by_id(group_id)
 	out.append({
 		"id": group_id,
+		"species": group_id,
 		"name": String(group.name),
 		"cell": cells[group_id],
 		"picture": String(group.picture),
 		"warden": false,
 		"floater_eyes": floater_eye_count(seed, group_id),
 	})
+	for extra in lay.get("extra_demons", []):
+		var inst_id := String(extra.id)
+		var sp := String(extra.species)
+		var def := demon_by_id(sp)
+		if def.is_empty():
+			continue
+		var pic := String(def.picture) if is_human_id(sp) else String(def.silhouette)
+		out.append({
+			"id": inst_id,
+			"species": sp,
+			"name": String(def.name),
+			"cell": extra.cell,
+			"picture": pic,
+			"warden": false,
+			"floater_eyes": floater_eye_count(seed, inst_id),
+		})
 	return out
 
 
@@ -733,12 +761,13 @@ static func price(base: int, stratum: int, state: Dictionary) -> int:
 ## humano ou Mazik, a formação tem EXATAMENTE 1 humano ou 1 Mazik + 1–2 Floater Eyes (nunca
 ## duplas ou trios de humanos ou Maziks).
 static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, floater_override: int = -1) -> Array[String]:
+	var sp := species_of(id)
 	var eyes := clampi(floater_override, 0, 2) if floater_override >= 0 \
 			else (floater_eye_count(run_seed, id) if run_seed >= 0 else 0)
 	# D-107 / D-129: tocar o grupo de humanos abre 1 humano + Floater Eyes quando acompanhado,
 	# ou os 3 humanos do estrato quando sem olhos.
-	if id.begins_with("humans_s"):
-		var stratum := int(id.substr(8, 1))
+	if sp.begins_with("humans_s"):
+		var stratum := int(sp.substr(8, 1))
 		var units := human_unit_ids(stratum)
 		if eyes > 0 and not units.is_empty():
 			var h_out: Array[String] = [units[0]]
@@ -748,14 +777,14 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 		return units
 	var found := -1
 	for i in DEMONS.size():
-		if String(DEMONS[i].id) == id:
+		if String(DEMONS[i].id) == sp:
 			found = i
 			break
 	if found < 0:
 		return []
 	# D-129: Mazik acompanhado por Floater Eyes entra sozinho (1 Mazik + 1–2 olhos), nunca dupla/trio.
-	if eyes > 0 and not SurvivalStrata.is_warden(id):
-		var f_out: Array[String] = [id]
+	if eyes > 0 and not SurvivalStrata.is_warden(sp):
+		var f_out: Array[String] = [sp]
 		for _e in eyes:
 			f_out.append(FLOATER_EYE_ID)
 		return f_out
@@ -767,17 +796,17 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 	if tier >= 5:
 		count = 3
 	# D-066: guardião sempre traz 2 escoltas.
-	if SurvivalStrata.is_warden(id):
+	if SurvivalStrata.is_warden(sp):
 		count = 3
-	var out: Array[String] = [id]
+	var out: Array[String] = [sp]
 	# D-066: escoltas do MESMO estrato, ainda vivas (antes vinham de qualquer tier).
-	var mates := SurvivalStrata.ids_for(SurvivalStrata.stratum_of(id))
-	var start := mates.find(id)
+	var mates := SurvivalStrata.ids_for(SurvivalStrata.stratum_of(sp))
+	var start := mates.find(sp)
 	for step in range(1, mates.size()):
 		if out.size() >= count:
 			break
 		var pick: String = mates[(start + step * 3) % mates.size()]
-		if pick == id or out.has(pick) or defeated.has(pick) or SurvivalStrata.is_warden(pick):
+		if pick == sp or out.has(pick) or defeated.has(pick) or SurvivalStrata.is_warden(pick):
 			continue
 		out.append(pick)
 	return out

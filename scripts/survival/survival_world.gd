@@ -10,7 +10,12 @@ const SERVICE_BAR_RECT := Rect2(6, 502, 804, 116)
 const GOLD_INK := Color("f5e08e")
 const GREEN_INK := Color("81e6a8")
 const BLUE_INK := Color("7fd4ff")
+const CYAN_INK := Color("6ef0e8")
+const PURPLE_INK := Color("d69bff")
 const PANEL_RECT := Rect2(108, 56, 600, 400)
+const CHEST_HEIGHT := 0.34
+const STAIRS_HEIGHT := 0.54
+const WAYSTONE_HEIGHT := 0.52
 
 const TITLE_SCENE := "res://scenes/title/Title.tscn"
 const NECROPOLE_VISUAL := preload("res://scripts/survival/necropole_visual.gd")
@@ -32,6 +37,32 @@ var relic_choice_open := false
 var relic_choice_index := 0
 var cleared_open := false
 var loot_toast := ""
+## Fase 1/2/3: baús, escadas de descida, waystones, mapa completo, pausa e menu em abas.
+var stairs_prop: Dictionary = {}
+var waystones: Array = []
+var chests: Array = []
+var prop_sprites: Dictionary = {}
+var props_seen: Dictionary = {}
+var stairs_open := false
+var stairs_index := 0
+var stairs_feedback := ""
+var waystone_open := false
+var waystone_index := 0
+var waystone_feedback := ""
+var active_waystone: Dictionary = {}
+var map_open := false
+var map_pan := Vector2i.ZERO
+var map_cell_px := 10
+var pause_open := false
+var pause_index := 0
+var pause_controls := false
+var menu_tab := 0
+var heal_index := 0
+var heal_target := -1
+var codex_index := 0
+var _step_counter := 0
+var _pending_advantage := "normal"
+var _current_zone_code := ""
 ## Meta lido do disco uma vez (o HUD redesenha muito; recarrega após finish_run).
 var _meta_cache: Dictionary = {}
 ## Um único overlay para relíquias, loja, escolha do guardião e fim de run.
@@ -116,6 +147,7 @@ func _build_enemy_sprites(world: Node3D) -> void:
 			list.append(eye)
 		floater_sprites[id] = list
 	_update_floater_sprites()
+	_build_props(world)
 
 
 func _process(delta: float) -> void:
@@ -157,6 +189,15 @@ func _update_npc_sprites() -> void:
 			npc_sprites.erase(key)
 			continue
 		sprite.visible = key != near_key
+	var active_pid := ""
+	if stairs_open and not stairs_prop.is_empty():
+		active_pid = String(stairs_prop.id)
+	elif waystone_open and not active_waystone.is_empty():
+		active_pid = String(active_waystone.id)
+	for pid in prop_sprites.keys():
+		var psp: Sprite3D = prop_sprites[pid]
+		if psp != null and is_instance_valid(psp):
+			psp.visible = (String(pid) != active_pid)
 
 
 func _update_floater_sprites() -> void:
@@ -213,18 +254,33 @@ func _npc_defs() -> Array:
 func _enemy_defs() -> Array:
 	var s := SurvivalState.data()
 	var defeated: Array = s.get("defeated", [])
+	var cleared: Array = s.get("cleared_instances", [])
 	var out: Array = []
 	for e in SurvivalData.stratum_enemy_defs(int(s.get("seed", 1)), SurvivalState.stratum()):
-		if not defeated.has(String(e.id)):
-			out.append(e)
+		var eid := String(e.id)
+		if cleared.has(eid) or (cleared.is_empty() and defeated.has(eid)):
+			continue
+		out.append(e)
 	return out
+
+
+const NECROPOLE_SHORT_ZONES := {
+	"I": "PORTICO",
+	"II": "AVENUE",
+	"III": "CLOISTER",
+	"IV": "OSSUARY",
+	"V": "SEPULCHRE",
+}
 
 
 func _location_title() -> String:
 	var stratum := SurvivalState.stratum()
 	# Criador 2026-11-27: todo texto do Survival em inglês (era "NECRÓPOLE SATURNINA").
-	var name := "SATURNINE NECROPOLIS" if stratum == 1 else SurvivalData.LOCATION_NAME
-	return "%s — STRATUM %d/%d" % [name, stratum, SurvivalStrata.COUNT]
+	if stratum == 1:
+		var z := SurvivalProps.necropole_zone_of(cell)
+		var short_z := String(NECROPOLE_SHORT_ZONES.get(String(z.code), String(z.code)))
+		return "SATURNINE NECROPOLIS · %s" % short_z
+	return "%s — STRATUM %d/%d" % [SurvivalData.LOCATION_NAME, stratum, SurvivalStrata.COUNT]
 
 
 func _default_facing() -> int:
@@ -303,16 +359,28 @@ func _redraw() -> void:
 		_overlay.queue_redraw()
 	if hud != null:
 		hud.queue_redraw()
+	if automap != null:
+		automap.queue_redraw()
 
 
 func _map_cell(c: Vector2i) -> void:
 	super._map_cell(c)
+	_update_props_seen()
+	if SurvivalState.stratum() == 1:
+		var z := SurvivalProps.necropole_zone_of(c)
+		var zcode := String(z.code)
+		if _current_zone_code.is_empty():
+			_current_zone_code = zcode
+		elif zcode != _current_zone_code:
+			_current_zone_code = zcode
+			show_notice("ZONE %s · %s" % [zcode, String(z.name)])
 	_check_cleared()
 
 
 func _is_modal_open() -> bool:
 	return super._is_modal_open() or service_open or relic_open or cleared_open \
-			or shop_open or event_open or relic_choice_open or hire_open or reserve_open or menu_open
+			or shop_open or event_open or relic_choice_open or hire_open or reserve_open or menu_open \
+			or stairs_open or waystone_open or map_open or pause_open
 
 
 func _build_party() -> void:
@@ -387,6 +455,9 @@ func talk() -> bool:
 		return false
 	var npc := npc_near()
 	if npc.is_empty():
+		var prop := prop_near()
+		if not prop.is_empty():
+			return _interact_prop(prop)
 		return false
 	var role := String(npc.get("role", ""))
 	if role == "sanctuary" and not bool(meta().get("keeper_intro", false)):
@@ -617,13 +688,13 @@ func shop_rows() -> Array[Dictionary]:
 	return rows
 
 
-## Relíquia à venda no estrato (semente + estrato; some se já possuída).
+## Relíquia à venda no estrato (semente + estrato; evita repetir relíquias já obtidas).
 func shop_relic() -> String:
 	var s := SurvivalState.data()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271) % 2147483647
-	var pick := SurvivalRelics.roll(rng, [], meta().get("unlocked", []), 1)
-	if pick.is_empty() or (s.get("relics", []) as Array).has(pick[0]):
+	var pick := SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 1)
+	if pick.is_empty():
 		return ""
 	return pick[0]
 
@@ -953,6 +1024,10 @@ func _draw_overlay() -> void:
 		return
 	if cleared_open:
 		_draw_cleared()
+	elif pause_open:
+		_draw_pause()
+	elif map_open:
+		_draw_full_map()
 	elif relic_choice_open:
 		_draw_relic_choice()
 	elif relic_open:
@@ -1124,6 +1199,82 @@ func _unhandled_input(event: InputEvent) -> void:
 			_go_title()
 		get_viewport().set_input_as_handled()
 		return
+	if pause_open:
+		var k := _key(event)
+		if k == null:
+			return
+		if pause_controls:
+			if k.keycode in [KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_X, KEY_ESCAPE]:
+				pause_controls = false
+				_redraw()
+		else:
+			match k.keycode:
+				KEY_UP, KEY_LEFT:
+					pause_index = posmod(pause_index - 1, _pause_options().size())
+					_redraw()
+				KEY_DOWN, KEY_RIGHT:
+					pause_index = posmod(pause_index + 1, _pause_options().size())
+					_redraw()
+				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+					confirm_pause()
+				KEY_X, KEY_ESCAPE:
+					toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if map_open:
+		var k := _key(event)
+		if k == null:
+			return
+		var step := maxi(1, 32 / maxi(4, map_cell_px))
+		match k.keycode:
+			KEY_UP: map_pan += Vector2i(0, -step); _redraw()
+			KEY_DOWN: map_pan += Vector2i(0, step); _redraw()
+			KEY_LEFT: map_pan += Vector2i(-step, 0); _redraw()
+			KEY_RIGHT: map_pan += Vector2i(step, 0); _redraw()
+			KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_EQUAL, KEY_KP_ADD:
+				map_cell_px = 16 if map_cell_px == 10 else (6 if map_cell_px == 16 else 10)
+				_redraw()
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				map_cell_px = 6 if map_cell_px == 10 else (10 if map_cell_px == 16 else 16)
+				_redraw()
+			KEY_X, KEY_ESCAPE, KEY_M, KEY_TAB:
+				toggle_map()
+		get_viewport().set_input_as_handled()
+		return
+	if stairs_open:
+		var k := _key(event)
+		if k == null:
+			return
+		match k.keycode:
+			KEY_LEFT, KEY_UP:
+				stairs_index = posmod(stairs_index - 1, maxi(1, stairs_options().size()))
+				_redraw()
+			KEY_RIGHT, KEY_DOWN:
+				stairs_index = posmod(stairs_index + 1, maxi(1, stairs_options().size()))
+				_redraw()
+			KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				confirm_stairs()
+			KEY_X, KEY_ESCAPE:
+				close_stairs()
+		get_viewport().set_input_as_handled()
+		return
+	if waystone_open:
+		var k := _key(event)
+		if k == null:
+			return
+		match k.keycode:
+			KEY_LEFT, KEY_UP:
+				waystone_index = posmod(waystone_index - 1, maxi(1, waystone_options().size()))
+				_redraw()
+			KEY_RIGHT, KEY_DOWN:
+				waystone_index = posmod(waystone_index + 1, maxi(1, waystone_options().size()))
+				_redraw()
+			KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				confirm_waystone()
+			KEY_X, KEY_ESCAPE:
+				close_waystone()
+		get_viewport().set_input_as_handled()
+		return
 	if relic_choice_open:
 		var k := _key(event)
 		if k == null:
@@ -1171,13 +1322,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if menu_open:
 			match k.keycode:
-				KEY_UP, KEY_LEFT: move_menu(-1)
-				KEY_DOWN, KEY_RIGHT: move_menu(1)
+				KEY_UP: move_menu(-1)
+				KEY_DOWN: move_menu(1)
+				KEY_LEFT:
+					if menu_target < 0 and heal_target < 0:
+						menu_tab = posmod(menu_tab - 1, 3)
+						_redraw()
+					else:
+						move_menu(-1)
+				KEY_RIGHT:
+					if menu_target < 0 and heal_target < 0:
+						menu_tab = posmod(menu_tab + 1, 3)
+						_redraw()
+					else:
+						move_menu(1)
 				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: confirm_menu()
 				KEY_X, KEY_ESCAPE, KEY_C:
 					if menu_target >= 0:
 						menu_target = -1
-						menu_feedback = "Z: MANUAL/AUTO or use item   X / C: close"
+						menu_feedback = "Left/Right: tab   Z: MANUAL/AUTO or use item   X / C: close"
+						_redraw()
+					elif heal_target >= 0:
+						heal_target = -1
+						menu_feedback = "Up/Down: spell   Z: cast   X: close"
 						_redraw()
 					else:
 						toggle_menu()
@@ -1242,12 +1409,21 @@ func _unhandled_input(event: InputEvent) -> void:
 					close_service()
 		get_viewport().set_input_as_handled()
 		return
-	# D-111: C abre o menu de status / itens / configurações em qualquer lugar do mapa.
+	# D-111 + Fase 1/3: C = menu em abas, M/TAB = mapa completo, ESC = pausa.
 	var kc := _key(event)
-	if kc != null and kc.keycode == KEY_C and not _is_modal_open() and not busy and not encounter_pending:
-		toggle_menu()
-		get_viewport().set_input_as_handled()
-		return
+	if kc != null and not _is_modal_open() and not busy and not encounter_pending:
+		if kc.keycode == KEY_C:
+			toggle_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if kc.keycode in [KEY_M, KEY_TAB]:
+			toggle_map()
+			get_viewport().set_input_as_handled()
+			return
+		if kc.keycode == KEY_ESCAPE:
+			toggle_pause()
+			get_viewport().set_input_as_handled()
+			return
 	super._unhandled_input(event)
 
 
@@ -1320,11 +1496,40 @@ func _draw_extra_hud() -> void:
 		_draw_choice_bar(String(active_event.name), "HP %d/%d   MACCA %dM" % [int(s.get("fallen_hp", 0)),
 				SurvivalState.fallen_max_hp(), macca], labels, event_index, event_feedback)
 		return
+	if stairs_open:
+		var labels: Array[String] = []
+		for o in stairs_options():
+			labels.append(String(o.label))
+		_draw_choice_bar("DESCENDING STAIRS — STRATUM %d/%d" % [SurvivalState.stratum(), SurvivalStrata.COUNT],
+				"WARDEN DOWN" if SurvivalState.warden_down() else "SEALED", labels, stairs_index, stairs_feedback)
+		return
+	if waystone_open:
+		var labels: Array[String] = []
+		for o in waystone_options():
+			labels.append(String(o.label))
+		_draw_choice_bar(String(active_waystone.get("label", "WAYSTONE")), "FAST TRAVEL", labels, waystone_index, waystone_feedback)
+		return
 	var npc := npc_near()
+	var prop := prop_near() if npc.is_empty() else {}
 	if not npc.is_empty() and String(npc.get("role", "")) == "sanctuary":
 		_str("Z: HEAL & SHOP", 420, LOCATION_LINE_Y + 15.5, GREEN_INK, 12, true)
 	elif not npc.is_empty() and String(npc.get("role", "")) in ["event", "recruit", "yoch"]:
 		_str("Z: " + String(npc.name), 420, LOCATION_LINE_Y + 15.5, GOLD_INK, 12, true)
+	elif not prop.is_empty():
+		var pkind := String(prop.get("kind", ""))
+		var prompt := "Z: " + String(prop.get("name", "INTERACT"))
+		var pcolor := GOLD_INK
+		if pkind == "chest":
+			var opened := (s.get("opened_chests", []) as Array).has(String(prop.id))
+			prompt = "CHEST (EMPTY)" if opened else "Z: OPEN %s" % String(prop.name)
+			pcolor = INK if opened else GOLD_INK
+		elif pkind == "stairs":
+			prompt = "Z: DESCEND STAIRS" if SurvivalState.warden_down() else "Z: SEALED STAIRS"
+			pcolor = CYAN_INK if SurvivalState.warden_down() else ENEMY_INK
+		elif pkind == "waystone":
+			prompt = "Z: WAYSTONE TRAVEL"
+			pcolor = BLUE_INK
+		_str(prompt, 420, LOCATION_LINE_Y + 15.5, pcolor, 12, true)
 	elif not loot_toast.is_empty():
 		_str(loot_toast, 420, LOCATION_LINE_Y + 15.5, GOLD_INK, 11, true)
 	_draw_growth()
@@ -1342,19 +1547,52 @@ func _draw_extra_hud() -> void:
 	_str(warden_txt, right, r.position.y + 18, GREEN_INK if SurvivalState.warden_down() else ENEMY_INK, 12, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_str("MACCA %dM" % macca, x, r.position.y + 40, GOLD_INK, 12, true)
 	_str("CONTINUES %d/%d" % [int(s.get("continues", 0)), SurvivalState.max_continues()], right, r.position.y + 40, INK, 11, true, HORIZONTAL_ALIGNMENT_RIGHT)
-	_str("ITEMS x%d   RELICS %d" % [SurvivalState.total_items(), (s.get("relics", []) as Array).size()], x, r.position.y + 61, INK, 11)
+	_str("ITEMS x%d   RELICS %d   M:MAP C:MENU" % [SurvivalState.total_items(), (s.get("relics", []) as Array).size()], x, r.position.y + 61, INK, 10)
 	_str("NEXT: %s" % nearest_demon_hint(), right, r.position.y + 61, ENEMY_INK, 11, true, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-## D-066: o guardião visto ganha uma moldura dourada no automapa (o ponto vermelho
-## de inimigo continua igual por baixo), para o jogador saber onde está o chefe.
+## D-066 + Fase 1: marcadores distintos no minimapa (santuário, baús, escadas, waystones,
+## guardião dourado e Floater Eyes).
 func _draw_automap() -> void:
 	super._draw_automap()
-	if not enemies_enabled or enemies == null:
-		return
 	var inner := automap.size
 	var center := Vector2(floor(inner.x / 2.0) - CELL_PX / 2.0, floor(inner.y / 2.0) - CELL_PX / 2.0)
-	var run_seed := int(SurvivalState.data().get("seed", 1))
+	var s := SurvivalState.data()
+	var opened_chests: Array = s.get("opened_chests", [])
+	var active_ws: Array = s.get("activated_waystones", [])
+	# Santuário: cruz verde no tile inicial.
+	var ent := SurvivalStrata.entrance(SurvivalState.stratum())
+	if visited.has(ent) and ent != cell:
+		var ep := center + Vector2((ent - cell) * CELL_PX)
+		automap.draw_rect(Rect2(ep + Vector2(6, 3), Vector2(4, 10)), GREEN_INK)
+		automap.draw_rect(Rect2(ep + Vector2(3, 6), Vector2(10, 4)), GREEN_INK)
+	# Baús, escadas e waystones já avistados ou visitados.
+	for c_prop in chests:
+		var mc: Vector2i = c_prop.cell
+		if mc == cell or (not props_seen.has(String(c_prop.id)) and not visited.has(mc)):
+			continue
+		var p := center + Vector2((mc - cell) * CELL_PX)
+		if opened_chests.has(String(c_prop.id)):
+			automap.draw_rect(Rect2(p + Vector2(4, 5), Vector2(8, 6)), Color(0.65, 0.65, 0.65, 0.7), false, 1.0)
+		else:
+			var col := GOLD_INK if String(c_prop.get("tier", "normal")) == "rare" else Color("e8b85a")
+			automap.draw_rect(Rect2(p + Vector2(4, 5), Vector2(8, 6)), col)
+	for ws in waystones:
+		var mc: Vector2i = ws.cell
+		if mc == cell or (not props_seen.has(String(ws.id)) and not visited.has(mc)):
+			continue
+		var p := center + Vector2((mc - cell) * CELL_PX) + Vector2(8, 8)
+		var col := CYAN_INK if active_ws.has(String(ws.id)) else BLUE_INK.darkened(0.25)
+		automap.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), col)
+	if not stairs_prop.is_empty():
+		var sc: Vector2i = stairs_prop.cell
+		if sc != cell and (props_seen.has(String(stairs_prop.id)) or visited.has(sc)):
+			var p := center + Vector2((sc - cell) * CELL_PX)
+			var col := GOLD_INK if SurvivalState.warden_down() else CYAN_INK
+			automap.draw_colored_polygon(PackedVector2Array([p + Vector2(3, 4), p + Vector2(13, 4), p + Vector2(8, 13)]), col)
+	if not enemies_enabled or enemies == null:
+		return
+	var run_seed := int(s.get("seed", 1))
 	for enemy in enemies.entries:
 		if not enemies.seen.has(enemy.id) or enemy.cell == cell:
 			continue
@@ -1369,12 +1607,19 @@ func _draw_automap() -> void:
 
 func _after_player_step() -> void:
 	loot_toast = ""
+	_pending_advantage = "normal"
 	if not enemies_enabled or encounter_pending or enemies == null:
 		return
 	var before := {}
 	for enemy in enemies.entries:
 		before[String(enemy.id)] = enemy.cell
 	var hit: Dictionary = enemies.at(cell)
+	if not hit.is_empty():
+		if int(hit.get("stun", 0)) > 0:
+			# Inimigo recém-atordoado por FLEE não re-dispara combate imediatamente ao passar.
+			hit = {}
+		elif not bool(hit.get("alert", false)) and not bool(hit.get("warden", false)):
+			_pending_advantage = "player"
 	if hit.is_empty():
 		hit = _step_nearby_demons()
 	for enemy in enemies.entries:
@@ -1387,39 +1632,72 @@ func _after_player_step() -> void:
 		_update_enemy_seen()
 
 
-## Demônios próximos (<= CHASE_RADIUS) perseguem o jogador, mas nunca invadem o santuário
-## seguro. D-066: o GUARDIÃO não persegue — espera no ponto mais fundo do estrato.
+## Perseguição com BFS curto (contorna paredes e bordas fechadas) dentro do raio 6,
+## e patrulha ociosa a cada 2 passos fora do raio (até 4 tiles do home). Nunca invade o santuário.
 func _step_nearby_demons() -> Dictionary:
+	_step_counter += 1
 	var safe := SurvivalStrata.sanctuary_zone(SurvivalState.stratum())
+	var patrol_turn := (_step_counter % 2) == 0
+	var prng := RandomNumberGenerator.new()
+	prng.seed = absi(int(SurvivalState.data().get("seed", 1)) + _step_counter * 1009) % 2147483647
 	for enemy in enemies.entries:
+		var stun_left := int(enemy.get("stun", 0))
+		if stun_left > 0:
+			enemy["stun"] = stun_left - 1
+			continue
 		var delta: Vector2i = cell - enemy.cell
 		if delta == Vector2i.ZERO:
 			return enemy
 		if bool(enemy.get("warden", false)):
 			continue
 		var dist := absi(delta.x) + absi(delta.y)
-		if dist > SurvivalData.CHASE_RADIUS:
-			continue
-		var horizontal := Vector2i(int(signf(float(delta.x))), 0)
-		var vertical := Vector2i(0, int(signf(float(delta.y))))
-		var options: Array[Vector2i] = []
-		if absi(delta.x) >= absi(delta.y):
-			options = [horizontal, vertical]
+		if dist <= SurvivalData.CHASE_RADIUS:
+			enemy["alert"] = true
+			var old_cell: Vector2i = enemy.cell
+			var next := SurvivalProps.bfs_next_step(
+				old_cell, cell, 10,
+				func(a: Vector2i, b: Vector2i) -> bool:
+					return _can_step(a, b) and (b == cell or not safe.has_point(b)),
+				func(c: Vector2i) -> bool:
+					return not enemies.at(c).is_empty() or not npc_at(c).is_empty()
+			)
+			if next != Vector2i.ZERO and not safe.has_point(next):
+				enemy.cell = next
+				if next == cell:
+					if (cell - old_cell) == DIRS[facing]:
+						_pending_advantage = "enemy"
+					return enemy
+			elif next == Vector2i.ZERO:
+				# Fallback quando o jogador está no fundo da zona segura: aproxima até a borda sem entrar.
+				var horiz := Vector2i(int(signf(float(delta.x))), 0)
+				var vert := Vector2i(0, int(signf(float(delta.y))))
+				var opts := [horiz, vert] if absi(delta.x) >= absi(delta.y) else [vert, horiz]
+				for d in opts:
+					if d == Vector2i.ZERO:
+						continue
+					var cand: Vector2i = old_cell + d
+					if _can_step(old_cell, cand) and not safe.has_point(cand) and enemies.at(cand).is_empty() and npc_at(cand).is_empty():
+						enemy.cell = cand
+						break
 		else:
-			options = [vertical, horizontal]
-		for direction in options:
-			if direction == Vector2i.ZERO:
+			enemy["alert"] = false
+			if not patrol_turn:
 				continue
-			var target: Vector2i = enemy.cell + direction
-			if not _can_step(enemy.cell, target) or safe.has_point(target):
-				continue
-			if target == cell:
-				enemy.cell = target
-				return enemy
-			if not enemies.at(target).is_empty() or not npc_at(target).is_empty():
-				continue
-			enemy.cell = target
-			break
+			var home: Vector2i = enemy.get("home", enemy.cell)
+			var moves: Array[Vector2i] = []
+			for d in DIRS:
+				var target: Vector2i = enemy.cell + d
+				if target == cell or safe.has_point(target):
+					continue
+				if absi(target.x - home.x) + absi(target.y - home.y) > 4:
+					continue
+				if not _can_step(enemy.cell, target):
+					continue
+				if not enemies.at(target).is_empty() or not npc_at(target).is_empty() or not prop_at(target).is_empty():
+					continue
+				moves.append(target)
+			if not moves.is_empty():
+				enemy.cell = moves[prng.randi_range(0, moves.size() - 1)]
 		if enemy.cell == cell:
 			return enemy
 	return {}
@@ -1432,8 +1710,16 @@ func _begin_battle(enemy: Dictionary) -> void:
 			if eye != null and is_instance_valid(eye):
 				(eye as Node).queue_free()
 		floater_sprites.erase(id)
-	SurvivalState.patch({"encounter_id": id})
+	# Salva TODOS os inimigos antes de super._begin_battle apagar a instância localmente:
+	# assim FLEE conserva o inimigo no mapa (com stun), e a vitória o remove via cleared_instances.
+	var full_list := enemies.serialise()
+	SurvivalState.patch({
+		"encounter_id": SurvivalData.species_of(id),
+		"encounter_instance": id,
+		"encounter_advantage": _pending_advantage,
+	})
 	super._begin_battle(enemy)
+	SurvivalState.patch({"enemies": full_list})
 
 
 func _save_state() -> void:
@@ -1441,12 +1727,19 @@ func _save_state() -> void:
 	for key in visited.keys():
 		var c: Vector2i = key
 		route.append([c.x, c.y])
+	var stuns := {}
+	if enemies != null:
+		for enemy in enemies.entries:
+			var st_n := int(enemy.get("stun", 0))
+			if st_n > 0:
+				stuns[String(enemy.id)] = st_n
 	SurvivalState.patch({
 		"cell": [cell.x, cell.y],
 		"facing": facing,
 		"enemies": enemies.serialise(),
 		"visited": route,
 		"seen": enemies.seen.keys(),
+		"stunned_enemies": stuns,
 	})
 	Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
 
@@ -1460,14 +1753,28 @@ func _restore_state() -> void:
 			cell = c
 	facing = int(saved.get("facing", facing))
 	var defeated: Array = saved.get("defeated", [])
+	var cleared: Array = saved.get("cleared_instances", [])
 	var saved_enemies: Array = saved.get("enemies", [])
 	if not saved_enemies.is_empty():
 		enemies.restore(saved_enemies)
-	# Reforços e derrotados de qualquer save não voltam ao mapa (mesmo quando a
-	# lista salva está vazia e o estado foi gravado à mão ou ficou inconsistente).
+	# Reforços e derrotados de qualquer save não voltam ao mapa.
 	for entry in enemies.entries.duplicate():
-		if defeated.has(String(entry.id)):
+		var eid := String(entry.id)
+		if cleared.has(eid) or (cleared.is_empty() and defeated.has(eid)):
 			enemies.entries.erase(entry)
+	var stuns: Dictionary = saved.get("stunned_enemies", {})
+	var safe := SurvivalStrata.sanctuary_zone(SurvivalState.stratum())
+	for entry in enemies.entries:
+		var eid := String(entry.id)
+		if stuns.has(eid) and int(stuns[eid]) > 0:
+			entry["stun"] = int(stuns[eid])
+			# Se o jogador fugiu em cima da célula do inimigo, afasta 1 passo para evitar novo contato imediato.
+			if entry.cell == cell:
+				for d in DIRS:
+					var alt: Vector2i = cell + d
+					if _can_step(cell, alt) and not safe.has_point(alt) and enemies.at(alt).is_empty():
+						entry.cell = alt
+						break
 	for item in saved.get("visited", []):
 		var c: Array = item
 		if c.size() == 2:
@@ -1767,15 +2074,34 @@ func menu_rows() -> Array[Dictionary]:
 func toggle_menu() -> void:
 	if menu_open:
 		menu_open = false
+		menu_target = -1
+		heal_target = -1
 	elif not _is_modal_open() and not busy:
 		menu_open = true
+		menu_tab = 0
 		menu_index = 0
 		menu_target = -1
-		menu_feedback = "Z: MANUAL/AUTO or use item   X / C: close"
+		heal_index = 0
+		heal_target = -1
+		codex_index = 0
+		menu_feedback = "Left/Right: tab   Z: MANUAL/AUTO or use item   X / C: close"
 	_redraw()
 
 
 func move_menu(delta: int) -> void:
+	if menu_tab == 1:
+		if heal_target >= 0:
+			var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
+			heal_target = posmod(heal_target + delta, maxi(1, units.size()))
+		else:
+			var hrows := field_heal_rows()
+			heal_index = posmod(heal_index + delta, maxi(1, hrows.size()))
+		_redraw()
+		return
+	if menu_tab == 2:
+		codex_index = posmod(codex_index + delta, SurvivalData.DEMONS.size())
+		_redraw()
+		return
 	if menu_target >= 0:
 		var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
 		menu_target = posmod(menu_target + delta, units.size())
@@ -1785,6 +2111,12 @@ func move_menu(delta: int) -> void:
 
 
 func confirm_menu() -> void:
+	if menu_tab == 1:
+		_confirm_field_heal()
+		return
+	if menu_tab == 2:
+		_redraw()
+		return
 	var rows := menu_rows()
 	var units := rows.filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
 	if menu_target >= 0:
@@ -1869,12 +2201,25 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 
 
 func _draw_menu() -> void:
-	var b := Rect2(158, 70, 500, 380)
+	var b := Rect2(88, 42, 640, 444)
 	_panel(b, GOLD_INK)
-	_text(bold_font(), "STATUS / ITEMS / SETTINGS", b.get_center().x, b.position.y + 22, 14, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var tabs := ["1. STATUS & BAG", "2. FIELD HEAL", "3. CODEX"]
+	var tab_w := (b.size.x - 24.0) / float(tabs.size())
+	for t in tabs.size():
+		var tr := Rect2(b.position.x + 12.0 + float(t) * tab_w, b.position.y + 8.0, tab_w - 4.0, 24.0)
+		var active := t == menu_tab
+		_overlay.draw_rect(tr, Color(1, 1, 1, 0.18) if active else Color(1, 1, 1, 0.04))
+		_overlay.draw_rect(tr, GOLD_INK if active else Color(1, 1, 1, 0.25), false, 1.0)
+		_text(bold_font(), tabs[t], tr.get_center().x, tr.position.y + 16, 11, GOLD_INK if active else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if menu_tab == 1:
+		_draw_menu_field_heal(b)
+		return
+	if menu_tab == 2:
+		_draw_menu_codex(b)
+		return
 	var rows := menu_rows()
 	var unit_i := -1
-	var y := b.position.y + 46
+	var y := b.position.y + 54
 	for i in rows.size():
 		var row: Dictionary = rows[i]
 		var selected := i == menu_index and menu_target < 0
@@ -1882,7 +2227,7 @@ func _draw_menu() -> void:
 			unit_i += 1
 			var target_sel := menu_target == unit_i
 			if selected or target_sel:
-				_overlay.draw_rect(Rect2(b.position.x + 10, y - 13, b.size.x - 20, 34), Color(1, 1, 1, 0.16))
+				_overlay.draw_rect(Rect2(b.position.x + 12, y - 13, b.size.x - 24, 34), Color(1, 1, 1, 0.16))
 			var line := ""
 			if String(row.uid).is_empty():
 				var fs := SurvivalState.fallen_stats()
@@ -1891,25 +2236,58 @@ func _draw_menu() -> void:
 			else:
 				var m: Dictionary = row.member
 				var st := SurvivalState.member_stats(m)
-				line = ("DOWN — HEAL at the sanctuary  " if bool(m.get("down", false)) else "") + "HP %d/%d  %s  SP %d" % [
+				line = ("DOWN — HEAL at sanctuary  " if bool(m.get("down", false)) else "") + "HP %d/%d  %s  SP %d" % [
 					SurvivalState.member_hp(m), st.max_hp,
 					("PP %d/%d" % [int(m.get("pp", 0)), PrayerBook.MAX_PP]) if SurvivalAllies.prays(m) else ("EN %d/%d" % [int(m.get("en", 0)), st.max_en]),
 					st.sp_value()]
 				var auto_on := bool(m.get("auto", false))
-				_text(bold_font(), "AUTO" if auto_on else "MANUAL", b.end.x - 18, y + 1, 11, BLUE_INK if auto_on else GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
-			_text(bold_font(), ("> " if selected or target_sel else "  ") + String(row.name), b.position.x + 16, y + 1, 12, Color.WHITE if selected or target_sel else INK)
-			_text(ui_font, line, b.position.x + 34, y + 16, 10, INK)
+				_text(bold_font(), "AUTO" if auto_on else "MANUAL", b.end.x - 20, y + 1, 11, BLUE_INK if auto_on else GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+			_text(bold_font(), ("> " if selected or target_sel else "  ") + String(row.name), b.position.x + 18, y + 1, 12, Color.WHITE if selected or target_sel else INK)
+			_text(ui_font, line, b.position.x + 36, y + 16, 10, INK)
 			y += 38
 		else:
 			if String(rows[i - 1].type) == "unit":
-				_overlay.draw_line(Vector2(b.position.x + 10, y - 12), Vector2(b.end.x - 10, y - 12), Color(1, 1, 1, 0.25))
+				_overlay.draw_line(Vector2(b.position.x + 12, y - 12), Vector2(b.end.x - 12, y - 12), Color(1, 1, 1, 0.25))
 				y += 4
 			if selected:
-				_overlay.draw_rect(Rect2(b.position.x + 10, y - 13, b.size.x - 20, 20), Color(1, 1, 1, 0.16))
-			_text(bold_font(), ("> " if selected else "  ") + "%s  x%d" % [String(row.name), int(row.count)], b.position.x + 16, y + 1, 12,
+				_overlay.draw_rect(Rect2(b.position.x + 12, y - 13, b.size.x - 24, 20), Color(1, 1, 1, 0.16))
+			_text(bold_font(), ("> " if selected else "  ") + "%s  x%d" % [String(row.name), int(row.count)], b.position.x + 18, y + 1, 12,
 					Color.WHITE if selected else INK)
-			_text(ui_font, String(SurvivalData.shop_item(String(row.id)).info), b.position.x + 200, y + 1, 10, INK)
+			_text(ui_font, String(SurvivalData.shop_item(String(row.id)).info), b.position.x + 210, y + 1, 10, INK)
 			y += 22
+	# Painel de detalhes da unidade selecionada (stats completos, skills/rezas e relíquias).
+	var detail_y := b.end.y - 118.0
+	_overlay.draw_line(Vector2(b.position.x + 12, detail_y), Vector2(b.end.x - 12, detail_y), Color(1, 1, 1, 0.3))
+	var sel_row: Dictionary = rows[clampi(menu_index, 0, rows.size() - 1)]
+	if String(sel_row.type) == "unit":
+		var st: UnitStats
+		var rels: Array = []
+		var sk_names: Array[String] = []
+		if String(sel_row.uid).is_empty():
+			st = SurvivalState.fallen_stats()
+			rels = SurvivalState.data().get("fallen_relics", [])
+			for sk in SurvivalState.data().get("skills", []):
+				sk_names.append(SkillBook.display_name(StringName(sk)))
+		else:
+			var m: Dictionary = sel_row.member
+			st = SurvivalState.member_stats(m)
+			rels = m.get("relics", [])
+			for sk in m.get("skills", []):
+				sk_names.append(SkillBook.display_name(StringName(sk)))
+			for sp in m.get("spells", []):
+				sk_names.append(String(sp).to_upper())
+		_text(bold_font(), "STATS:  ATK %d   MAK %d   DEF %d   MEF %d   AGI %d   SP %d" % [
+				st.atk, st.mak, st.defense, st.mef, st.agi, st.sp_value()], b.position.x + 18, detail_y + 18, 11, GOLD_INK)
+		var r_labels: Array[String] = []
+		for rid in rels:
+			r_labels.append(SurvivalRelics.name_of(String(rid)))
+		var cov := _covenant_line(rels)
+		var r_txt := "RELICS: " + (", ".join(r_labels) if not r_labels.is_empty() else "none") + (("  |  " + cov) if not cov.is_empty() else "")
+		_text(ui_font, r_txt, b.position.x + 18, detail_y + 38, 10, GREEN_INK)
+		var sk_txt := "SKILLS: " + (", ".join(sk_names.slice(0, 8)) + ("..." if sk_names.size() > 8 else "") if not sk_names.is_empty() else "none yet (ABSORB demons to learn)")
+		_text(ui_font, sk_txt, b.position.x + 18, detail_y + 56, 10, BLUE_INK)
+	else:
+		_text(ui_font, String(SurvivalData.shop_item(String(sel_row.id)).info), b.position.x + 18, detail_y + 24, 11, INK)
 	_text(ui_font, menu_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -2021,3 +2399,720 @@ func _draw_growth() -> void:
 	for line in growth_lines:
 		_str(line, x, y, GREEN_INK, 12, true, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 18
+
+
+# ------------------------------------------------------------ Fase 1/2/3: Props SMT (baús, escadas, waystones), Mapa Completo, Pausa, Cura e Codex
+
+func _trimmed_tex(path: String) -> Texture2D:
+	if _trimmed_pictures.has(path):
+		return _trimmed_pictures[path]
+	var src: Texture2D = load(path)
+	if src == null:
+		return null
+	var img := src.get_image()
+	var used := img.get_used_rect() if img != null else Rect2i()
+	if used.size.x > 0 and used.size.y > 0 and (used.size.x < src.get_width() or used.size.y < src.get_height()):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = src
+		atlas.region = Rect2(used)
+		_trimmed_pictures[path] = atlas
+		return atlas
+	_trimmed_pictures[path] = src
+	return src
+
+
+func _chest_tex(chest: Dictionary, opened: bool) -> Texture2D:
+	var rare := String(chest.get("tier", "normal")) == "rare"
+	if rare:
+		return _trimmed_tex(SurvivalProps.CHEST_RARE_OPEN if opened else SurvivalProps.CHEST_RARE_CLOSED)
+	return _trimmed_tex(SurvivalProps.CHEST_NORMAL_OPEN if opened else SurvivalProps.CHEST_NORMAL_CLOSED)
+
+
+func _build_props(world: Node3D) -> void:
+	prop_sprites.clear()
+	props_seen.clear()
+	var s := SurvivalState.data()
+	var run_seed := int(s.get("seed", 1))
+	var st := SurvivalState.stratum()
+	var lay := SurvivalStrata.layout(run_seed, st)
+	stairs_prop = lay.get("stairs", {})
+	waystones = lay.get("waystones", [])
+	chests = lay.get("chests", [])
+	var opened_chests: Array = s.get("opened_chests", [])
+	var active_ws: Array = s.get("activated_waystones", [])
+
+	for c_prop in chests:
+		var cid := String(c_prop.id)
+		var tex := _chest_tex(c_prop, opened_chests.has(cid))
+		if tex == null:
+			continue
+		var sp := Sprite3D.new()
+		sp.name = "Prop:%s" % cid
+		sp.texture = tex
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.centered = true
+		sp.shaded = false
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		var fit := CHEST_HEIGHT / (float(tex.get_height()) * sp.pixel_size)
+		sp.scale = Vector3(fit, fit, fit)
+		var pos: Vector2i = c_prop.cell
+		sp.position = Vector3(float(pos.x), CHEST_HEIGHT * 0.5, float(pos.y))
+		world.add_child(sp)
+		prop_sprites[cid] = sp
+
+	if not stairs_prop.is_empty():
+		var stex: Texture2D = load(SurvivalProps.STAIRS_PICTURE)
+		if stex != null:
+			var sp := Sprite3D.new()
+			sp.name = "Prop:%s" % String(stairs_prop.id)
+			sp.texture = stex
+			sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sp.centered = true
+			sp.shaded = false
+			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			sp.modulate = Color(1.0, 0.94, 0.72, 1.0) if SurvivalState.warden_down() else Color(0.55, 0.36, 0.36, 0.92)
+			var fit_h := STAIRS_HEIGHT / (float(stex.get_height()) * sp.pixel_size)
+			var fit_w := 0.56 / (float(stex.get_width()) * sp.pixel_size)
+			var fit := minf(fit_h, fit_w)
+			var actual_h := float(stex.get_height()) * sp.pixel_size * fit
+			sp.scale = Vector3(fit, fit, fit)
+			var pos: Vector2i = stairs_prop.cell
+			sp.position = Vector3(float(pos.x), actual_h * 0.5, float(pos.y))
+			world.add_child(sp)
+			prop_sprites[String(stairs_prop.id)] = sp
+
+	for ws in waystones:
+		var wsrc: Texture2D = load(SurvivalProps.WAYSTONE_PICTURE)
+		if wsrc == null:
+			continue
+		# Recorta o obelisco central da cena SMT 902-ターミナル02.png para o billboard 3D no corredor.
+		var watlas := AtlasTexture.new()
+		watlas.atlas = wsrc
+		var cw := int(round(float(wsrc.get_width()) * 0.34))
+		var cx := (wsrc.get_width() - cw) / 2
+		watlas.region = Rect2(cx, 0, cw, wsrc.get_height())
+		var wid := String(ws.id)
+		var sp := Sprite3D.new()
+		sp.name = "Prop:%s" % wid
+		sp.texture = watlas
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.centered = true
+		sp.shaded = false
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		sp.modulate = Color(0.78, 0.96, 1.0, 1.0) if active_ws.has(wid) else Color(0.58, 0.62, 0.72, 0.92)
+		var fit_h := WAYSTONE_HEIGHT / (float(watlas.get_height()) * sp.pixel_size)
+		var fit_w := 0.42 / (float(watlas.get_width()) * sp.pixel_size)
+		var fit := minf(fit_h, fit_w)
+		var actual_h := float(watlas.get_height()) * sp.pixel_size * fit
+		sp.scale = Vector3(fit, fit, fit)
+		var pos: Vector2i = ws.cell
+		sp.position = Vector3(float(pos.x), actual_h * 0.5, float(pos.y))
+		world.add_child(sp)
+		prop_sprites[wid] = sp
+
+
+func all_props() -> Array:
+	var out: Array = []
+	for c_prop in chests:
+		out.append(c_prop)
+	for ws in waystones:
+		out.append(ws)
+	if not stairs_prop.is_empty():
+		out.append(stairs_prop)
+	return out
+
+
+func prop_at(c: Vector2i) -> Dictionary:
+	for p in all_props():
+		if p.cell == c:
+			return p
+	return {}
+
+
+## Interação natural de dungeon crawler: aceita em cima OU 1 tile à frente olhando para o prop.
+func prop_near() -> Dictionary:
+	var here := prop_at(cell)
+	if not here.is_empty():
+		return here
+	var front: Vector2i = cell + DIRS[facing]
+	if _can_step(cell, front):
+		return prop_at(front)
+	return {}
+
+
+func _update_props_seen() -> void:
+	if camera == null:
+		return
+	for p in all_props():
+		var pid := String(p.id)
+		var pc: Vector2i = p.cell
+		if not props_seen.has(pid) and (visited.has(pc) or npc_cell_in_view(pc)):
+			props_seen[pid] = true
+
+
+func _show_prop_picture(path: String) -> void:
+	var tex: Texture2D = load(path)
+	if tex == null or npc_picture == null:
+		return
+	var max_w := FRAME_RECT.size.x * 0.62
+	var max_h := FRAME_RECT.size.y * 0.62
+	var sc := minf(max_w / float(maxi(1, tex.get_width())), max_h / float(maxi(1, tex.get_height())))
+	var sz := tex.get_size() * sc
+	npc_picture.texture = tex
+	npc_picture.size = sz
+	npc_picture.position = (NPC_PICTURE_CENTER - sz * 0.5).floor()
+	npc_picture.visible = true
+
+
+func _interact_prop(prop: Dictionary) -> bool:
+	var kind := String(prop.get("kind", ""))
+	var s := SurvivalState.data()
+	if kind == "chest":
+		var cid := String(prop.id)
+		if (s.get("opened_chests", []) as Array).has(cid):
+			loot_toast = "Empty chest."
+			_redraw()
+			return true
+		var loot := SurvivalProps.roll_chest_loot(
+			int(s.get("seed", 1)), SurvivalState.stratum(), prop,
+			s.get("relics", []), meta().get("unlocked", []))
+		if SurvivalState.open_chest(cid, loot):
+			var sp: Sprite3D = prop_sprites.get(cid)
+			if sp != null and is_instance_valid(sp):
+				sp.texture = _chest_tex(prop, true)
+			loot_toast = "%s: %s" % [String(prop.name), String(loot.summary)]
+			show_notice(loot_toast)
+			_sync_party_from_state()
+			_redraw()
+		return true
+	if kind == "stairs":
+		stairs_open = true
+		stairs_index = 0
+		stairs_feedback = "The seal is broken. Descend to the next stratum?" if SurvivalState.warden_down() \
+				else "SEALED BY THE WARDEN. Defeat %s to unlock the stairs." % SurvivalData.demon_by_id(SurvivalStrata.warden_of(SurvivalState.stratum())).name
+		_show_prop_picture(SurvivalProps.STAIRS_PICTURE)
+		_redraw()
+		return true
+	if kind == "waystone":
+		var wid := String(prop.id)
+		var newly := SurvivalState.activate_waystone(wid)
+		var sp: Sprite3D = prop_sprites.get(wid)
+		if sp != null and is_instance_valid(sp):
+			sp.modulate = Color(0.78, 0.96, 1.0, 1.0)
+		active_waystone = prop
+		waystone_open = true
+		waystone_index = 0
+		waystone_feedback = ("WAYSTONE ACTIVATED! " if newly else "") + "Choose a destination or LEAVE."
+		_show_prop_picture(SurvivalProps.WAYSTONE_PICTURE)
+		_redraw()
+		return true
+	return false
+
+
+func stairs_options() -> Array[Dictionary]:
+	if SurvivalState.warden_down():
+		if SurvivalState.stratum() < SurvivalStrata.COUNT:
+			return [
+				{"id": "descend", "label": "DESCEND TO STRATUM %d" % (SurvivalState.stratum() + 1)},
+				{"id": "leave", "label": "LEAVE"},
+			]
+		return [{"id": "clear", "label": "FINISH RUN"}, {"id": "leave", "label": "LEAVE"}]
+	return [{"id": "leave", "label": "LEAVE"}]
+
+
+func close_stairs() -> void:
+	stairs_open = false
+	_up_needs_release = true
+	refresh_front_picture()
+	_redraw()
+
+
+func confirm_stairs() -> String:
+	if not stairs_open:
+		return ""
+	var opts := stairs_options()
+	var opt: Dictionary = opts[clampi(stairs_index, 0, opts.size() - 1)]
+	var id := String(opt.id)
+	if id == "descend":
+		close_stairs()
+		if SurvivalState.descend():
+			_reload_world()
+	elif id == "clear":
+		close_stairs()
+		_check_cleared()
+	else:
+		close_stairs()
+	return id
+
+
+func waystone_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{
+		"id": "sanctuary",
+		"label": "SANCTUARY (ENTRANCE)",
+		"cell": SurvivalStrata.entrance(SurvivalState.stratum()),
+	}]
+	var active_ws: Array = SurvivalState.data().get("activated_waystones", [])
+	var cur_id := String(active_waystone.get("id", ""))
+	for ws in waystones:
+		var wid := String(ws.id)
+		if wid == cur_id or not active_ws.has(wid):
+			continue
+		out.append({"id": wid, "label": String(ws.name), "cell": ws.cell})
+	out.append({"id": "leave", "label": "LEAVE"})
+	return out
+
+
+func close_waystone() -> void:
+	waystone_open = false
+	active_waystone = {}
+	_up_needs_release = true
+	refresh_front_picture()
+	_redraw()
+
+
+func confirm_waystone() -> String:
+	if not waystone_open:
+		return ""
+	var opts := waystone_options()
+	var opt: Dictionary = opts[clampi(waystone_index, 0, opts.size() - 1)]
+	var id := String(opt.id)
+	if id == "leave":
+		close_waystone()
+		return id
+	var dest: Vector2i = opt.cell
+	close_waystone()
+	cell = dest
+	facing = 0
+	_snap_to_state()
+	_map_cell(cell)
+	_save_state()
+	loot_toast = "Traveled to %s." % String(opt.label)
+	_redraw()
+	return id
+
+
+# ------------------------------------------------------------ Mapa Completo (M / TAB)
+
+func toggle_map() -> void:
+	if map_open:
+		map_open = false
+	elif not _is_modal_open() and not busy:
+		map_open = true
+		map_pan = Vector2i.ZERO
+		map_cell_px = 10 if SurvivalState.stratum() == 1 else 16
+	_redraw()
+
+
+func _floor_tile_count() -> int:
+	var n := 0
+	for row in grid:
+		for i in row.length():
+			if row[i] != "#":
+				n += 1
+	return maxi(1, n)
+
+
+func _draw_full_map() -> void:
+	var b := Rect2(24, 18, 768, 466)
+	_panel(b, GOLD_INK)
+	var s := SurvivalState.data()
+	var st := SurvivalState.stratum()
+	var opened_chests: Array = s.get("opened_chests", [])
+	var active_ws: Array = s.get("activated_waystones", [])
+	var pct := mini(100, int(round(float(visited.size()) * 100.0 / float(_floor_tile_count()))))
+	var title := "FULL MAP — %s" % _location_title()
+	_text(bold_font(), title, b.position.x + 14, b.position.y + 20, 13, GOLD_INK)
+	_text(bold_font(), "EXPLORED %d%%   CHESTS %d/%d   FOES %d" % [
+		pct, opened_chests.size(), chests.size(), enemies.entries.size() if enemies != null else 0
+	], b.end.x - 14, b.position.y + 20, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_overlay.draw_line(Vector2(b.position.x + 10, b.position.y + 28), Vector2(b.end.x - 10, b.position.y + 28), Color(1, 1, 1, 0.25))
+
+	var view := Rect2(b.position.x + 12, b.position.y + 34, b.size.x - 24, b.size.y - 78)
+	_overlay.draw_rect(view, Color(0.02, 0.02, 0.03, 1.0))
+	var px := float(map_cell_px)
+	var focus := cell + map_pan
+	var origin := view.get_center() - Vector2(focus) * px - Vector2(px * 0.5, px * 0.5)
+	var wall_ends := [
+		[Vector2(0, 0.5), Vector2(px, 0.5)],
+		[Vector2(px - 0.5, 0), Vector2(px - 0.5, px)],
+		[Vector2(0, px - 0.5), Vector2(px, px - 0.5)],
+		[Vector2(0.5, 0), Vector2(0.5, px)],
+	]
+	for key in visited.keys():
+		var m: Vector2i = key
+		var p := origin + Vector2(m) * px
+		if not view.encloses(Rect2(p, Vector2(px, px))):
+			continue
+		_overlay.draw_rect(Rect2(p, Vector2(px, px)), Color(1, 1, 1, 0.20))
+		for d in 4:
+			if not _can_step(m, m + DIRS[d]):
+				_overlay.draw_line(p + wall_ends[d][0], p + wall_ends[d][1], Color(1, 1, 1, 0.85), 1.0)
+
+	# Santuário
+	var ent := SurvivalStrata.entrance(st)
+	var ep := origin + Vector2(ent) * px
+	if visited.has(ent) and view.encloses(Rect2(ep, Vector2(px, px))):
+		_overlay.draw_rect(Rect2(ep + Vector2(px * 0.2, px * 0.2), Vector2(px * 0.6, px * 0.6)), GREEN_INK)
+
+	# Baús
+	for c_prop in chests:
+		var mc: Vector2i = c_prop.cell
+		if not props_seen.has(String(c_prop.id)) and not visited.has(mc):
+			continue
+		var p := origin + Vector2(mc) * px
+		if not view.encloses(Rect2(p, Vector2(px, px))):
+			continue
+		var r := Rect2(p + Vector2(px * 0.22, px * 0.28), Vector2(px * 0.56, px * 0.44))
+		if opened_chests.has(String(c_prop.id)):
+			_overlay.draw_rect(r, Color(0.65, 0.65, 0.65, 0.75), false, 1.0)
+		else:
+			_overlay.draw_rect(r, GOLD_INK if String(c_prop.tier) == "rare" else Color("e8b85a"))
+
+	# Waystones
+	for ws in waystones:
+		var mc: Vector2i = ws.cell
+		if not props_seen.has(String(ws.id)) and not visited.has(mc):
+			continue
+		var p := origin + Vector2(mc) * px + Vector2(px * 0.5, px * 0.5)
+		if not view.has_point(p):
+			continue
+		var rad := maxf(2.5, px * 0.35)
+		var col := CYAN_INK if active_ws.has(String(ws.id)) else BLUE_INK
+		_overlay.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -rad), p + Vector2(rad, 0), p + Vector2(0, rad), p + Vector2(-rad, 0)]), col)
+
+	# Escadas
+	if not stairs_prop.is_empty():
+		var sc: Vector2i = stairs_prop.cell
+		if props_seen.has(String(stairs_prop.id)) or visited.has(sc):
+			var p := origin + Vector2(sc) * px
+			if view.encloses(Rect2(p, Vector2(px, px))):
+				var col := GOLD_INK if SurvivalState.warden_down() else CYAN_INK
+				_overlay.draw_colored_polygon(PackedVector2Array([
+					p + Vector2(px * 0.2, px * 0.2), p + Vector2(px * 0.8, px * 0.2), p + Vector2(px * 0.5, px * 0.85)
+				]), col)
+
+	# NPCs / Eventos / Recrutáveis
+	for npc in npcs:
+		if not npc_seen.has(npc.id):
+			continue
+		var nc: Vector2i = npc.cell
+		var p := origin + Vector2(nc) * px + Vector2(px * 0.5, px * 0.5)
+		if not view.has_point(p):
+			continue
+		var col := PURPLE_INK if String(npc.get("role", "")) == "event" else Color.WHITE
+		_overlay.draw_circle(p, maxf(2.0, px * 0.28), col)
+
+	# Inimigos vistos
+	if enemies != null:
+		for enemy in enemies.entries:
+			if not enemies.seen.has(enemy.id):
+				continue
+			var ec: Vector2i = enemy.cell
+			var p := origin + Vector2(ec) * px
+			if not view.encloses(Rect2(p, Vector2(px, px))):
+				continue
+			_overlay.draw_rect(Rect2(p + Vector2(px * 0.22, px * 0.22), Vector2(px * 0.56, px * 0.56)), ENEMY_INK)
+			if bool(enemy.get("warden", false)):
+				_overlay.draw_rect(Rect2(p + Vector2(1, 1), Vector2(px - 2, px - 2)), GOLD_INK, false, 1.5)
+
+	# Jogador
+	var pc := origin + Vector2(cell) * px + Vector2(px * 0.5, px * 0.5)
+	if view.has_point(pc):
+		var fwd := Vector2(DIRS[facing])
+		var side := Vector2(-fwd.y, fwd.x)
+		var r := maxf(3.0, px * 0.42)
+		_overlay.draw_colored_polygon(PackedVector2Array([
+			pc + fwd * r, pc - fwd * (r * 0.7) + side * (r * 0.75), pc - fwd * (r * 0.25), pc - fwd * (r * 0.7) - side * (r * 0.75)
+		]), Color.WHITE)
+
+	_overlay.draw_rect(view, Color(1, 1, 1, 0.35), false, 1.0)
+	_text(ui_font, "GREEN: Sanctuary   GOLD: Chest   BLUE: Waystone   TRIANGLE: Stairs   PURPLE: Event   RED: Foe",
+			b.get_center().x, b.end.y - 26, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(bold_font(), "Arrows: pan   Z / +/-: zoom (%dpx)   M / TAB / X: close" % map_cell_px,
+			b.get_center().x, b.end.y - 10, 10, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# ------------------------------------------------------------ Pausa (ESC)
+
+func toggle_pause() -> void:
+	if pause_open:
+		pause_open = false
+		pause_controls = false
+	elif not _is_modal_open() and not busy:
+		pause_open = true
+		pause_index = 0
+		pause_controls = false
+	_redraw()
+
+
+func _pause_options() -> Array[Dictionary]:
+	return [
+		{"id": "resume", "label": "RESUME"},
+		{"id": "map", "label": "FULL MAP (M / TAB)"},
+		{"id": "menu", "label": "PARTY / BAG / CODEX (C)"},
+		{"id": "controls", "label": "CONTROLS"},
+		{"id": "title", "label": "SAVE & RETURN TO TITLE"},
+	]
+
+
+func confirm_pause() -> String:
+	if not pause_open:
+		return ""
+	var opts := _pause_options()
+	var id := String(opts[clampi(pause_index, 0, opts.size() - 1)].id)
+	match id:
+		"resume":
+			toggle_pause()
+		"map":
+			pause_open = false
+			toggle_map()
+		"menu":
+			pause_open = false
+			toggle_menu()
+		"controls":
+			pause_controls = true
+			_redraw()
+		"title":
+			pause_open = false
+			_save_state()
+			_go_title()
+	return id
+
+
+func _draw_pause() -> void:
+	var b := Rect2(208, 104, 400, 290)
+	_panel(b, GOLD_INK)
+	var cx := b.get_center().x
+	if pause_controls:
+		_text(bold_font(), "CONTROLS — SURVIVAL MODE", cx, b.position.y + 26, 14, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		var lines := [
+			"Arrow Up: Step forward   (Hold X: Run)",
+			"Arrow Left / Right: Turn 90 deg",
+			"Arrow Down: Turn around (180 deg)",
+			"Z / Enter: Talk, open chest, stairs, waystone",
+			"M / TAB: Full navigable dungeon map",
+			"C: Party stats, items, field heal & Codex",
+			"ESC: Pause menu & return to title",
+		]
+		var y := b.position.y + 62
+		for line in lines:
+			_text(ui_font, line, b.position.x + 24, y, 11, INK)
+			y += 26
+		_text(bold_font(), "Z / X / ESC: back", cx, b.end.y - 16, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	_text(bold_font(), "PAUSED", cx, b.position.y + 28, 16, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var opts := _pause_options()
+	for i in opts.size():
+		var y := b.position.y + 64 + i * 38
+		var sel := i == pause_index
+		if sel:
+			_overlay.draw_rect(Rect2(b.position.x + 18, y - 16, b.size.x - 36, 30), Color(1, 1, 1, 0.16))
+		_text(bold_font(), ("> " if sel else "  ") + String(opts[i].label), cx, y + 4, 13, Color.WHITE if sel else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(ui_font, "Up/Down: select   Z: confirm   ESC: resume", cx, b.end.y - 14, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+# ------------------------------------------------------------ Aba 2 (FIELD HEAL) e Aba 3 (CODEX)
+
+const FIELD_HEAL_DEFS := {
+	"mend": {"name": "MEND", "cost": 4, "res": "en", "amount": 20, "info": "+20 HP (4 EN)"},
+	"renew": {"name": "RENEW", "cost": 6, "res": "en", "amount": 30, "info": "+30 HP (6 EN)"},
+	"refuah": {"name": "REFUAH", "cost": 1, "res": "pp", "amount": 25, "info": "+25 HP (1 PP)"},
+}
+
+
+func field_heal_rows() -> Array[Dictionary]:
+	var s := SurvivalState.data()
+	var rows: Array[Dictionary] = []
+	for sk in s.get("skills", []):
+		var k := String(sk)
+		if FIELD_HEAL_DEFS.has(k):
+			rows.append({"caster_uid": "", "caster_name": "FALLEN", "spell": k, "def": FIELD_HEAL_DEFS[k]})
+	for m in SurvivalState.party():
+		if bool(m.get("down", false)):
+			continue
+		for sk in m.get("skills", []):
+			var k := String(sk)
+			if FIELD_HEAL_DEFS.has(k):
+				rows.append({"caster_uid": String(m.uid), "caster_name": String(m.name), "spell": k, "def": FIELD_HEAL_DEFS[k]})
+		for sp in m.get("spells", []):
+			var k := String(sp)
+			if FIELD_HEAL_DEFS.has(k):
+				rows.append({"caster_uid": String(m.uid), "caster_name": String(m.name), "spell": k, "def": FIELD_HEAL_DEFS[k]})
+	return rows
+
+
+func _confirm_field_heal() -> void:
+	var hrows := field_heal_rows()
+	if hrows.is_empty():
+		menu_feedback = "No healing skills or prayers learned."
+		_redraw()
+		return
+	var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
+	if heal_target < 0:
+		heal_target = 0
+		menu_feedback = "Heal whom? Up/Down: select   Z: cast   X: back"
+		_redraw()
+		return
+	var entry: Dictionary = hrows[clampi(heal_index, 0, hrows.size() - 1)]
+	var target_uid := String(units[clampi(heal_target, 0, units.size() - 1)].uid)
+	menu_feedback = cast_field_heal(entry, target_uid)
+	heal_target = -1
+	_sync_party_from_state()
+	_redraw()
+
+
+func cast_field_heal(entry: Dictionary, target_uid: String) -> String:
+	var def: Dictionary = entry.def
+	var cost := int(def.cost)
+	var res := String(def.res)
+	var amount := int(def.amount)
+	var caster_uid := String(entry.caster_uid)
+	var s := SurvivalState.data()
+	# Verifica recurso do conjurador.
+	if caster_uid.is_empty():
+		if int(s.fallen_en) < cost:
+			return "NOT ENOUGH EN (need %d EN)." % cost
+	else:
+		var cm := SurvivalState.find_member(caster_uid)
+		if cm.is_empty() or bool(cm.get("down", false)):
+			return "Caster is unavailable."
+		var have := int(cm.get("pp", 0)) if res == "pp" else int(cm.get("en", 0))
+		if have < cost:
+			return "NOT ENOUGH %s (need %d)." % [res.to_upper(), cost]
+	# Verifica alvo vivo e ferido.
+	var target_name := "FALLEN"
+	if target_uid.is_empty():
+		var hp := int(s.fallen_hp)
+		var top := SurvivalState.fallen_max_hp()
+		if hp >= top:
+			return "FALLEN is already at full HP."
+		var nh := mini(top, hp + amount)
+		if caster_uid.is_empty():
+			SurvivalState.patch({"fallen_hp": nh, "fallen_en": int(s.fallen_en) - cost})
+		else:
+			SurvivalState.patch({"fallen_hp": nh})
+			var cm := SurvivalState.find_member(caster_uid)
+			if res == "pp":
+				SurvivalState.update_member(caster_uid, {"pp": int(cm.get("pp", 0)) - cost})
+			else:
+				SurvivalState.update_member(caster_uid, {"en": int(cm.get("en", 0)) - cost})
+		return "%s cast %s on FALLEN (+%d HP)." % [String(entry.caster_name), String(def.name), nh - hp]
+	var tm := SurvivalState.find_member(target_uid)
+	if tm.is_empty():
+		return "Target not found."
+	target_name = String(tm.name)
+	if bool(tm.get("down", false)):
+		return "%s is DOWN — revive at the Sanctuary." % target_name
+	var thp := SurvivalState.member_hp(tm)
+	var ttop := SurvivalState.member_max_hp(tm)
+	if thp >= ttop:
+		return "%s is already at full HP." % target_name
+	var tnh := mini(ttop, thp + amount)
+	if caster_uid.is_empty():
+		SurvivalState.patch({"fallen_en": int(s.fallen_en) - cost})
+		SurvivalState.update_member(target_uid, {"hp": tnh})
+	elif caster_uid == target_uid:
+		if res == "pp":
+			SurvivalState.update_member(target_uid, {"hp": tnh, "pp": int(tm.get("pp", 0)) - cost})
+		else:
+			SurvivalState.update_member(target_uid, {"hp": tnh, "en": int(tm.get("en", 0)) - cost})
+	else:
+		var cm := SurvivalState.find_member(caster_uid)
+		if res == "pp":
+			SurvivalState.update_member(caster_uid, {"pp": int(cm.get("pp", 0)) - cost})
+		else:
+			SurvivalState.update_member(caster_uid, {"en": int(cm.get("en", 0)) - cost})
+		SurvivalState.update_member(target_uid, {"hp": tnh})
+	return "%s cast %s on %s (+%d HP)." % [String(entry.caster_name), String(def.name), target_name, tnh - thp]
+
+
+func _draw_menu_field_heal(b: Rect2) -> void:
+	var hrows := field_heal_rows()
+	var y := b.position.y + 56
+	if hrows.is_empty():
+		_text(ui_font, "No healing skills (MEND, RENEW) or prayers (REFUAH) in the party yet.", b.get_center().x, y + 40, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		for i in hrows.size():
+			var hr: Dictionary = hrows[i]
+			var sel := i == heal_index and heal_target < 0
+			if sel:
+				_overlay.draw_rect(Rect2(b.position.x + 12, y - 14, b.size.x - 24, 24), Color(1, 1, 1, 0.16))
+			_text(bold_font(), ("> " if sel else "  ") + "%s — %s" % [String(hr.caster_name), String(hr.def.name)], b.position.x + 18, y + 2, 12, Color.WHITE if sel else INK)
+			_text(ui_font, String(hr.def.info), b.end.x - 20, y + 2, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+			y += 28
+	# Mostra alvos quando escolhendo quem curar.
+	var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
+	var ty := b.end.y - 145.0
+	_overlay.draw_line(Vector2(b.position.x + 12, ty), Vector2(b.end.x - 12, ty), Color(1, 1, 1, 0.28))
+	_text(bold_font(), "PARTY HP:", b.position.x + 18, ty + 18, 11, GOLD_INK)
+	var uy := ty + 38
+	for ui in units.size():
+		var urow: Dictionary = units[ui]
+		var tsel := heal_target == ui
+		if tsel:
+			_overlay.draw_rect(Rect2(b.position.x + 12, uy - 13, b.size.x - 24, 22), Color(0.4, 1.0, 0.6, 0.22))
+		var hp_txt := ""
+		if String(urow.uid).is_empty():
+			var fs := SurvivalState.fallen_stats()
+			hp_txt = "HP %d/%d   EN %d/%d" % [int(SurvivalState.data().fallen_hp), fs.max_hp, int(SurvivalState.data().fallen_en), fs.max_en]
+		else:
+			var m: Dictionary = urow.member
+			var st := SurvivalState.member_stats(m)
+			hp_txt = "DOWN" if bool(m.get("down", false)) else "HP %d/%d   %s" % [
+				SurvivalState.member_hp(m), st.max_hp,
+				("PP %d/%d" % [int(m.get("pp", 0)), PrayerBook.MAX_PP]) if SurvivalAllies.prays(m) else ("EN %d/%d" % [int(m.get("en", 0)), st.max_en])]
+		_text(bold_font(), ("> " if tsel else "  ") + String(urow.name), b.position.x + 18, uy + 1, 11, Color.WHITE if tsel else INK)
+		_text(ui_font, hp_txt, b.end.x - 20, uy + 1, 11, GREEN_INK if tsel else INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		uy += 24
+	_text(ui_font, menu_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_menu_codex(b: Rect2) -> void:
+	var seen_list: Array = meta().get("codex", []).duplicate()
+	for id in SurvivalState.data().get("defeated", []):
+		if not seen_list.has(String(id)):
+			seen_list.append(String(id))
+	var total := SurvivalData.DEMONS.size()
+	var discovered := 0
+	for d in SurvivalData.DEMONS:
+		if seen_list.has(String(d.id)):
+			discovered += 1
+	_text(bold_font(), "DEMON CODEX — %d/%d DISCOVERED" % [discovered, total], b.position.x + 18, b.position.y + 52, 12, GOLD_INK)
+	var rows_vis := 15
+	var first := clampi(codex_index - rows_vis / 2, 0, maxi(0, total - rows_vis))
+	for i in range(first, mini(total, first + rows_vis)):
+		var d: Dictionary = SurvivalData.DEMONS[i]
+		var known := seen_list.has(String(d.id))
+		var sel := i == codex_index
+		var ry := b.position.y + 72 + (i - first) * 21
+		if sel:
+			_overlay.draw_rect(Rect2(b.position.x + 12, ry - 13, 250, 20), Color(1, 1, 1, 0.16))
+		var label := "%02d. %s" % [i + 1, String(d.name) if known else "???"]
+		_text(bold_font() if sel else ui_font, ("> " if sel else "  ") + label, b.position.x + 16, ry + 1, 11,
+				Color.WHITE if sel else (INK if known else Color(0.55, 0.55, 0.6)))
+	# Painel de detalhe à direita.
+	var dx := b.position.x + 280
+	_overlay.draw_line(Vector2(dx - 10, b.position.y + 42), Vector2(dx - 10, b.end.y - 30), Color(1, 1, 1, 0.22))
+	var entry: Dictionary = SurvivalData.DEMONS[clampi(codex_index, 0, total - 1)]
+	if seen_list.has(String(entry.id)):
+		var tex := cutout(String(entry.picture))
+		if tex != null:
+			var sc := minf(160.0 / float(maxi(1, tex.get_width())), 160.0 / float(maxi(1, tex.get_height())))
+			var sz := tex.get_size() * sc
+			_overlay.draw_texture_rect(tex, Rect2(Vector2(dx + 170.0 - sz.x * 0.5, b.position.y + 52.0), sz), false)
+		var st_n := SurvivalStrata.stratum_of(String(entry.id))
+		var temp := String(SurvivalStrata.TEMPERAMENT_LABELS.get(SurvivalStrata.temperament(String(entry.id)), "?"))
+		var wtag := "  [WARDEN]" if SurvivalStrata.is_warden(String(entry.id)) else ""
+		_text(bold_font(), String(entry.name) + wtag, dx + 10, b.position.y + 234, 14, GOLD_INK)
+		_text(ui_font, "STRATUM %d   |   %s   |   %dM" % [st_n, temp, int(entry.macca)], dx + 10, b.position.y + 256, 11, BLUE_INK)
+		var ds: Dictionary = entry.stats
+		_text(ui_font, "HP %d  EN %d  ATK %d  MAK %d" % [int(ds.max_hp), int(ds.max_en), int(ds.atk), int(ds.mak)], dx + 10, b.position.y + 282, 11, INK)
+		_text(ui_font, "DEF %d  MEF %d  AGI %d  SP %d" % [int(ds.defense), int(ds.mef), int(ds.agi), SurvivalStrata.power(entry)], dx + 10, b.position.y + 302, 11, INK)
+		var sks: Array[String] = []
+		for sk in entry.skills:
+			sks.append(SkillBook.display_name(StringName(sk)))
+		_text(ui_font, "SKILLS: " + ", ".join(sks), dx + 10, b.position.y + 328, 10, GREEN_INK)
+	else:
+		_text(bold_font(), "UNDISCOVERED DEMON", dx + 170, b.position.y + 180, 13, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER)
+		_text(ui_font, "Defeat this demon in Survival to record it.", dx + 170, b.position.y + 206, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(ui_font, "Up/Down: browse   Left/Right: switch tab   X / C: close", b.get_center().x, b.end.y - 14, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)

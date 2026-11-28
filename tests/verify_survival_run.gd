@@ -330,7 +330,8 @@ func _world() -> void:
 	SurvivalState.patch({"seed": 4321, "stratum": 2, "cell": [12, 10], "macca": 1000})
 	var w := await _world_instance()
 	_check(w.grid == SurvivalStrata.maze(4321, 2), "Stratum 2 uses its generated maze")
-	_check(w.enemies.entries.size() == 8, "7 demons + 1 human group on the stratum map (%d)" % w.enemies.entries.size())
+	var expected_s2 := SurvivalData.stratum_enemy_defs(4321, 2).size()
+	_check(w.enemies.entries.size() == expected_s2 and expected_s2 >= 12, "%d encounters on stratum 2 map (got %d)" % [expected_s2, w.enemies.entries.size()])
 	var warden: Dictionary = {}
 	for e in w.enemies.entries:
 		_check(SurvivalStrata.stratum_of(String(e.id)) == 2, "%s belongs to stratum 2" % e.id)

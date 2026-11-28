@@ -65,7 +65,8 @@ func _run() -> void:
 	_check(dungeon.party.size() == 1 and dungeon.party[0].id == &"fallen",
 		"HUD inicial acompanha o grupo da run")
 	_check(dungeon.npc_near().is_empty() and dungeon.npc_at(start + Vector2i.UP).get("id") == "sanctuary_keeper", "santuário na entrada, no bloco logo à frente (só se fala no bloco dele)")
-	_check(dungeon.enemies.entries.size() == SurvivalStrata.PER_STRATUM + 1, "demônios e grupo humano")
+	var expected_enemies := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
+	_check(dungeon.enemies.entries.size() == expected_enemies and expected_enemies >= 20, "demônios, patrulhas e grupos humanos (%d)" % dungeon.enemies.entries.size())
 	var warden: Dictionary = dungeon.enemies.at(finish)
 	_check(warden.get("id", "") == SurvivalStrata.warden_of(1) and warden.get("warden", false),
 		"guardião do Survival no Sepulcro")

@@ -464,7 +464,7 @@ func _save() -> void:
 	var s := SurvivalState.data()
 	_check((s.party as Array).size() == 1 and String(s.party[0].kind) == "yoch", "Ally kept in the save")
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SurvivalState.SAVE_PATH))
-	_check(int(raw.version) == 3, "Save written as v3")
+	_check(int(raw.version) == SurvivalState.SAVE_VERSION, "Save written as v%d" % SurvivalState.SAVE_VERSION)
 	var demon_two := SurvivalAllies.new_member("bad_d", "pixie", SurvivalAllies.stats_like_battle("pixie", 73))
 	demon_two["relics"] = ["shard_of_urim", "ember_tooth"]
 	var bads: Array = [{"stratum": 9}, {"relics": ["nope"]}, {"omen": 7}, {"medicine": -1},

@@ -54,6 +54,12 @@ var _forced_target: BattleUnit = null
 var loot_relic := ""
 ## PP de cada aliado que reza, salvo na run antes do bônus da ARK SHARD (uid -> PP).
 var _saved_pp: Dictionary = {}
+## Fase 1/2: instância do encontro no mapa (para cleared_instances e stun pós-FLEE),
+## fuga tática (FLEE) e iniciativa por posicionamento no corredor (FIRST STRIKE / AMBUSH).
+var encounter_instance := ""
+var encounter_advantage := "normal"
+var _advantage_announced := false
+var fled_battle := false
 
 
 func _init() -> void:
@@ -160,25 +166,34 @@ func _create_units() -> void:
 	duel = not duel_state.is_empty() and String(duel_state.get("candidate", "")) == String(s.get("encounter_id", ""))
 
 	var enc_id := String(s.get("encounter_id", "pixie"))
+	encounter_instance = String(s.get("encounter_instance", ""))
+	if encounter_instance.is_empty():
+		encounter_instance = enc_id
+	encounter_advantage = String(s.get("encounter_advantage", "normal"))
+	_advantage_announced = false
+	fled_battle = false
+	if encounter_advantage != "normal":
+		SurvivalState.patch({"encounter_advantage": "normal"})
 	# Uma run tem uma semente, mas cada encontro deve sortear uma oferta diferente:
 	# deriva por id do encontro, derrotados e continues já gastos.
 	var defeated: Array = s.get("defeated", [])
 	var continues_used: int = SurvivalData.MAX_CONTINUES - int(s.get("continues", SurvivalData.MAX_CONTINUES))
-	var derived: int = run_seed + absi(enc_id.hash()) + defeated.size() * 7919 + continues_used * 104729
+	var derived: int = run_seed + absi(encounter_instance.hash()) + defeated.size() * 7919 + continues_used * 104729
 	run_rng.seed = absi(derived) % 2147483647
 	if duel:
 		# D-111: a luta-teste é só contra o candidato do encontro.
 		encounter_ids.assign([String(duel_state.get("candidate", ""))])
 	else:
-		encounter_ids.assign(SurvivalData.encounter_for(enc_id, defeated, run_seed))
+		encounter_ids.assign(SurvivalData.encounter_for(encounter_instance, defeated, run_seed))
 	if encounter_ids.is_empty():
 		encounter_ids.assign([String(SurvivalData.DEMONS[0].id)])
 	demon_def = SurvivalData.demon_by_id(encounter_ids[0])
 
 	# D-070/D-066: elite ou guardião na luta liga a SLING OF DAVID de quem a usa.
 	var big_fight := false
-	for id in encounter_ids:
-		if not duel and (SurvivalStrata.is_warden(id) or SurvivalData.is_elite(run_seed, id, omen_level)):
+	for idx in encounter_ids.size():
+		var check_id := encounter_instance if idx == 0 else encounter_ids[idx]
+		if not duel and (SurvivalStrata.is_warden(check_id) or SurvivalData.is_elite(run_seed, check_id, omen_level)):
 			big_fight = true
 	if big_fight:
 		for pair in _relic_pairs():
@@ -233,8 +248,9 @@ func _create_units() -> void:
 			SurvivalData.follow_hero(enemy_stats, _fallen.stats.sp_value(), SurvivalStrata.par_sp(maxi(1, SurvivalStrata.stratum_of(String(def.id)))))
 			# D-111: na luta-teste o candidato vem "como na luta" (sem elite, guardião nem OMEN).
 			if not duel:
-				power = SurvivalData.empower(enemy_stats, String(def.id), run_seed, omen_level)
-				label = SurvivalData.battle_label(String(def.id), run_seed, omen_level)
+				var power_id := encounter_instance if (i == 0 and not SurvivalData.is_human_id(String(def.id))) else String(def.id)
+				power = SurvivalData.empower(enemy_stats, power_id, run_seed, omen_level)
+				label = SurvivalData.battle_label(power_id, run_seed, omen_level)
 		var enemy := BattleUnit.new(StringName("foe_%d" % i), label, enemy_stats, false)
 		enemy.kind = StringName(String(def.id))
 		enemy.sprite_path = String(def.picture)
@@ -257,6 +273,14 @@ func _create_units() -> void:
 
 	# O HUD exige Array[String] tipado, não um Array comum.
 	hud.set_opponent_sprites(paths)
+	# Fase 2: vantagem de encontro vinda do posicionamento no corredor.
+	if not duel and not _has_warden():
+		if encounter_advantage == "player":
+			_fallen.store_acts(1)
+		elif encounter_advantage == "enemy":
+			for u in state.units:
+				if not u.is_player and u.is_alive():
+					u.store_acts(1)
 
 
 func _refresh_all() -> void:
@@ -277,6 +301,14 @@ func _refresh_all() -> void:
 	if state.round_number != _intent_round and state.round_number > 0:
 		_intent_round = state.round_number
 		roll_intents()
+		if state.round_number == 1 and not _advantage_announced and not duel and not _has_warden():
+			_advantage_announced = true
+			if encounter_advantage == "player":
+				_append_log("FIRST STRIKE! FALLEN opens with +1 ACT.")
+				_event("FIRST STRIKE!  +1 ACT")
+			elif encounter_advantage == "enemy":
+				_append_log("AMBUSH! Enemies caught you from behind (+1 ACT).")
+				_event("AMBUSH!  FOES +1 ACT")
 
 
 # ------------------------------------------------- D-069: temperaments & intents
@@ -510,6 +542,23 @@ func short_name(unit: BattleUnit) -> String:
 	return NameCase.of(unit.display_name) if unit != null else ""
 
 
+func _has_warden() -> bool:
+	for eid in encounter_ids:
+		if SurvivalStrata.is_warden(eid):
+			return true
+	return false
+
+
+func flee_chance() -> int:
+	if _fallen == null:
+		return 55
+	var max_agi := 0
+	for u in state.units:
+		if not u.is_player and u.is_alive():
+			max_agi = maxi(max_agi, u.effective_agi())
+	return clampi(55 + (_fallen.effective_agi() - max_agi) * 4, 25, 90)
+
+
 func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	var options := super._commands(unit, reacting)
 	if SurvivalState.total_items() <= 0 and options.has("ITEM"):
@@ -518,6 +567,8 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	if duel:
 		options.erase("ABSORB")
 	if unit != null and unit.is_fallen and not reacting:
+		if not duel and not _has_warden():
+			options.append("FLEE")
 		options.append("PARTY")
 	return options
 
@@ -591,6 +642,32 @@ func cancel_item() -> void:
 
 
 func _execute_command(unit: BattleUnit, command: String, reacting: bool = false, chain: bool = false, skill: Dictionary = {}, planned: BattleUnit = null) -> bool:
+	if command == "FLEE":
+		if duel or _has_warden() or not unit.is_fallen:
+			hud.feedback = "Cannot flee from this fight!"
+			return false
+		if not unit.spend_act():
+			return false
+		var chance := flee_chance()
+		var roll := run_rng.randi_range(1, 100)
+		action_attacker = unit
+		action_defender = null
+		phase_text = "FLEE"
+		if roll <= chance:
+			fled_battle = true
+			for u in state.units:
+				if not u.is_player and u.is_alive():
+					u.fled = true
+			_append_log("FALLEN fled the battle! (%d%%)" % chance)
+			_event("ESCAPED!")
+			hud.feedback = "ESCAPED!"
+			_refresh_all()
+			return true
+		_append_log("FLEE failed! (%d%%)" % chance)
+		_event("FLEE FAILED")
+		hud.feedback = "ESCAPE FAILED! (%d%%)" % chance
+		_refresh_all()
+		return true
 	if command != "ITEM":
 		return await super._execute_command(unit, command, reacting, chain, skill, planned)
 	var chosen_id := await _wait_item_menu()
@@ -1109,6 +1186,9 @@ func _show_result() -> void:
 	if duel:
 		_finish_duel(state.player_victory())
 		return
+	if fled_battle:
+		_finish_flee()
+		return
 	var offer_ready := false
 	if state.player_victory() and not _result_recorded:
 		_result_recorded = true
@@ -1136,10 +1216,11 @@ func _show_result() -> void:
 				continue
 			var def := SurvivalData.demon_by_id(id)
 			var gain := int(def.get("macca", 25))
-			if SurvivalData.is_elite(run_seed, id, omen_level):
+			var check_id := encounter_instance if i == 0 else id
+			if SurvivalData.is_elite(run_seed, check_id, omen_level):
 				gain *= 2
 				elite_beaten = true
-			if SurvivalStrata.is_warden(id):
+			if SurvivalStrata.is_warden(check_id):
 				gain *= 2
 				warden_beaten = true
 			gain = int(round(float(gain) * macca_mult))
@@ -1147,7 +1228,8 @@ func _show_result() -> void:
 			# D-107: um grupo de humanos conta como uma derrota só, no id do grupo do mapa.
 			# D-129: Floater Eyes rendem Macca sem entrar em defeated/CODEX.
 			var record_id := "" if SurvivalData.is_floater_eye_id(id) else (SurvivalData.human_group_of(id) if SurvivalData.is_human_id(id) else id)
-			SurvivalState.record_victory(record_id, gain)
+			var inst_id := encounter_instance if i == 0 else record_id
+			SurvivalState.record_victory(record_id, gain, inst_id)
 		var skill_names: Array[String] = []
 		for sk in _fallen.skills:
 			skill_names.append(String(sk))
@@ -1192,6 +1274,28 @@ func _show_result() -> void:
 	super._show_result()
 	if hud != null:
 		hud.feedback = "Battle finished. Z / Enter: return to the Survival Arena."
+
+
+func _finish_flee() -> void:
+	if not _result_recorded:
+		_result_recorded = true
+		var s0 := SurvivalState.data()
+		var skill_names: Array[String] = []
+		for sk in _fallen.skills:
+			skill_names.append(String(sk))
+		SurvivalState.patch({
+			"fallen_hp": clampi(_fallen.current_hp, 1, _fallen.stats.max_hp),
+			"fallen_en": clampi(_fallen.current_en, 0, _fallen.stats.max_en),
+			"gains": _progress_gains.duplicate(true),
+			"skills": skill_names,
+			"absorbs": _absorb_counts.duplicate(true),
+		})
+		_store_members(0, s0)
+		SurvivalState.stun_enemy(encounter_instance, 3)
+		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
+	super._show_result()
+	if hud != null:
+		hud.feedback = "Escaped! Z / Enter: return to the dungeon."
 
 # ------------------------------------------------- D-111: aliados (grupo, AUTO, PARTY, oferta, luta-teste)
 

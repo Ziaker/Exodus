@@ -9,8 +9,8 @@ extends RefCounted
 
 const META_KEY := &"exodus_survival_state"
 const SAVE_PATH := "user://exodus_survival_run.json"
-const SAVE_VERSION := 3
-## D-111: saves abaixo desta versão são descartados (não migram).
+const SAVE_VERSION := 4
+## D-111: saves abaixo da v3 são descartados; saves v3 migram automaticamente para v4.
 const MIN_SAVE_VERSION := 3
 const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast"]
 
@@ -61,7 +61,16 @@ static func _default_state() -> Dictionary:
 		"blast": 0,
 		"continues": SurvivalData.MAX_CONTINUES,
 		"defeated": [],
+		## Instâncias derrotadas no estrato atual (desacoplado de species_id para múltiplas patrulhas).
+		"cleared_instances": [],
+		## Baús abertos e waystones ativados no estrato atual.
+		"opened_chests": [],
+		"activated_waystones": [],
+		## Inimigos atordoados após FLEE (instance_id -> passos restantes).
+		"stunned_enemies": {},
 		"encounter_id": "",
+		"encounter_instance": "",
+		"encounter_advantage": "normal",
 		"cell": [entrance.x, entrance.y],
 		"necropole": true,
 		"facing": 0,
@@ -144,10 +153,24 @@ static func _valid_state(s: Dictionary) -> bool:
 	for key in defaults.keys():
 		if not s.has(key):
 			return false
-	for key in ["visited", "seen", "enemies", "defeated", "skills", "unidentified",
+	for key in ["visited", "seen", "enemies", "defeated", "cleared_instances",
+			"opened_chests", "activated_waystones", "skills", "unidentified",
 			"relics", "fallen_relics", "events_done", "pending_relic_choice",
 			"party", "reserve", "recruits_done", "growth_toast", "hired"]:
 		if not (s.get(key) is Array):
+			return false
+	for key in ["cleared_instances", "opened_chests", "activated_waystones"]:
+		for item in (s.get(key) as Array):
+			if not (item is String):
+				return false
+	if not (s.get("encounter_instance") is String):
+		return false
+	if not (String(s.get("encounter_advantage", "")) in ["normal", "player", "enemy"]):
+		return false
+	if not (s.get("stunned_enemies") is Dictionary):
+		return false
+	for k in (s.get("stunned_enemies") as Dictionary).keys():
+		if not (k is String) or not _in_range((s.get("stunned_enemies") as Dictionary)[k], 0, 50):
 			return false
 	if (s.get("fallen_relics") as Array).size() > SurvivalRelics.MAX_PER_UNIT:
 		return false
@@ -545,14 +568,63 @@ static func total_items() -> int:
 	return total
 
 
-static func record_victory(demon_id: String, macca_reward: int) -> void:
+static func record_victory(demon_id: String, macca_reward: int, instance_id: String = "") -> void:
 	var s := data()
 	var defeated: Array = s.get("defeated", [])
-	if not demon_id.is_empty() and not defeated.has(demon_id):
-		defeated.append(demon_id)
+	var sp := SurvivalData.species_of(demon_id)
+	if not sp.is_empty() and not defeated.has(sp):
+		defeated.append(sp)
 	s["defeated"] = defeated
+	var cleared: Array = s.get("cleared_instances", [])
+	var inst := instance_id if not instance_id.is_empty() else demon_id
+	if not inst.is_empty() and not cleared.has(inst):
+		cleared.append(inst)
+	s["cleared_instances"] = cleared
 	s["macca"] = int(s.get("macca", 0)) + maxi(0, macca_reward)
 	_commit(s)
+
+
+static func open_chest(chest_id: String, loot: Dictionary) -> bool:
+	var s := data()
+	var opened: Array = (s.get("opened_chests", []) as Array).duplicate()
+	if chest_id.is_empty() or opened.has(chest_id):
+		return false
+	opened.append(chest_id)
+	s["opened_chests"] = opened
+	var macca_gain := maxi(0, int(loot.get("macca", 0)))
+	s["macca"] = int(s.get("macca", 0)) + macca_gain
+	var items: Dictionary = loot.get("items", {})
+	for k in items.keys():
+		var key := String(k)
+		if ITEM_KEYS.has(key):
+			s[key] = mini(99, int(s.get(key, 0)) + maxi(0, int(items[k])))
+	var relic := String(loot.get("relic", ""))
+	if not relic.is_empty():
+		var owned: Array = (s.get("relics", []) as Array).duplicate()
+		if not SurvivalRelics.relic(relic).is_empty() and not owned.has(relic):
+			owned.append(relic)
+			s["relics"] = owned
+	_commit(s)
+	return true
+
+
+static func activate_waystone(ws_id: String) -> bool:
+	var s := data()
+	var active: Array = (s.get("activated_waystones", []) as Array).duplicate()
+	if ws_id.is_empty() or active.has(ws_id):
+		return false
+	active.append(ws_id)
+	patch({"activated_waystones": active})
+	return true
+
+
+static func stun_enemy(instance_id: String, steps: int = 3) -> void:
+	if instance_id.is_empty():
+		return
+	var s := data()
+	var stuns: Dictionary = (s.get("stunned_enemies", {}) as Dictionary).duplicate()
+	stuns[instance_id] = clampi(steps, 1, 20)
+	patch({"stunned_enemies": stuns})
 
 
 static func warden_down(stratum_n: int = -1) -> bool:
@@ -571,7 +643,9 @@ static func descend() -> bool:
 		return false
 	patch({"stratum": st + 1, "cell": [SurvivalStrata.START.x, SurvivalStrata.START.y],
 		"facing": 0, "visited": [], "seen": [], "enemies": [], "heals_used": 0,
-		"shop_relic_sold": false})
+		"shop_relic_sold": false, "cleared_instances": [], "opened_chests": [],
+		"activated_waystones": [], "stunned_enemies": {}, "encounter_instance": "",
+		"encounter_advantage": "normal"})
 	return true
 
 
