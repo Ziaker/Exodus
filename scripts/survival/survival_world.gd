@@ -13,9 +13,13 @@ const BLUE_INK := Color("7fd4ff")
 const CYAN_INK := Color("6ef0e8")
 const PURPLE_INK := Color("d69bff")
 const PANEL_RECT := Rect2(108, 56, 600, 400)
-const CHEST_HEIGHT := 0.34
-const STAIRS_HEIGHT := 0.54
-const WAYSTONE_HEIGHT := 0.52
+const CHEST_NORMAL_MODEL := preload("res://assets/generated/survival/props/chest_normal.glb")
+const CHEST_RARE_MODEL := preload("res://assets/generated/survival/props/chest_rare.glb")
+const STAIRS_MODEL := preload("res://assets/generated/survival/props/stairs_descend.glb")
+const WAYSTONE_MODEL := preload("res://assets/generated/survival/props/waystone.glb")
+const CHEST_OPEN_DEGREES := -75.0
+const CHEST_GLINT_SHADER := preload("res://assets/generated/survival/props/chest_glint.gdshader")
+const CHEST_LIGHT_LAYER := 1 << 19
 
 const TITLE_SCENE := "res://scenes/title/Title.tscn"
 const NECROPOLE_VISUAL := preload("res://scripts/survival/necropole_visual.gd")
@@ -39,13 +43,16 @@ var cleared_open := false
 var loot_toast := ""
 ## Fase 1/2/3: baús, escadas de descida, waystones, mapa completo, pausa e menu em abas.
 var stairs_prop: Dictionary = {}
+var return_stairs_prop: Dictionary = {}
 var waystones: Array = []
 var chests: Array = []
-var prop_sprites: Dictionary = {}
+var prop_models: Dictionary[String, Node3D] = {}
+var _stairs_seal: Node3D
 var props_seen: Dictionary = {}
 var stairs_open := false
 var stairs_index := 0
 var stairs_feedback := ""
+var active_stairs: Dictionary = {}
 var waystone_open := false
 var waystone_index := 0
 var waystone_feedback := ""
@@ -61,6 +68,12 @@ var heal_index := 0
 var heal_target := -1
 var codex_index := 0
 var _step_counter := 0
+## D-143 (5): passos para a lua (persistidos a cada troca de fase e ao salvar).
+var _moon_steps := 0
+## D-143 (3.2 / 3.6): sala especial e armadilhas do estrato.
+var special_room: Dictionary = {}
+var traps: Array = []
+var door_models: Array = []
 var _pending_advantage := "normal"
 var _current_zone_code := ""
 ## Meta lido do disco uma vez (o HUD redesenha muito; recarrega após finish_run).
@@ -105,6 +118,8 @@ func _build_world() -> void:
 ## voando ao lado do humano ou Mazik que eles acompanham.
 func _build_enemy_sprites(world: Node3D) -> void:
 	super._build_enemy_sprites(world)
+	_gild_treasure_sprites()
+	_build_props(world)
 	npc_sprites.clear()
 	for npc in npcs:
 		var tex: Texture2D = load(String(npc.picture))
@@ -147,13 +162,38 @@ func _build_enemy_sprites(world: Node3D) -> void:
 			list.append(eye)
 		floater_sprites[id] = list
 	_update_floater_sprites()
-	_build_props(world)
+
+
+## D-143 (7.5): o demônio tesouro tem contorno dourado em vez de vermelho (recolor do contorno).
+func _gild_treasure_sprites() -> void:
+	var run_seed := int(SurvivalState.data().get("seed", 1))
+	for enemy in enemies.entries:
+		var id := String(enemy.id)
+		if not SurvivalFortune.is_treasure(run_seed, id):
+			continue
+		var sprite: Sprite3D = enemy_sprites.get(id)
+		if sprite == null or sprite.texture == null:
+			continue
+		var img := sprite.texture.get_image()
+		if img == null:
+			continue
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				if c.a > 0.05 and c.r > 0.25 and c.r > c.g * 1.6 and c.r > c.b * 1.6:
+					var gold := Color(GOLD_INK.r * c.r / maxf(c.r, 0.001), GOLD_INK.g * c.r / maxf(c.r, 0.001), GOLD_INK.b * c.r / maxf(c.r, 0.001), c.a)
+					img.set_pixel(x, y, Color(GOLD_INK.r, GOLD_INK.g, GOLD_INK.b, c.a) if c.r > 0.6 else gold.darkened(0.4))
+		sprite.texture = ImageTexture.create_from_image(img)
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
 	_pull_camera_from_rock(delta)
 	_update_npc_sprites()
+	_update_stairs_seal()
 	_floater_time += delta
 	_update_floater_sprites()
 
@@ -189,15 +229,6 @@ func _update_npc_sprites() -> void:
 			npc_sprites.erase(key)
 			continue
 		sprite.visible = key != near_key
-	var active_pid := ""
-	if stairs_open and not stairs_prop.is_empty():
-		active_pid = String(stairs_prop.id)
-	elif waystone_open and not active_waystone.is_empty():
-		active_pid = String(active_waystone.id)
-	for pid in prop_sprites.keys():
-		var psp: Sprite3D = prop_sprites[pid]
-		if psp != null and is_instance_valid(psp):
-			psp.visible = (String(pid) != active_pid)
 
 
 func _update_floater_sprites() -> void:
@@ -224,7 +255,16 @@ func _update_floater_sprites() -> void:
 
 
 func _can_step(from: Vector2i, to: Vector2i) -> bool:
+	return _can_reach_adjacent(from, to) and not _is_stair_cell(to)
+
+
+func _can_reach_adjacent(from: Vector2i, to: Vector2i) -> bool:
 	return super._can_step(from, to) and SurvivalStrata.edge_is_open(from, to, SurvivalState.stratum())
+
+
+func _is_stair_cell(target: Vector2i) -> bool:
+	return ((not stairs_prop.is_empty() and stairs_prop.cell == target)
+		or (not return_stairs_prop.is_empty() and return_stairs_prop.cell == target))
 
 
 ## Criador 2026-11-27: só se fala com o NPC (e só aparece a figura grande dele) no PRÓPRIO bloco; de frente, a distância
@@ -246,6 +286,21 @@ func _npc_defs() -> Array:
 		out.append({"id": String(ev.id), "role": "event", "kind": String(ev.kind),
 			"cell": ev.cell, "picture": String(def.picture), "name": String(def.name),
 			"pages": [String(def.text)]})
+	# D-143 (13.1): mercador errante; (12.5) volta do peregrino no estrato seguinte.
+	var lay := SurvivalStrata.layout(int(s.get("seed", 1)), SurvivalState.stratum())
+	var wanderer: Dictionary = lay.get("wanderer", {})
+	if not wanderer.is_empty() and not (s.get("wanderers_done", []) as Array).has(String(wanderer.id)):
+		var wdef: Dictionary = SurvivalData.EVENT_DEFS["wanderer"]
+		out.append({"id": String(wanderer.id), "role": "event", "kind": "wanderer", "cell": wanderer.cell,
+			"picture": String(wdef.picture), "name": String(wdef.name), "pages": [String(wdef.text)]})
+	var pilgrim: Dictionary = s.get("pilgrim", {})
+	var pcell: Vector2i = lay.get("pilgrim_cell", Vector2i(-1, -1))
+	var pid := "s%d_pilgrim" % SurvivalState.stratum()
+	if not pilgrim.is_empty() and bool(pilgrim.get("paid", false)) \
+			and int(pilgrim.get("from", 0)) + 1 == SurvivalState.stratum() and pcell != Vector2i(-1, -1) and not done.has(pid):
+		var pdef: Dictionary = SurvivalData.EVENT_DEFS["pilgrim_return"]
+		out.append({"id": pid, "role": "event", "kind": "pilgrim_return", "cell": pcell,
+			"picture": String(pdef.picture), "name": String(pdef.name), "pages": [String(pdef.text)]})
 	# D-111: recrutáveis do estrato (encontros e, às vezes, o Yoch).
 	out.append_array(_recruit_npcs())
 	return out
@@ -325,6 +380,12 @@ func _ready() -> void:
 		blink_layer.add_child(preload("res://scripts/survival/survival_wake_blink.gd").new())
 		add_child(blink_layer)
 	var s := SurvivalState.data()
+	_moon_steps = int(s.get("moon_steps", 0))
+	# D-143 (3.3 / 3.5): no mapa não há desafio nem mímico em curso (a batalha já os consumiu;
+	# um desafio largado no meio, por fechar o jogo, recomeça do zero).
+	if not (s.get("challenge", {}) as Dictionary).is_empty() or not (s.get("encounter_extra", {}) as Dictionary).is_empty():
+		SurvivalState.patch({"challenge": {}, "encounter_extra": {}})
+		s = SurvivalState.data()
 	if not String(s.get("last_loot", "")).is_empty():
 		loot_toast = "RELIC FOUND: %s — equip it at RELICS" % SurvivalRelics.name_of(String(s.last_loot))
 		SurvivalState.patch({"last_loot": ""})
@@ -423,7 +484,7 @@ func service_options() -> Array[Dictionary]:
 	var price := SurvivalState.heal_price()
 	var out: Array[Dictionary] = [
 		{"id": "heal", "label": "HEAL FREE" if price == 0 else "HEAL %dM" % price},
-		{"id": "shop", "label": "SHOP"},
+		{"id": "shop", "label": "CLOSED" if SurvivalFortune.current_rule(s) == "closed" else "SHOP"},
 		{"id": "relics", "label": "RELICS"},
 		{"id": "hire", "label": "HIRE"},
 		{"id": "reserve", "label": "RESERVE"},
@@ -618,7 +679,10 @@ func confirm_service_option() -> String:
 			else:
 				service_feedback = "NOT ENOUGH MACCA (heal costs %dM)." % price
 		"shop":
-			open_shop()
+			if SurvivalFortune.current_rule() == "closed":
+				service_feedback = "CURSE OF THIS STRATUM: the shop is closed."
+			else:
+				open_shop()
 		"relics":
 			_open_relics()
 		"hire":
@@ -627,8 +691,13 @@ func confirm_service_option() -> String:
 			open_reserve()
 		"descend":
 			close_service()
-			if SurvivalState.descend():
-				_reload_world()
+			# D-143 (1.1): a primeira descida para um estrato pede a escolha do caminho.
+			if not _descent_offers().is_empty():
+				_open_stairs_bar(stairs_prop if not stairs_prop.is_empty() else {"id": "sanctuary", "name": "DESCEND"})
+			else:
+				_save_state()
+				if SurvivalState.descend():
+					_reload_world()
 		"omen":
 			var top := int(meta().omen_unlocked)
 			var next := posmod(SurvivalState.omen() + 1, top + 1)
@@ -677,7 +746,8 @@ func _go_title() -> void:
 func shop_rows() -> Array[Dictionary]:
 	var s := SurvivalState.data()
 	var rows: Array[Dictionary] = []
-	for id in SurvivalData.shop_stock(int(s.get("seed", 1)), SurvivalState.stratum()):
+	var rerolls := shop_rerolls()
+	for id in SurvivalData.shop_stock(int(s.get("seed", 1)) + rerolls * 7_919, SurvivalState.stratum()):
 		var item := SurvivalData.shop_item(id)
 		rows.append({"kind": "item", "id": id, "price": SurvivalState.item_price(id),
 			"label": String(item.name), "info": String(item.info), "owned": int(s.get(id, 0))})
@@ -685,18 +755,31 @@ func shop_rows() -> Array[Dictionary]:
 	if not relic.is_empty() and not bool(s.get("shop_relic_sold", false)):
 		rows.append({"kind": "relic", "id": relic, "price": relic_price(),
 			"label": SurvivalRelics.name_of(relic), "info": String(SurvivalRelics.relic(relic).info), "owned": 0})
+	# D-143 (1.2 MARKET PATH): +1 relíquia na loja do estrato.
+	var relic2 := shop_relic(1)
+	if SurvivalFortune.current_path(s) == "market" and not relic2.is_empty() \
+			and not (s.get("market_relic_sold", []) as Array).has(SurvivalState.stratum()):
+		rows.append({"kind": "relic2", "id": relic2, "price": relic_price(),
+			"label": SurvivalRelics.name_of(relic2), "info": String(SurvivalRelics.relic(relic2).info), "owned": 0})
+	# D-143 (13.3): troca paga das ofertas.
+	rows.append({"kind": "reroll", "id": "reroll", "price": SurvivalFortune.reroll_price(SurvivalState.stratum(), rerolls),
+		"label": "REROLL OFFERS", "info": "New stock and relics. The price doubles each time in this stratum.", "owned": 0})
 	return rows
 
 
+func shop_rerolls() -> int:
+	return int((SurvivalState.data().get("shop_rerolls", {}) as Dictionary).get(str(SurvivalState.stratum()), 0))
+
+
 ## Relíquia à venda no estrato (semente + estrato; evita repetir relíquias já obtidas).
-func shop_relic() -> String:
+func shop_relic(slot: int = 0) -> String:
 	var s := SurvivalState.data()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271) % 2147483647
-	var pick := SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 1)
-	if pick.is_empty():
+	rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271 + shop_rerolls() * 104_729) % 2147483647
+	var pick := SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 2)
+	if pick.size() <= slot:
 		return ""
-	return pick[0]
+	return pick[slot]
 
 
 func relic_price() -> int:
@@ -730,6 +813,35 @@ func confirm_shop() -> bool:
 		return false
 	var row: Dictionary = rows[clampi(shop_index, 0, rows.size() - 1)]
 	var ok := false
+	if String(row.kind) == "reroll":
+		var s0 := SurvivalState.data()
+		if int(s0.get("macca", 0)) < int(row.price):
+			shop_feedback = "NOT ENOUGH MACCA (need %dM)." % int(row.price)
+		else:
+			var counts: Dictionary = (s0.get("shop_rerolls", {}) as Dictionary).duplicate()
+			counts[str(SurvivalState.stratum())] = shop_rerolls() + 1
+			var sold: Array = (s0.get("market_relic_sold", []) as Array).duplicate()
+			sold.erase(SurvivalState.stratum())
+			SurvivalState.patch({"macca": int(s0.macca) - int(row.price), "shop_rerolls": counts,
+				"shop_relic_sold": false, "market_relic_sold": sold})
+			shop_feedback = "The keeper reshuffles the shelves (-%dM)." % int(row.price)
+			ok = true
+		_redraw()
+		return ok
+	if String(row.kind) == "relic2":
+		var s2 := SurvivalState.data()
+		if int(s2.get("macca", 0)) >= int(row.price):
+			var sold2: Array = (s2.get("market_relic_sold", []) as Array).duplicate()
+			sold2.append(SurvivalState.stratum())
+			SurvivalState.patch({"macca": int(s2.macca) - int(row.price), "market_relic_sold": sold2})
+			SurvivalState.grant_relic(String(row.id))
+			shop_feedback = "Bought %s. Equip it at RELICS." % String(row.label)
+			shop_index = 0
+			ok = true
+		else:
+			shop_feedback = "NOT ENOUGH MACCA (need %dM)." % int(row.price)
+		_redraw()
+		return ok
 	if String(row.kind) == "item":
 		ok = SurvivalState.buy_item(String(row.id))
 		shop_feedback = ("Bought %s. Bag: x%d" % [String(row.label), int(SurvivalState.data().get(String(row.id), 0))]) \
@@ -756,7 +868,36 @@ func event_options() -> Array[Dictionary]:
 	if String(active_event.get("role", "")) in ["recruit", "yoch"]:
 		return recruit_options(active_event)
 	var max_hp := SurvivalState.fallen_max_hp()
+	if String(active_event.get("role", "")) == "room":
+		return _room_options()
 	match String(active_event.kind):
+		"sarcophagus":
+			return [{"id": "open", "label": "OPEN (50% RELIC / 50% ELITE)"}, {"id": "leave", "label": "LEAVE"}]
+		"dice":
+			return [{"id": "bet", "label": "BET %dM (50%% +%dM / 50%% LOSE)" % [SurvivalFortune.DICE_BET, SurvivalFortune.DICE_WIN]},
+				{"id": "leave", "label": "LEAVE"}]
+		"statue":
+			return [{"id": "bleed", "label": "OFFER %d HP (70%% +%d STAT / 30%% NOTHING)" % [_statue_cost(), SurvivalFortune.STATUE_GAIN]},
+				{"id": "leave", "label": "LEAVE"}]
+		"pilgrim":
+			var gifts: Array[Dictionary] = []
+			var st := SurvivalState.data()
+			for item_id in SurvivalState.ITEM_KEYS:
+				if int(st.get(item_id, 0)) > 0 and gifts.size() < 3:
+					gifts.append({"id": "give:" + item_id, "label": "GIVE %s" % String(SurvivalData.shop_item(item_id).get("name", item_id.to_upper()))})
+			gifts.append({"id": "leave", "label": "LEAVE"})
+			return gifts
+		"pilgrim_return":
+			return [{"id": "take", "label": "ACCEPT HIS GIFT (RELIC)"}, {"id": "leave", "label": "LEAVE"}]
+		"wanderer":
+			var stock: Array[Dictionary] = []
+			for item_id in SurvivalFortune.wanderer_items(int(SurvivalState.data().get("seed", 1)), SurvivalState.stratum()):
+				stock.append({"id": "w:" + item_id, "label": "%s %dM" % [String(SurvivalData.shop_item(item_id).name), SurvivalState.item_price(item_id)]})
+			var wr := _wanderer_relic()
+			if not wr.is_empty():
+				stock.append({"id": "w:relic", "label": "%s %dM" % [SurvivalRelics.name_of(wr), relic_price()]})
+			stock.append({"id": "leave", "label": "LEAVE"})
+			return stock
 		"altar":
 			return [{"id": "offer", "label": "OFFER BLOOD: -%d HP → RELIC" % _altar_cost()}, {"id": "leave", "label": "LEAVE"}]
 		"spirit":
@@ -794,6 +935,168 @@ func _merchant_relic() -> String:
 
 func _merchant_price() -> int:
 	return int(round(float(relic_price()) * 0.8))
+
+
+func _statue_cost() -> int:
+	return int(ceil(float(SurvivalState.fallen_max_hp()) * SurvivalFortune.STATUE_HP_SHARE))
+
+
+func _wanderer_relic() -> String:
+	var pick := SurvivalRelics.roll(_event_rng(11), SurvivalState.data().get("relics", []),
+			meta().get("unlocked", []), 1)
+	return "" if pick.is_empty() else pick[0]
+
+
+## D-143 (3.3 / 3.4): barra da sala especial.
+func _room_options() -> Array[Dictionary]:
+	if String(active_event.kind) == "challenge":
+		return [{"id": "enter", "label": "ENTER: %d FIGHTS, NO ESCAPE" % SurvivalFortune.CHALLENGE_WAVES},
+			{"id": "leave", "label": "LEAVE"}]
+	if (SurvivalState.data().get("vault_keys", []) as Array).has(_vault_key_id()):
+		return [{"id": "unlock", "label": "UNLOCK WITH THE KEY"}, {"id": "leave", "label": "LEAVE"}]
+	return [{"id": "leave", "label": "LEAVE"}]
+
+
+func _vault_key_id() -> String:
+	return "s%d_key" % SurvivalState.stratum()
+
+
+## D-143: fecha a barra do evento e marca o evento como usado.
+func _finish_event(feedback: String) -> void:
+	var list: Array = SurvivalState.data().get("events_done", [])
+	if not list.has(String(active_event.id)):
+		list.append(String(active_event.id))
+	SurvivalState.patch({"events_done": list})
+	for npc in npcs.duplicate():
+		if String(npc.id) == String(active_event.id):
+			npcs.erase(npc)
+	event_open = false
+	active_event = {}
+	talking_npc = {}
+	_up_needs_release = true
+	refresh_front_picture()
+	loot_toast = feedback
+	_sync_party_from_state()
+
+
+## D-143: resolve as escolhas dos eventos, mercador e salas novos. Devolve true se tratou o id.
+func _confirm_fortune_event(id: String) -> bool:
+	var s := SurvivalState.data()
+	var kind := String(active_event.get("kind", ""))
+	var stratum := SurvivalState.stratum()
+	var run_seed := int(s.get("seed", 1))
+	match id:
+		"open":
+			var rng := _event_rng(21)
+			if rng.randf() < SurvivalFortune.SARCOPHAGUS_RELIC:
+				var drop := SurvivalRelics.roll(_event_rng(22), s.get("relics", []), meta().get("unlocked", []), 1)
+				if drop.is_empty():
+					SurvivalState.patch({"macca": int(s.macca) + 100})
+					_finish_event("The sarcophagus is empty of relics: +100M instead.")
+				else:
+					SurvivalState.grant_relic(drop[0])
+					_finish_event("The seal breaks. RELIC: %s." % SurvivalRelics.name_of(drop[0]))
+			else:
+				var foe := SurvivalFortune.stratum_foe(run_seed, stratum, String(active_event.id)) + SurvivalFortune.ELITE_TAG
+				_finish_event("Its guardian wakes!")
+				_begin_battle({"id": foe})
+			return true
+		"bet":
+			if int(s.macca) < SurvivalFortune.DICE_BET:
+				event_feedback = "NOT ENOUGH MACCA (the bet is %dM)." % SurvivalFortune.DICE_BET
+			elif _event_rng(23).randf() < 0.5:
+				SurvivalState.patch({"macca": int(s.macca) + SurvivalFortune.DICE_WIN})
+				_finish_event("The bones favor you: +%dM." % SurvivalFortune.DICE_WIN)
+			else:
+				SurvivalState.patch({"macca": int(s.macca) - SurvivalFortune.DICE_BET})
+				_finish_event("The bones betray you: -%dM." % SurvivalFortune.DICE_BET)
+			return true
+		"bleed":
+			var cost := _statue_cost()
+			if int(s.fallen_hp) <= cost:
+				event_feedback = "Too weak: the statue would kill you (need more than %d HP)." % cost
+				return true
+			var rng := _event_rng(24)
+			SurvivalState.patch({"fallen_hp": int(s.fallen_hp) - cost})
+			if rng.randf() < SurvivalFortune.STATUE_CHANCE:
+				var stat := String(SurvivalAbsorb.STAT_KEYS[rng.randi_range(0, SurvivalAbsorb.STAT_KEYS.size() - 1)])
+				var gains: Dictionary = (SurvivalState.data().gains as Dictionary).duplicate()
+				gains[stat] = int(gains.get(stat, 0)) + SurvivalFortune.STATUE_GAIN
+				SurvivalState.patch({"gains": gains})
+				_finish_event("The statue drinks: -%d HP, +%d %s." % [cost, SurvivalFortune.STATUE_GAIN, String(SurvivalAbsorb.LABELS[StringName(stat)])])
+			else:
+				_finish_event("The statue drinks: -%d HP. Nothing happens." % cost)
+			return true
+		"take":
+			var drop := SurvivalRelics.roll(_event_rng(25), s.get("relics", []), meta().get("unlocked", []), 1)
+			SurvivalState.patch({"pilgrim": {}})
+			if drop.is_empty():
+				SurvivalState.patch({"macca": int(s.macca) + 100})
+				_finish_event("The pilgrim has no relic left: +100M instead.")
+			else:
+				SurvivalState.grant_relic(drop[0])
+				_finish_event("The pilgrim repays you. RELIC: %s." % SurvivalRelics.name_of(drop[0]))
+			return true
+		"enter":
+			var waves := SurvivalFortune.challenge_waves(run_seed, stratum)
+			var room_id := String(active_event.id)
+			close_event()
+			SurvivalState.patch({"challenge": {"id": room_id, "wave": 0, "waves": waves}})
+			_begin_battle({"id": "%s@challenge0" % waves[0]})
+			return true
+		"unlock":
+			var keys: Array = (s.get("vault_keys", []) as Array).duplicate()
+			keys.erase(_vault_key_id())
+			var room_id := String(active_event.id)
+			var loot := SurvivalProps.roll_chest_loot(run_seed, stratum, {"id": room_id, "tier": "rare"},
+					s.get("relics", []), meta().get("unlocked", []))
+			var done: Array = (s.get("rooms_done", []) as Array).duplicate()
+			done.append(room_id)
+			SurvivalState.patch({"vault_keys": keys, "rooms_done": done})
+			SurvivalState.open_chest(room_id, loot)
+			var offer := SurvivalRelics.roll(_event_rng(26), SurvivalState.data().get("relics", []),
+					meta().get("unlocked", []), SurvivalFortune.VAULT_RELIC_CHOICES)
+			close_event()
+			loot_toast = "VAULT: %s" % String(loot.summary)
+			show_notice(loot_toast)
+			if not offer.is_empty():
+				SurvivalState.patch({"pending_relic_choice": offer})
+				relic_choice_open = true
+				relic_choice_index = 0
+			_sync_party_from_state()
+			return true
+	if id.begins_with("give:"):
+		var item_id := id.substr(5)
+		if SurvivalState.consume_item(item_id):
+			SurvivalState.patch({"pilgrim": {"from": stratum, "paid": true}})
+			_finish_event("The pilgrim eats and blesses you. \"I will find you below.\"")
+		return true
+	if id.begins_with("w:"):
+		var what := id.substr(2)
+		var ok := false
+		if what == "relic":
+			var relic := _wanderer_relic()
+			var price := relic_price()
+			if not relic.is_empty() and int(s.macca) >= price:
+				SurvivalState.patch({"macca": int(s.macca) - price})
+				SurvivalState.grant_relic(relic)
+				ok = true
+				event_feedback = "Bought %s." % SurvivalRelics.name_of(relic)
+			else:
+				event_feedback = "NOT ENOUGH MACCA (need %dM)." % price
+		else:
+			ok = SurvivalState.buy_item(what)
+			event_feedback = "Bought %s." % String(SurvivalData.shop_item(what).name) if ok \
+					else "NOT ENOUGH MACCA (need %dM)." % SurvivalState.item_price(what)
+		if ok:
+			# 13.2: some depois da compra.
+			var gone: Array = (SurvivalState.data().get("wanderers_done", []) as Array).duplicate()
+			gone.append(String(active_event.id))
+			SurvivalState.patch({"wanderers_done": gone})
+			_finish_event(event_feedback + " The merchant is gone.")
+		return true
+	var _unused := kind
+	return false
 
 
 func move_event_cursor(delta: int) -> void:
@@ -836,6 +1139,9 @@ func confirm_event() -> String:
 			_up_needs_release = true
 			refresh_front_picture()
 			_sync_party_from_state()
+		_redraw()
+		return id
+	if id != "leave" and _confirm_fortune_event(id):
 		_redraw()
 		return id
 	match id:
@@ -1094,7 +1400,10 @@ func _draw_relics() -> void:
 
 func _draw_shop() -> void:
 	var s := SurvivalState.data()
-	var b := Rect2(158, 96, 500, 300)
+	var rows_n := shop_rows().size()
+	# D-143: a loja ganhou relíquia extra (MARKET) e REROLL; o painel cresce com as linhas.
+	var h := maxf(300.0, 62.0 + rows_n * 36.0 + 34.0)
+	var b := Rect2(158, maxf(8.0, 246.0 - h / 2.0), 500, h)
 	_panel(b, GOLD_INK)
 	_text(bold_font(), "SANCTUARY SHOP — STRATUM %d" % SurvivalState.stratum(), b.get_center().x, b.position.y + 22, 14, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(bold_font(), "MACCA %dM" % int(s.get("macca", 0)), b.end.x - 14, b.position.y + 44, 11, GOLD_INK, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1106,9 +1415,14 @@ func _draw_shop() -> void:
 		if selected:
 			_overlay.draw_rect(Rect2(b.position.x + 10, row_y - 4, b.size.x - 20, 34), Color(1, 1, 1, 0.16))
 		var ink := Color.WHITE if selected else INK
-		var name := String(row.label) + ("  (RELIC)" if String(row.kind) == "relic" else "  x%d" % int(row.owned))
+		var is_relic := String(row.kind) in ["relic", "relic2"]
+		var name := String(row.label)
+		if is_relic:
+			name += "  (RELIC)"
+		elif String(row.kind) == "item":
+			name += "  x%d" % int(row.owned)
 		_text(bold_font(), ("> " if selected else "  ") + name, b.position.x + 16, row_y + 10, 12,
-				GOLD_INK if String(row.kind) == "relic" else ink)
+				GOLD_INK if is_relic else (PURPLE_INK if String(row.kind) == "reroll" else ink))
 		_text(bold_font(), "%dM" % int(row.price), b.end.x - 16, row_y + 10, 12,
 				GREEN_INK if int(s.get("macca", 0)) >= int(row.price) else ENEMY_INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		_text(ui_font, String(row.info), b.position.x + 30, row_y + 25, 10, INK)
@@ -1500,8 +1814,12 @@ func _draw_extra_hud() -> void:
 		var labels: Array[String] = []
 		for o in stairs_options():
 			labels.append(String(o.label))
-		_draw_choice_bar("DESCENDING STAIRS — STRATUM %d/%d" % [SurvivalState.stratum(), SurvivalStrata.COUNT],
-				"WARDEN DOWN" if SurvivalState.warden_down() else "SEALED", labels, stairs_index, stairs_feedback)
+		var ascending := bool(active_stairs.get("ascending", false))
+		var status := "ASCEND" if ascending else ("WARDEN DOWN" if SurvivalState.warden_down() else "SEALED")
+		var sopts := stairs_options()
+		var sfeed := String(sopts[clampi(stairs_index, 0, sopts.size() - 1)].get("info", stairs_feedback)) if not sopts.is_empty() else stairs_feedback
+		_draw_choice_bar("%s — STRATUM %d/%d" % [String(active_stairs.name), SurvivalState.stratum(), SurvivalStrata.COUNT],
+				status, labels, stairs_index, sfeed)
 		return
 	if waystone_open:
 		var labels: Array[String] = []
@@ -1524,8 +1842,12 @@ func _draw_extra_hud() -> void:
 			prompt = "CHEST (EMPTY)" if opened else "Z: OPEN %s" % String(prop.name)
 			pcolor = INK if opened else GOLD_INK
 		elif pkind == "stairs":
-			prompt = "Z: DESCEND STAIRS" if SurvivalState.warden_down() else "Z: SEALED STAIRS"
-			pcolor = CYAN_INK if SurvivalState.warden_down() else ENEMY_INK
+			if prop.get("ascending", false):
+				prompt = "Z: RETURN STAIRS"
+				pcolor = CYAN_INK
+			else:
+				prompt = "Z: DESCEND STAIRS" if SurvivalState.warden_down() else "Z: SEALED STAIRS"
+				pcolor = CYAN_INK if SurvivalState.warden_down() else ENEMY_INK
 		elif pkind == "waystone":
 			prompt = "Z: WAYSTONE TRAVEL"
 			pcolor = BLUE_INK
@@ -1540,20 +1862,48 @@ func _draw_extra_hud() -> void:
 	var stratum_txt := "STRATUM %d/%d" % [SurvivalState.stratum(), SurvivalStrata.COUNT]
 	if SurvivalState.omen() > 0:
 		stratum_txt += "  OMEN %d" % SurvivalState.omen()
-	_str(stratum_txt, x, r.position.y + 18, Color.WHITE, 13, true)
+	# D-143 (1/2): caminho e regra do estrato.
+	var choice := SurvivalFortune.choice_of(SurvivalState.stratum(), s)
+	if not choice.is_empty():
+		stratum_txt += " · %s · %s" % [String(SurvivalFortune.PATH_INFO[choice.path].name).replace(" PATH", ""),
+			String(SurvivalFortune.RULE_INFO[choice.rule].name)]
+	_str(stratum_txt, x, r.position.y + 18, Color.WHITE, 13 if stratum_txt.length() <= 24 else 11, true)
 	var warden_txt := "WARDEN DOWN — DESCEND" if SurvivalState.warden_down() else "WARDEN AWAITS"
 	if SurvivalState.run_cleared():
 		warden_txt = "ALL WARDENS DOWN!"
 	_str(warden_txt, right, r.position.y + 18, GREEN_INK if SurvivalState.warden_down() else ENEMY_INK, 12, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_str("MACCA %dM" % macca, x, r.position.y + 40, GOLD_INK, 12, true)
+	_draw_moon(Vector2(r.position.x + 176, r.position.y + 35), SurvivalFortune.moon_index(_moon_steps))
 	_str("CONTINUES %d/%d" % [int(s.get("continues", 0)), SurvivalState.max_continues()], right, r.position.y + 40, INK, 11, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_str("ITEMS x%d   RELICS %d   M:MAP C:MENU" % [SurvivalState.total_items(), (s.get("relics", []) as Array).size()], x, r.position.y + 61, INK, 10)
 	_str("NEXT: %s" % nearest_demon_hint(), right, r.position.y + 61, ENEMY_INK, 11, true, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
+## D-143 (5.6): ícone e nome da fase da lua (placeholder desenhado; arte final: criador).
+func _draw_moon(at: Vector2, index: int) -> void:
+	var lit := Color("e9edf2")
+	var dark := Color(0.03, 0.03, 0.04, 1.0)
+	var rad := 6.0
+	var light: float = [0.0, 0.25, 0.5, 0.75, 1.0, 0.75, 0.5, 0.25][posmod(index, 8)]
+	hud.draw_circle(at, rad, lit if light > 0.0 else dark)
+	if light > 0.0 and light < 1.0:
+		var waxing := index < SurvivalFortune.MOON_FULL
+		var shift := rad * 2.0 * light * (-1.0 if waxing else 1.0)
+		hud.draw_circle(at + Vector2(shift, 0), rad, dark)
+	hud.draw_arc(at, rad, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 1.0)
+	var col := ENEMY_INK if index == SurvivalFortune.MOON_FULL else (BLUE_INK if index == SurvivalFortune.MOON_NEW else INK)
+	_str("MOON %s" % SurvivalFortune.moon_name(index), at.x + 11, at.y + 5, col, 11, true)
+
+
 ## D-066 + Fase 1: marcadores distintos no minimapa (santuário, baús, escadas, waystones,
 ## guardião dourado e Floater Eyes).
 func _draw_automap() -> void:
+	# D-143 (2.5 DARKNESS): sem automapa no estrato.
+	if SurvivalFortune.current_rule() == "darkness":
+		automap.draw_rect(Rect2(Vector2.ZERO, automap.size), Color(0.02, 0.02, 0.03, 1.0))
+		automap.draw_string(ui_font, Vector2(0, automap.size.y * 0.5 + 4), "DARKNESS", HORIZONTAL_ALIGNMENT_CENTER,
+				automap.size.x, 11, ENEMY_INK)
+		return
 	super._draw_automap()
 	var inner := automap.size
 	var center := Vector2(floor(inner.x / 2.0) - CELL_PX / 2.0, floor(inner.y / 2.0) - CELL_PX / 2.0)
@@ -1566,10 +1916,28 @@ func _draw_automap() -> void:
 		var ep := center + Vector2((ent - cell) * CELL_PX)
 		automap.draw_rect(Rect2(ep + Vector2(6, 3), Vector2(4, 10)), GREEN_INK)
 		automap.draw_rect(Rect2(ep + Vector2(3, 6), Vector2(10, 4)), GREEN_INK)
+	# D-143 (2.4 KEEN EYES): baús e eventos aparecem sem ser vistos.
+	var keen := SurvivalFortune.current_rule(s) == "keen_eyes"
+	if keen:
+		for npc in npcs:
+			if String(npc.get("role", "")) != "event" or npc.cell == cell:
+				continue
+			automap.draw_circle(center + Vector2((npc.cell - cell) * CELL_PX) + Vector2(8, 8), 3.0, PURPLE_INK)
+	# D-143 (3.6): armadilhas já disparadas.
+	for trap in traps:
+		if not (s.get("traps_hit", []) as Array).has(String(trap.id)) or trap.cell == cell:
+			continue
+		var tp := center + Vector2((trap.cell - cell) * CELL_PX)
+		automap.draw_line(tp + Vector2(4, 4), tp + Vector2(12, 12), ENEMY_INK, 1.5)
+		automap.draw_line(tp + Vector2(12, 4), tp + Vector2(4, 12), ENEMY_INK, 1.5)
+	if not special_room.is_empty() and special_room.cell != cell \
+			and (props_seen.has(String(special_room.id)) or visited.has(special_room.cell)):
+		var rp := center + Vector2((special_room.cell - cell) * CELL_PX)
+		automap.draw_rect(Rect2(rp + Vector2(3, 3), Vector2(10, 10)), ENEMY_INK if String(special_room.room) == "challenge" else GOLD_INK, false, 1.5)
 	# Baús, escadas e waystones já avistados ou visitados.
 	for c_prop in chests:
 		var mc: Vector2i = c_prop.cell
-		if mc == cell or (not props_seen.has(String(c_prop.id)) and not visited.has(mc)):
+		if mc == cell or (not keen and not props_seen.has(String(c_prop.id)) and not visited.has(mc)):
 			continue
 		var p := center + Vector2((mc - cell) * CELL_PX)
 		if opened_chests.has(String(c_prop.id)):
@@ -1584,11 +1952,13 @@ func _draw_automap() -> void:
 		var p := center + Vector2((mc - cell) * CELL_PX) + Vector2(8, 8)
 		var col := CYAN_INK if active_ws.has(String(ws.id)) else BLUE_INK.darkened(0.25)
 		automap.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), col)
-	if not stairs_prop.is_empty():
-		var sc: Vector2i = stairs_prop.cell
-		if sc != cell and (props_seen.has(String(stairs_prop.id)) or visited.has(sc)):
+	for stairs in [stairs_prop, return_stairs_prop]:
+		if stairs.is_empty():
+			continue
+		var sc: Vector2i = stairs.cell
+		if sc != cell and (props_seen.has(String(stairs.id)) or visited.has(sc)):
 			var p := center + Vector2((sc - cell) * CELL_PX)
-			var col := GOLD_INK if SurvivalState.warden_down() else CYAN_INK
+			var col := GOLD_INK if SurvivalState.warden_down() or stairs.get("ascending", false) else CYAN_INK
 			automap.draw_colored_polygon(PackedVector2Array([p + Vector2(3, 4), p + Vector2(13, 4), p + Vector2(8, 13)]), col)
 	if not enemies_enabled or enemies == null:
 		return
@@ -1599,6 +1969,9 @@ func _draw_automap() -> void:
 		var p := center + Vector2((enemy.cell - cell) * CELL_PX)
 		if bool(enemy.get("warden", false)):
 			automap.draw_rect(Rect2(p + Vector2(1.5, 1.5), Vector2(13, 13)), GOLD_INK, false, 1.0)
+		elif SurvivalFortune.is_treasure(run_seed, String(enemy.id)):
+			# D-143 (7.5): o tesouro também é dourado no automapa.
+			automap.draw_rect(Rect2(p + Vector2(1.5, 1.5), Vector2(13, 13)), GOLD_INK, false, 1.0)
 		elif SurvivalData.floater_eye_count(run_seed, String(enemy.id)) > 0:
 			automap.draw_rect(Rect2(p + Vector2(11.0, 2.0), Vector2(3.0, 3.0)), FLOATER_EYE_INK)
 
@@ -1608,6 +1981,18 @@ func _draw_automap() -> void:
 func _after_player_step() -> void:
 	loot_toast = ""
 	_pending_advantage = "normal"
+	# D-143 (5.2): a lua muda a cada 16 passos.
+	var moon_before := SurvivalFortune.moon_index(_moon_steps)
+	_moon_steps += 1
+	var moon_after := SurvivalFortune.moon_index(_moon_steps)
+	if moon_after != moon_before:
+		SurvivalState.patch({"moon_steps": _moon_steps})
+		if moon_after in [SurvivalFortune.MOON_FULL, SurvivalFortune.MOON_NEW]:
+			show_notice("%s MOON: %s" % ["FULL" if moon_after == SurvivalFortune.MOON_FULL else "NEW",
+				"demons grow stronger and bolder" if moon_after == SurvivalFortune.MOON_FULL else "demons grow weaker and calmer"])
+	# D-143 (3.6): armadilha escondida (vale mesmo sem inimigos ativos no mapa).
+	if not encounter_pending and _spring_trap():
+		return
 	if not enemies_enabled or encounter_pending or enemies == null:
 		return
 	var before := {}
@@ -1632,6 +2017,39 @@ func _after_player_step() -> void:
 		_update_enemy_seen()
 
 
+## D-143 (3.6): pisa numa armadilha ainda não disparada. Devolve true se começou uma luta.
+func _spring_trap() -> bool:
+	var s := SurvivalState.data()
+	for trap in traps:
+		if trap.cell != cell or (s.get("traps_hit", []) as Array).has(String(trap.id)):
+			continue
+		var hit: Array = (s.get("traps_hit", []) as Array).duplicate()
+		hit.append(String(trap.id))
+		SurvivalState.patch({"traps_hit": hit})
+		match String(trap.trap):
+			"wound":
+				var cut := func(top: int) -> int: return maxi(1, int(ceil(float(top) * SurvivalFortune.TRAP_HP_CUT)))
+				var members := SurvivalState.party().duplicate(true)
+				for m: Dictionary in members:
+					if not bool(m.get("down", false)):
+						m.hp = maxi(1, SurvivalState.member_hp(m) - int(cut.call(SurvivalState.member_max_hp(m))))
+				SurvivalState.patch({"party": members,
+					"fallen_hp": maxi(1, int(s.fallen_hp) - int(cut.call(SurvivalState.fallen_max_hp())))})
+				_sync_party_from_state()
+				show_notice("TRAP! Blades from the floor: the party loses 10% HP.")
+			"toll":
+				var lost := mini(SurvivalFortune.TRAP_MACCA, int(s.get("macca", 0)))
+				SurvivalState.patch({"macca": int(s.get("macca", 0)) - lost})
+				show_notice("TRAP! A cursed toll: -%dM." % lost)
+			"ambush":
+				show_notice("TRAP! A demon was waiting in the dark.")
+				_begin_battle({"id": SurvivalFortune.stratum_foe(int(s.get("seed", 1)), SurvivalState.stratum(), String(trap.id)) + "@trap"})
+				return true
+		_redraw()
+		return false
+	return false
+
+
 ## Perseguição com BFS curto (contorna paredes e bordas fechadas) dentro do raio 6,
 ## e patrulha ociosa a cada 2 passos fora do raio (até 4 tiles do home). Nunca invade o santuário.
 func _step_nearby_demons() -> Dictionary:
@@ -1651,7 +2069,7 @@ func _step_nearby_demons() -> Dictionary:
 		if bool(enemy.get("warden", false)):
 			continue
 		var dist := absi(delta.x) + absi(delta.y)
-		if dist <= SurvivalData.CHASE_RADIUS:
+		if dist <= SurvivalFortune.chase_radius(SurvivalFortune.moon_index(_moon_steps), SurvivalData.CHASE_RADIUS):
 			enemy["alert"] = true
 			var old_cell: Vector2i = enemy.cell
 			var next := SurvivalProps.bfs_next_step(
@@ -1740,6 +2158,7 @@ func _save_state() -> void:
 		"visited": route,
 		"seen": enemies.seen.keys(),
 		"stunned_enemies": stuns,
+		"moon_steps": _moon_steps,
 	})
 	Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
 
@@ -2401,114 +2820,182 @@ func _draw_growth() -> void:
 		y += 18
 
 
-# ------------------------------------------------------------ Fase 1/2/3: Props SMT (baús, escadas, waystones), Mapa Completo, Pausa, Cura e Codex
-
-func _trimmed_tex(path: String) -> Texture2D:
-	if _trimmed_pictures.has(path):
-		return _trimmed_pictures[path]
-	var src: Texture2D = load(path)
-	if src == null:
-		return null
-	var img := src.get_image()
-	var used := img.get_used_rect() if img != null else Rect2i()
-	if used.size.x > 0 and used.size.y > 0 and (used.size.x < src.get_width() or used.size.y < src.get_height()):
-		var atlas := AtlasTexture.new()
-		atlas.atlas = src
-		atlas.region = Rect2(used)
-		_trimmed_pictures[path] = atlas
-		return atlas
-	_trimmed_pictures[path] = src
-	return src
-
-
-func _chest_tex(chest: Dictionary, opened: bool) -> Texture2D:
-	var rare := String(chest.get("tier", "normal")) == "rare"
-	if rare:
-		return _trimmed_tex(SurvivalProps.CHEST_RARE_OPEN if opened else SurvivalProps.CHEST_RARE_CLOSED)
-	return _trimmed_tex(SurvivalProps.CHEST_NORMAL_OPEN if opened else SurvivalProps.CHEST_NORMAL_CLOSED)
-
+# ------------------------------------------------------------ Props 3D, Mapa Completo, Pausa, Cura e Codex
 
 func _build_props(world: Node3D) -> void:
-	prop_sprites.clear()
+	prop_models.clear()
+	_stairs_seal = null
 	props_seen.clear()
 	var s := SurvivalState.data()
-	var run_seed := int(s.get("seed", 1))
-	var st := SurvivalState.stratum()
-	var lay := SurvivalStrata.layout(run_seed, st)
-	stairs_prop = lay.get("stairs", {})
-	waystones = lay.get("waystones", [])
-	chests = lay.get("chests", [])
+	var stratum := SurvivalState.stratum()
+	var layout := SurvivalStrata.layout(int(s.get("seed", 1)), stratum)
+	stairs_prop = layout.get("stairs", {})
+	return_stairs_prop = layout.get("return_stairs", {}) if SurvivalState.can_ascend() else {}
+	waystones = layout.get("waystones", [])
+	chests = layout.get("chests", [])
+	special_room = layout.get("special_room", {})
+	traps = layout.get("traps", [])
 	var opened_chests: Array = s.get("opened_chests", [])
-	var active_ws: Array = s.get("activated_waystones", [])
+	var active_waystones: Array = s.get("activated_waystones", [])
 
-	for c_prop in chests:
-		var cid := String(c_prop.id)
-		var tex := _chest_tex(c_prop, opened_chests.has(cid))
-		if tex == null:
-			continue
-		var sp := Sprite3D.new()
-		sp.name = "Prop:%s" % cid
-		sp.texture = tex
-		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sp.centered = true
-		sp.shaded = false
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		var fit := CHEST_HEIGHT / (float(tex.get_height()) * sp.pixel_size)
-		sp.scale = Vector3(fit, fit, fit)
-		var pos: Vector2i = c_prop.cell
-		sp.position = Vector3(float(pos.x), CHEST_HEIGHT * 0.5, float(pos.y))
-		world.add_child(sp)
-		prop_sprites[cid] = sp
+	var stone := ShaderMaterial.new()
+	stone.shader = NECROPOLE_VISUAL.STONE_SHADER
+	if stratum == 1:
+		stone.set_shader_parameter("azul_chumbo", 0.88)
+
+	for chest in chests:
+		var rare := String(chest.get("tier", "normal")) == "rare"
+		var scene := CHEST_RARE_MODEL if rare else CHEST_NORMAL_MODEL
+		var model := _spawn_prop(world, chest, scene, stone)
+		_set_chest_open(model, opened_chests.has(String(chest.id)))
+		if not rare:
+			_add_chest_glint(model, bool(chest.get("mimic", false)))
 
 	if not stairs_prop.is_empty():
-		var stex: Texture2D = load(SurvivalProps.STAIRS_PICTURE)
-		if stex != null:
-			var sp := Sprite3D.new()
-			sp.name = "Prop:%s" % String(stairs_prop.id)
-			sp.texture = stex
-			sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			sp.centered = true
-			sp.shaded = false
-			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-			sp.modulate = Color(1.0, 0.94, 0.72, 1.0) if SurvivalState.warden_down() else Color(0.55, 0.36, 0.36, 0.92)
-			var fit_h := STAIRS_HEIGHT / (float(stex.get_height()) * sp.pixel_size)
-			var fit_w := 0.56 / (float(stex.get_width()) * sp.pixel_size)
-			var fit := minf(fit_h, fit_w)
-			var actual_h := float(stex.get_height()) * sp.pixel_size * fit
-			sp.scale = Vector3(fit, fit, fit)
-			var pos: Vector2i = stairs_prop.cell
-			sp.position = Vector3(float(pos.x), actual_h * 0.5, float(pos.y))
-			world.add_child(sp)
-			prop_sprites[String(stairs_prop.id)] = sp
+		var stairs := _spawn_stairs(world, stairs_prop, stone)
+		_stairs_seal = stairs.find_child("Seal", true, false) as Node3D
+		_update_stairs_seal()
 
-	for ws in waystones:
-		var wsrc: Texture2D = load(SurvivalProps.WAYSTONE_PICTURE)
-		if wsrc == null:
-			continue
-		# Recorta o obelisco central da cena SMT 902-ターミナル02.png para o billboard 3D no corredor.
-		var watlas := AtlasTexture.new()
-		watlas.atlas = wsrc
-		var cw := int(round(float(wsrc.get_width()) * 0.34))
-		var cx := (wsrc.get_width() - cw) / 2
-		watlas.region = Rect2(cx, 0, cw, wsrc.get_height())
-		var wid := String(ws.id)
-		var sp := Sprite3D.new()
-		sp.name = "Prop:%s" % wid
-		sp.texture = watlas
-		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sp.centered = true
-		sp.shaded = false
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		sp.modulate = Color(0.78, 0.96, 1.0, 1.0) if active_ws.has(wid) else Color(0.58, 0.62, 0.72, 0.92)
-		var fit_h := WAYSTONE_HEIGHT / (float(watlas.get_height()) * sp.pixel_size)
-		var fit_w := 0.42 / (float(watlas.get_width()) * sp.pixel_size)
-		var fit := minf(fit_h, fit_w)
-		var actual_h := float(watlas.get_height()) * sp.pixel_size * fit
-		sp.scale = Vector3(fit, fit, fit)
-		var pos: Vector2i = ws.cell
-		sp.position = Vector3(float(pos.x), actual_h * 0.5, float(pos.y))
-		world.add_child(sp)
-		prop_sprites[wid] = sp
+	if not return_stairs_prop.is_empty():
+		var stairs := _spawn_stairs(world, return_stairs_prop, stone)
+		var entrance := SurvivalStrata.entrance(stratum)
+		stairs.rotation.y = yaw_for(DIRS.find(return_stairs_prop.cell - entrance))
+		(stairs.find_child("Seal", true, false) as Node3D).hide()
+
+	# Saves anteriores podiam colocar o jogador dentro da escada decorativa.
+	if _is_stair_cell(cell):
+		for turn in DIRS.size():
+			var direction := posmod(facing + turn, DIRS.size())
+			var approach: Vector2i = cell - DIRS[direction]
+			if _can_step(cell, approach):
+				cell = approach
+				facing = direction
+				break
+
+	for waystone in waystones:
+		var model := _spawn_prop(world, waystone, WAYSTONE_MODEL, stone)
+		_set_waystone_active(model, active_waystones.has(String(waystone.id)))
+	# D-143 (3.3 / 3.4): portão do desafio (marco vermelho) e cofre (baú dourado maior). Placeholders.
+	if not special_room.is_empty():
+		var challenge := String(special_room.room) == "challenge"
+		var model := _spawn_prop(world, special_room, WAYSTONE_MODEL if challenge else CHEST_RARE_MODEL, stone)
+		if challenge:
+			_set_waystone_active(model, true)
+			var core := model.find_child("Core", true, false) as MeshInstance3D
+			var mat := core.get_surface_override_material(0) as StandardMaterial3D
+			if mat != null:
+				mat.emission = ENEMY_INK
+		else:
+			model.scale *= 1.3
+			_set_chest_open(model, (s.get("rooms_done", []) as Array).has(String(special_room.id)))
+	# D-143 (4.2): portas fechadas da Necrópole (laje de pedra no corredor). Placeholder.
+	door_models.clear()
+	if stratum == 1:
+		for door in SurvivalFortune.necropole_doors(int(s.get("seed", 1))):
+			door_models.append(_spawn_door(world, door, stone))
+
+
+## D-143 (4.2): tom da laje das portas fechadas (placeholder; o visual é do criador).
+const DOOR_STONE := Color(0.30, 0.31, 0.35)
+
+
+func _spawn_door(world: Node3D, at: Vector2i, stone: ShaderMaterial) -> Node3D:
+	var horizontal := SurvivalStrata.is_floor(grid, at + Vector2i.LEFT) or SurvivalStrata.is_floor(grid, at + Vector2i.RIGHT)
+	var slab := MeshInstance3D.new()
+	slab.name = "Door_%d_%d" % [at.x, at.y]
+	var box := BoxMesh.new()
+	box.size = Vector3(0.22 if horizontal else 1.0, 1.6, 1.0 if horizontal else 0.22)
+	# O shader de pedra tinge pela cor de vértice (a caixa gerada viria branca e estourada na luz).
+	var arrays := box.get_mesh_arrays()
+	var colors := PackedColorArray()
+	colors.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	colors.fill(DOOR_STONE)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	slab.mesh = mesh
+	slab.material_override = stone
+	slab.position = Vector3(at.x, 0.8, at.y)
+	world.add_child(slab)
+	return slab
+
+
+func _spawn_stairs(world: Node3D, prop: Dictionary, stone: ShaderMaterial) -> Node3D:
+	var model := _spawn_prop(world, prop, STAIRS_MODEL, stone)
+	var masonry := model.find_child("Stonework", true, false) as MeshInstance3D
+	var size := masonry.get_aabb().size
+	model.scale.y = maxf(size.x, size.y) / size.y
+	return model
+
+
+func _spawn_prop(world: Node3D, prop: Dictionary, scene: PackedScene, stone: ShaderMaterial) -> Node3D:
+	var model := scene.instantiate() as Node3D
+	var id := String(prop.id)
+	var pos: Vector2i = prop.cell
+	model.name = "Prop_%s" % id.validate_node_name()
+	model.position = Vector3(pos.x, 0.0, pos.y)
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := child as MeshInstance3D
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface)
+			if material != null and String(material.resource_name).begins_with("Stone_"):
+				mesh.set_surface_override_material(surface, stone)
+	world.add_child(model)
+	prop_models[id] = model
+	return model
+
+
+func _set_chest_open(model: Node3D, opened: bool) -> void:
+	if model != null:
+		var lid := model.find_child("Lid", true, false) as Node3D
+		lid.rotation_degrees.x = CHEST_OPEN_DEGREES if opened else 0.0
+
+
+func _add_chest_glint(model: Node3D, mimic: bool) -> void:
+	var base := model.find_child("Base", true, false) as MeshInstance3D
+	var bounds := base.get_aabb()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * (bounds.size.x / 4.0)
+	var material := ShaderMaterial.new()
+	material.shader = CHEST_GLINT_SHADER
+	material.set_shader_parameter("ink", GOLD_INK)
+	material.set_shader_parameter("points", 8 if mimic else 4)
+	var glint := MeshInstance3D.new()
+	glint.name = "ChestGlint"
+	glint.mesh = quad
+	glint.material_override = material
+	glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Centro do fecho na malha, com folga à frente para o plano do brilho.
+	glint.position = Vector3(0.0, 0.1385, bounds.end.z + quad.size.x / 4.0)
+	model.add_child(glint)
+
+	for part in [base, model.find_child("Lid", true, false) as MeshInstance3D]:
+		part.layers |= CHEST_LIGHT_LAYER
+	var light := OmniLight3D.new()
+	light.position = glint.position + Vector3(0.0, quad.size.y, quad.size.x) / 2.0
+	light.light_color = GOLD_INK
+	light.light_energy = NECROPOLE_VISUAL.LAMP_ENERGY
+	light.light_cull_mask = CHEST_LIGHT_LAYER
+	light.omni_range = bounds.size.length()
+	model.add_child(light)
+
+
+func _update_stairs_seal() -> void:
+	if is_instance_valid(_stairs_seal):
+		_stairs_seal.visible = not SurvivalState.warden_down()
+
+
+func _set_waystone_active(model: Node3D, active: bool) -> void:
+	if model == null:
+		return
+	var core := model.find_child("Core", true, false) as MeshInstance3D
+	var material := core.get_surface_override_material(0) as StandardMaterial3D
+	if material == null:
+		material = core.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+		material.emission = Color(0.43, 0.85, 1.0)
+		material.emission_energy_multiplier = 1.55
+		core.set_surface_override_material(0, material)
+	material.emission_enabled = active
 
 
 func all_props() -> Array:
@@ -2519,6 +3006,10 @@ func all_props() -> Array:
 		out.append(ws)
 	if not stairs_prop.is_empty():
 		out.append(stairs_prop)
+	if not return_stairs_prop.is_empty():
+		out.append(return_stairs_prop)
+	if not special_room.is_empty():
+		out.append(special_room)
 	return out
 
 
@@ -2529,13 +3020,13 @@ func prop_at(c: Vector2i) -> Dictionary:
 	return {}
 
 
-## Interação natural de dungeon crawler: aceita em cima OU 1 tile à frente olhando para o prop.
+## A escada ocupa a célula, mas aceita interação de frente pela borda aberta.
 func prop_near() -> Dictionary:
 	var here := prop_at(cell)
 	if not here.is_empty():
 		return here
 	var front: Vector2i = cell + DIRS[facing]
-	if _can_step(cell, front):
+	if _can_reach_adjacent(cell, front):
 		return prop_at(front)
 	return {}
 
@@ -2550,68 +3041,104 @@ func _update_props_seen() -> void:
 			props_seen[pid] = true
 
 
-func _show_prop_picture(path: String) -> void:
-	var tex: Texture2D = load(path)
-	if tex == null or npc_picture == null:
-		return
-	var max_w := FRAME_RECT.size.x * 0.62
-	var max_h := FRAME_RECT.size.y * 0.62
-	var sc := minf(max_w / float(maxi(1, tex.get_width())), max_h / float(maxi(1, tex.get_height())))
-	var sz := tex.get_size() * sc
-	npc_picture.texture = tex
-	npc_picture.size = sz
-	npc_picture.position = (NPC_PICTURE_CENTER - sz * 0.5).floor()
-	npc_picture.visible = true
-
-
 func _interact_prop(prop: Dictionary) -> bool:
 	var kind := String(prop.get("kind", ""))
 	var s := SurvivalState.data()
+	if kind == "room":
+		var rid := String(prop.id)
+		if (s.get("rooms_done", []) as Array).has(rid):
+			loot_toast = "The challenge is over." if String(prop.room) == "challenge" else "The vault is empty."
+			_redraw()
+			return true
+		active_event = {"id": rid, "role": "room", "kind": String(prop.room), "name": String(prop.name)}
+		event_open = true
+		event_index = 0
+		if String(prop.room) == "challenge":
+			event_feedback = "The gate locks behind you: %d fights in a row, no rest, no escape. Prize: 1 relic." % SurvivalFortune.CHALLENGE_WAVES
+		elif (s.get("vault_keys", []) as Array).has(_vault_key_id()):
+			event_feedback = "Your VAULT KEY fits. Inside: a golden chest and a choice of 2 relics."
+		else:
+			event_feedback = "LOCKED. The key is hidden in a chest of this stratum."
+		npc_picture.hide()
+		_redraw()
+		return true
 	if kind == "chest":
 		var cid := String(prop.id)
 		if (s.get("opened_chests", []) as Array).has(cid):
 			loot_toast = "Empty chest."
 			_redraw()
 			return true
+		# D-143 (3.5): o mímico acorda e luta como elite; o prêmio é o de um baú dourado.
+		if bool(prop.get("mimic", false)):
+			show_notice("MIMIC! The chest bares its teeth.")
+			SurvivalState.patch({"encounter_extra": {"mimic_chest": cid}})
+			_begin_battle({"id": SurvivalFortune.stratum_foe(int(s.get("seed", 1)), SurvivalState.stratum(), cid) + SurvivalFortune.MIMIC_TAG})
+			return true
 		var loot := SurvivalProps.roll_chest_loot(
 			int(s.get("seed", 1)), SurvivalState.stratum(), prop,
 			s.get("relics", []), meta().get("unlocked", []))
+		# D-143 (2.4 GILDED): Macca x1,5 também nos baús do estrato.
+		if SurvivalFortune.current_rule(s) == "gilded" and int(loot.macca) > 0:
+			var old := int(loot.macca)
+			loot.macca = int(round(float(old) * SurvivalFortune.GILDED_MULT))
+			loot.summary = String(loot.summary).replace("+%dM" % old, "+%dM" % int(loot.macca))
+		# D-143 (3.4): a chave do cofre está num baú comum.
+		if bool(prop.get("key", false)):
+			var keys: Array = (s.get("vault_keys", []) as Array).duplicate()
+			if not keys.has(_vault_key_id()):
+				keys.append(_vault_key_id())
+				SurvivalState.patch({"vault_keys": keys})
+			loot.summary = String(loot.summary) + (", " if not String(loot.summary).is_empty() else "") + "VAULT KEY"
 		if SurvivalState.open_chest(cid, loot):
-			var sp: Sprite3D = prop_sprites.get(cid)
-			if sp != null and is_instance_valid(sp):
-				sp.texture = _chest_tex(prop, true)
+			_set_chest_open(prop_models.get(cid), true)
 			loot_toast = "%s: %s" % [String(prop.name), String(loot.summary)]
 			show_notice(loot_toast)
 			_sync_party_from_state()
 			_redraw()
 		return true
 	if kind == "stairs":
+		active_stairs = prop
 		stairs_open = true
 		stairs_index = 0
-		stairs_feedback = "The seal is broken. Descend to the next stratum?" if SurvivalState.warden_down() \
-				else "SEALED BY THE WARDEN. Defeat %s to unlock the stairs." % SurvivalData.demon_by_id(SurvivalStrata.warden_of(SurvivalState.stratum())).name
-		_show_prop_picture(SurvivalProps.STAIRS_PICTURE)
+		if prop.get("ascending", false):
+			stairs_feedback = "Return to the previous stratum?"
+		else:
+			stairs_feedback = "The seal is broken. Descend to the next stratum?" if SurvivalState.warden_down() \
+					else "SEALED BY THE WARDEN. Defeat %s to unlock the stairs." % SurvivalData.demon_by_id(SurvivalStrata.warden_of(SurvivalState.stratum())).name
+		npc_picture.hide()
 		_redraw()
 		return true
 	if kind == "waystone":
 		var wid := String(prop.id)
 		var newly := SurvivalState.activate_waystone(wid)
-		var sp: Sprite3D = prop_sprites.get(wid)
-		if sp != null and is_instance_valid(sp):
-			sp.modulate = Color(0.78, 0.96, 1.0, 1.0)
+		_set_waystone_active(prop_models.get(wid), true)
 		active_waystone = prop
 		waystone_open = true
 		waystone_index = 0
 		waystone_feedback = ("WAYSTONE ACTIVATED! " if newly else "") + "Choose a destination or LEAVE."
-		_show_prop_picture(SurvivalProps.WAYSTONE_PICTURE)
+		npc_picture.hide()
 		_redraw()
 		return true
 	return false
 
 
 func stairs_options() -> Array[Dictionary]:
+	if active_stairs.get("ascending", false):
+		return [
+			{"id": "ascend", "label": "RETURN TO STRATUM %d" % (SurvivalState.stratum() - 1)},
+			{"id": "leave", "label": "LEAVE"},
+		]
 	if SurvivalState.warden_down():
 		if SurvivalState.stratum() < SurvivalStrata.COUNT:
+			# D-143 (1.1 / 2.2): 2 caminhos, cada um com a sua regra, na primeira descida.
+			var offers := _descent_offers()
+			if not offers.is_empty():
+				var out: Array[Dictionary] = []
+				for i in offers.size():
+					out.append({"id": "descend%d" % i, "label": SurvivalFortune.offer_label(offers[i]),
+						"info": SurvivalFortune.offer_info(offers[i]), "offer": offers[i]})
+				out.append({"id": "leave", "label": "LEAVE"})
+				return out
 			return [
 				{"id": "descend", "label": "DESCEND TO STRATUM %d" % (SurvivalState.stratum() + 1)},
 				{"id": "leave", "label": "LEAVE"},
@@ -2620,8 +3147,28 @@ func stairs_options() -> Array[Dictionary]:
 	return [{"id": "leave", "label": "LEAVE"}]
 
 
+## D-143: ofertas da descida ainda não escolhidas (vazio se o próximo estrato já tem caminho).
+func _descent_offers() -> Array[Dictionary]:
+	var st := SurvivalState.stratum()
+	var none: Array[Dictionary] = []
+	if st >= SurvivalStrata.COUNT or not SurvivalState.warden_down() \
+			or (SurvivalState.data().get("fortune_paths", {}) as Dictionary).has(str(st + 1)):
+		return none
+	return SurvivalFortune.descent_offers(int(SurvivalState.data().get("seed", 1)), st + 1)
+
+
+func _open_stairs_bar(prop: Dictionary) -> void:
+	active_stairs = prop
+	stairs_open = true
+	stairs_index = 0
+	stairs_feedback = "Choose the way down."
+	npc_picture.hide()
+	_redraw()
+
+
 func close_stairs() -> void:
 	stairs_open = false
+	active_stairs = {}
 	_up_needs_release = true
 	refresh_front_picture()
 	_redraw()
@@ -2633,9 +3180,11 @@ func confirm_stairs() -> String:
 	var opts := stairs_options()
 	var opt: Dictionary = opts[clampi(stairs_index, 0, opts.size() - 1)]
 	var id := String(opt.id)
-	if id == "descend":
+	if id.begins_with("descend") or id == "ascend":
 		close_stairs()
-		if SurvivalState.descend():
+		_save_state()
+		var moved := SurvivalState.ascend() if id == "ascend" else SurvivalState.descend(opt.get("offer", {}))
+		if moved:
 			_reload_world()
 	elif id == "clear":
 		close_stairs()
@@ -2696,6 +3245,9 @@ func confirm_waystone() -> String:
 func toggle_map() -> void:
 	if map_open:
 		map_open = false
+	elif SurvivalFortune.current_rule() == "darkness":
+		# D-143 (2.5 DARKNESS): sem mapa no estrato.
+		loot_toast = "DARKNESS: there is no map in this stratum."
 	elif not _is_modal_open() and not busy:
 		map_open = true
 		map_pan = Vector2i.ZERO
@@ -2754,10 +3306,11 @@ func _draw_full_map() -> void:
 	if visited.has(ent) and view.encloses(Rect2(ep, Vector2(px, px))):
 		_overlay.draw_rect(Rect2(ep + Vector2(px * 0.2, px * 0.2), Vector2(px * 0.6, px * 0.6)), GREEN_INK)
 
-	# Baús
+	# Baús (D-143 2.4 KEEN EYES: todos)
+	var keen := SurvivalFortune.current_rule(s) == "keen_eyes"
 	for c_prop in chests:
 		var mc: Vector2i = c_prop.cell
-		if not props_seen.has(String(c_prop.id)) and not visited.has(mc):
+		if not keen and not props_seen.has(String(c_prop.id)) and not visited.has(mc):
 			continue
 		var p := origin + Vector2(mc) * px
 		if not view.encloses(Rect2(p, Vector2(px, px))):
@@ -2781,19 +3334,34 @@ func _draw_full_map() -> void:
 		_overlay.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -rad), p + Vector2(rad, 0), p + Vector2(0, rad), p + Vector2(-rad, 0)]), col)
 
 	# Escadas
-	if not stairs_prop.is_empty():
-		var sc: Vector2i = stairs_prop.cell
-		if props_seen.has(String(stairs_prop.id)) or visited.has(sc):
+	for stairs in [stairs_prop, return_stairs_prop]:
+		if stairs.is_empty():
+			continue
+		var sc: Vector2i = stairs.cell
+		if props_seen.has(String(stairs.id)) or visited.has(sc):
 			var p := origin + Vector2(sc) * px
 			if view.encloses(Rect2(p, Vector2(px, px))):
-				var col := GOLD_INK if SurvivalState.warden_down() else CYAN_INK
+				var col := GOLD_INK if SurvivalState.warden_down() or stairs.get("ascending", false) else CYAN_INK
 				_overlay.draw_colored_polygon(PackedVector2Array([
 					p + Vector2(px * 0.2, px * 0.2), p + Vector2(px * 0.8, px * 0.2), p + Vector2(px * 0.5, px * 0.85)
 				]), col)
 
+	# D-143 (3.6): armadilhas disparadas e sala especial vista.
+	for trap in traps:
+		if not (s.get("traps_hit", []) as Array).has(String(trap.id)):
+			continue
+		var tp := origin + Vector2(trap.cell) * px
+		if view.encloses(Rect2(tp, Vector2(px, px))):
+			_overlay.draw_line(tp + Vector2(px * 0.2, px * 0.2), tp + Vector2(px * 0.8, px * 0.8), ENEMY_INK, 1.5)
+			_overlay.draw_line(tp + Vector2(px * 0.8, px * 0.2), tp + Vector2(px * 0.2, px * 0.8), ENEMY_INK, 1.5)
+	if not special_room.is_empty() and (props_seen.has(String(special_room.id)) or visited.has(special_room.cell)):
+		var rp := origin + Vector2(special_room.cell) * px
+		if view.encloses(Rect2(rp, Vector2(px, px))):
+			_overlay.draw_rect(Rect2(rp + Vector2(px * 0.15, px * 0.15), Vector2(px * 0.7, px * 0.7)),
+					ENEMY_INK if String(special_room.room) == "challenge" else GOLD_INK, false, 1.5)
 	# NPCs / Eventos / Recrutáveis
 	for npc in npcs:
-		if not npc_seen.has(npc.id):
+		if not npc_seen.has(npc.id) and not (keen and String(npc.get("role", "")) == "event"):
 			continue
 		var nc: Vector2i = npc.cell
 		var p := origin + Vector2(nc) * px + Vector2(px * 0.5, px * 0.5)

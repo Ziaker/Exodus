@@ -6,6 +6,7 @@ const SKY_SHADER := preload("res://assets/generated/survival/necropole/ceu_plasm
 const STONE_SHADER := preload("res://assets/generated/survival/necropole/pedra_ensaio.gdshader")
 const PENDULUM := preload("res://assets/generated/survival/necropole/pendulo.gd")
 const LAMP_COLOR := Color("#e9edf2")
+const LAMP_ENERGY := 0.77
 
 
 func install(pivot: Node3D, camera: Camera3D) -> void:
@@ -49,7 +50,7 @@ func install(pivot: Node3D, camera: Camera3D) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0.0, 1.12, 0.44)
 	lamp.light_color = LAMP_COLOR
-	lamp.light_energy = 0.77
+	lamp.light_energy = LAMP_ENERGY
 	lamp.omni_range = 3.1
 	pivot.add_child(lamp)
 

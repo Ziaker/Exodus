@@ -47,7 +47,8 @@ func _run() -> void:
 	var expected_floaters := 0
 	for e in w.enemies.entries:
 		expected_floaters += SurvivalData.floater_eye_count(int(SurvivalState.data().seed), String(e.id))
-	_check(w.enemy_sprites.size() == expected_enemies and w.viewport.find_children("*", "Sprite3D", true, false).size() == expected_enemies + expected_floaters + w.npc_sprites.size() + w.prop_sprites.size(), "All stratum encounters, Floater Eyes, NPCs and SMT props (chests/stairs/waystones) have 3D sprites")
+	_check(w.enemy_sprites.size() == expected_enemies and w.viewport.find_children("*", "Sprite3D", true, false).size() == expected_enemies + expected_floaters + w.npc_sprites.size(), "Encounter, Floater Eye and NPC sprites remain in the corridor")
+	_check(w.prop_models.size() == w.all_props().size(), "Every chest, waystone and staircase has a 3D model")
 	_check(w.cell == start and w.facing == 0, "Player starts at sanctuary facing North toward healer/vendor")
 	# Criador 2026-11-27: de frente só há o sprite 3D (sem zoom); a figura grande e a conversa são no bloco do NPC.
 	_check(not w.npc_picture.visible and w.npc_near().is_empty(), "Healer/vendor: no zoom and no talking from the block ahead")

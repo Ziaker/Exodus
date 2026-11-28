@@ -667,6 +667,12 @@ func _execute_absorb(unit: BattleUnit, target: BattleUnit, reacting: bool) -> bo
 	var defender := await _planned_or_new_target(target)
 	if defender == null:
 		return false
+	# D-143 (7.4, Survival): the treasure demon cannot be absorbed either; nothing is spent.
+	if defender.race == &"treasure":
+		_append_log("%s slips out of the absorption." % defender.display_name)
+		_event("NO ABSORB: TREASURE")
+		hud.feedback = "The treasure demon cannot be absorbed."
+		return false
 	# D-107 (creator 2026-11-25): humans cannot be absorbed; nothing is spent.
 	if defender.race == &"human":
 		_append_log("%s cannot absorb a human." % unit.display_name)

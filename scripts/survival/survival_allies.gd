@@ -255,8 +255,9 @@ static func money_price(stats: Dictionary) -> int:
 # ------------------------------------------------------------------ batalha
 
 ## Oferta ao vencer (25% das vitórias), pela semente + número da luta.
-static func offer_rolls(seed: int, battle_number: int) -> bool:
-	return _rng(seed, battle_number * 2_750_159 + 41).randf() < OFFER_CHANCE
+## D-143 (2.4 FAVOR / 5.3-5.4 lua): a chance vem de SurvivalFortune.offer_chance quando informada.
+static func offer_rolls(seed: int, battle_number: int, chance: float = OFFER_CHANCE) -> bool:
+	return _rng(seed, battle_number * 2_750_159 + 41).randf() < chance
 
 
 ## Qual dos derrotados oferece (nunca anjo). -1 = nenhum elegível.

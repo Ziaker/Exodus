@@ -133,7 +133,8 @@ func _mazes() -> void:
 				if not SurvivalData.SAFE_ZONE.has_point(cc) and absi(cc.x - 12) + absi(cc.y - 10) >= SurvivalStrata.MIN_START_DISTANCE:
 					deepest = maxi(deepest, int(dist[cc]))
 			_check(int(dist[lay.demons[lay.warden]]) == deepest, "Warden waits at the deepest cell (seed %d s%d)" % [seed, s])
-			_check(lay.events.size() == 3, "3 events (seed %d s%d)" % [seed, s])
+			# D-143 (12.1): 4 eventos por estrato (5 com OMEN PATH).
+			_check(lay.events.size() == SurvivalFortune.event_count(s), "4 events (seed %d s%d)" % [seed, s])
 			for ev in lay.events:
 				_check(not used.has(ev.cell) and SurvivalStrata.is_floor(rows, ev.cell), "Event cell free (seed %d s%d)" % [seed, s])
 				used[ev.cell] = true
@@ -144,8 +145,17 @@ func _mazes() -> void:
 	_check(different > 700, "Generated mazes vary with seed/stratum (%d distinct of 800)" % different)
 	var first := SurvivalStrata.maze(1, 1)
 	var entrance := SurvivalStrata.entrance(1)
-	_check(first[entrance.y][entrance.x] == "S" and first == SurvivalStrata.maze(42, 1),
-		"Stratum 1 keeps the authored Necropolis across seeds")
+	# D-143 (4.1 / 4.2): a planta autoral é a mesma em toda semente; só as 2-3 portas da run viram parede.
+	var authored: Array = SurvivalStrata.NECROPOLE.rows()
+	var same_plan := first[entrance.y][entrance.x] == "S"
+	for seed_n in [1, 42]:
+		var rows_n := SurvivalStrata.maze(seed_n, 1)
+		var doors := SurvivalFortune.necropole_doors(seed_n)
+		for y in authored.size():
+			for x in String(authored[y]).length():
+				var expected := "#" if doors.has(Vector2i(x, y)) else String(authored[y])[x]
+				same_plan = same_plan and String(rows_n[y])[x] == expected
+	_check(same_plan, "Stratum 1 keeps the authored Necropolis across seeds (only the run's doors close)")
 	_check(SurvivalStrata.maze(42, 3) == SurvivalStrata.maze(42, 3), "Maze is deterministic per seed")
 	_check(str(SurvivalStrata.layout(42, 1)) == str(SurvivalStrata.layout(42, 1)), "Layout is deterministic per seed")
 

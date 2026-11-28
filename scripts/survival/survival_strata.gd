@@ -8,7 +8,8 @@ extends RefCounted
 
 const COUNT := 5
 const PER_STRATUM := 7
-const EVENTS_PER_STRATUM := 3
+## D-143 (12.1): 4 eventos por estrato (OMEN PATH: 5, ver SurvivalFortune.event_count).
+const EVENTS_PER_STRATUM := 4
 const START := Vector2i(12, 10)
 ## Demônios e eventos não nascem colados ao santuário (emboscada na saída).
 const MIN_START_DISTANCE := 5
@@ -16,7 +17,8 @@ const MIN_START_DISTANCE := 5
 const BRAID := 0.35
 const NECROPOLE := preload("res://scripts/survival/necropole_map.gd")
 
-const EVENT_KINDS := ["altar", "spirit", "oracle", "merchant"]
+## D-143 (12.1): os 4 eventos novos entram no sorteio junto dos 4 antigos.
+const EVENT_KINDS := ["altar", "spirit", "oracle", "merchant", "sarcophagus", "dice", "statue", "pilgrim"]
 
 ## D-069: temperamentos. Explícitos por demônio para que cada estrato misture estilos.
 const TEMPERAMENTS := {
@@ -117,7 +119,8 @@ static func _rng(seed: int, stratum: int, salt: int) -> RandomNumberGenerator:
 
 static func maze(seed: int, stratum: int) -> Array[String]:
 	if stratum == 1:
-		return NECROPOLE.rows()
+		# D-143 (4.2): a planta é fixa, mas 2 a 3 portas de corredor fecham por semente.
+		return SurvivalFortune.necropole_rows(seed)
 	return generate_maze(seed, stratum)
 
 
@@ -325,6 +328,8 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 	m_i += 1
 	# Patrulhas extras do estrato (espécies repetidas com instance_id species#N).
 	var extra_count := NECROPOLE_EXTRA_DEMONS if stratum == 1 else MAZE_EXTRA_DEMONS
+	# D-143 (1.2 QUIET PATH): 30% menos encontros no estrato, cortados das patrulhas extras.
+	extra_count = SurvivalFortune.extra_patrols(stratum, non_warden.size() + 1, extra_count)
 	var counts := {}
 	for id in non_warden:
 		counts[id] = 1
@@ -339,6 +344,9 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		m_i += 1
 
 	var kinds: Array = EVENT_KINDS.duplicate()
+	# D-143 (12.5): o peregrino volta no estrato seguinte; no último não há seguinte.
+	if stratum >= COUNT:
+		kinds.erase("pilgrim")
 	var krng := _rng(seed, stratum, 3)
 	for i in range(kinds.size() - 1, 0, -1):
 		var j := krng.randi_range(0, i)
@@ -347,7 +355,8 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		kinds[j] = tmp
 	var events: Array = []
 	var c_idx := 0
-	while events.size() < EVENTS_PER_STRATUM and c_idx < candidates.size():
+	var events_wanted := SurvivalFortune.event_count(stratum)
+	while events.size() < events_wanted and c_idx < candidates.size():
 		var ev_cell: Vector2i = candidates[c_idx]
 		c_idx += 1
 		if occupied.has(ev_cell):
@@ -358,6 +367,24 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 
 	# Fase 1: escada de descida, waystones/checkpoints e baús (normais e raros).
 	var props := SurvivalProps.layout_props(seed, stratum, rows, dist, occupied, deepest)
+	# D-143 (3.5 / 3.4): mímicos entre os baús comuns e o baú que guarda a chave do cofre.
+	var room_kind := SurvivalFortune.special_room_kind(seed, stratum)
+	var key_set := false
+	for chest in props.chests:
+		var normal := String(chest.get("tier", "normal")) == "normal"
+		chest["mimic"] = normal and SurvivalFortune.is_mimic(seed, stratum, String(chest.id))
+		chest["key"] = false
+		if room_kind == "vault" and normal and not key_set and not bool(chest.mimic):
+			chest["key"] = true
+			key_set = true
+	var free_cells: Array = []
+	for c in candidates:
+		if not occupied.has(c):
+			free_cells.append(c)
+	# D-143 (3.2 / 3.6 / 13.1 / 12.5): sala especial, armadilhas, mercador errante e o peregrino.
+	var specials := SurvivalFortune.place_specials(seed, stratum, rows, dist, free_cells, occupied)
+	if room_kind == "vault" and not key_set:
+		specials.room = {}
 
 	# D-111: células que sobram (embaralhadas e não ocupadas) para os recrutáveis do mapa e o Yoch.
 	var spare: Array = []
@@ -367,7 +394,10 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 	return {
 		"maze": rows, "demons": demons, "extra_demons": extra_demons,
 		"events": events, "warden": warden, "spare": spare,
-		"stairs": props.stairs, "waystones": props.waystones, "chests": props.chests,
+		"stairs": props.stairs, "return_stairs": props.return_stairs,
+		"waystones": props.waystones, "chests": props.chests,
+		"special_room": specials.room, "traps": specials.traps, "wanderer": specials.wanderer,
+		"pilgrim_cell": specials.pilgrim_cell,
 	}
 
 

@@ -27,6 +27,9 @@ func strongest_opposite(unit: BattleUnit) -> BattleUnit:
 			best = other
 	return best
 
+## D-143 (2.5 DREAD): rodada em que os inimigos agem primeiro (0 = nunca).
+var foes_first_round := 0
+
 func start_round() -> void:
 	round_number += 1
 	turn_order.clear()
@@ -45,6 +48,16 @@ func start_round() -> void:
 		unit.store_acts(maxi(0, acts - BattleMath.MAX_AVAILABLE_ACTS))
 		turn_order.append(unit)
 	turn_order.sort_custom(_faster_first)
+	# D-143 (2.5 DREAD, Survival): nesta rodada os inimigos agem antes de todos os heróis.
+	if round_number == foes_first_round:
+		var foes: Array[BattleUnit] = []
+		var heroes: Array[BattleUnit] = []
+		for unit in turn_order:
+			if unit.is_player:
+				heroes.append(unit)
+			else:
+				foes.append(unit)
+		turn_order = foes + heroes
 	turn_index = 0
 
 

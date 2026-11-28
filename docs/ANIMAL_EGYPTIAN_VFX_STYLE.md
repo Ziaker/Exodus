@@ -202,3 +202,22 @@ Uma nova magia da família dos Animais só é considerada entregue após cumprir
 | **`LEAF`** | **`Shent`** | *šndt* | Acácia espinhosa | Barreira de espinhos / defesa `LEAF` |
 | **`LEAF`** | **`Khet`** | *ḫt* | Madeira / árvore | Construto / defesa `WOOD`/`LEAF` |
 | **Qualificadores *(futuro)*** | **`Wer`** / **`Aa`** | *wr* / *ꜥꜣ* | Grande / poderoso / maior | Possível sufixo para versões evoluídas / `ZAHAV` |
+
+
+---
+
+## 9. Lote D-142 — Seshen, Shesasa, Metut iguep + regras de efeito persistente
+
+**Ficha:** [`docs/CANON_SKILLS_D142.md`](CANON_SKILLS_D142.md) · **Validação:** [`docs/VALIDATION_LOG_D142.md`](VALIDATION_LOG_D142.md) · **HTML:** [`docs/vfx_refs/d142/`](vfx_refs/d142/)
+
+| Magia | Ficha | Motivo visual |
+|---|---|---|
+| `Seshen` | `1 ACT / 15 EN / 20 SP / STAT / 1T` | Lótus Azul (*Nymphaea caerulea*) girando nos pés + olho sonolento |
+| `Shesasa` | `4 ACT / 30 EN / MAGI / 3T` | Lago ígneo da Duat + mãos de almas punidas |
+| `Metut iguep` | `2 ACT / 15 EN / STAT / 3T` | Nuvem de mural egípcio (*igp*, 𓇲) + chuva em zigue-zague |
+
+### 9.1 Regras adicionadas pelo criador (valem para todas as magias animais)
+1. **Persistente é pequeno, invocação é grande.** Efeitos que ficam em campo têm fase de invocação (pode ocupar mural/cartão) e fase em campo compacta, sem cobrir sprite inimigo nem nome/ACT/HP/EN do cartão.
+2. **Elementos naturais em forma de mural egípcio:** polígonos chapados, base reta, chanfros, frisos e tinta `#0a0608`. Proibido forma redonda de desenho animado (`ctx.arc` / `draw_circle` para formas de efeito).
+3. **O elemento tem de ser reconhecível** apesar da estilização.
+4. O protótipo HTML deve ter **controle de fase** (`Completa` / `Só Campo`) além do seletor Inimigos ↔ Cartão.

@@ -57,6 +57,12 @@ var _saved_pp: Dictionary = {}
 ## Fase 1/2: instância do encontro no mapa (para cleared_instances e stun pós-FLEE),
 ## fuga tática (FLEE) e iniciativa por posicionamento no corredor (FIRST STRIKE / AMBUSH).
 var encounter_instance := ""
+## D-143: lutas especiais (tesouro, mímico, sala de desafio).
+var treasure_fight := false
+var mimic_fight := false
+var challenge_fight := false
+## D-143 (3.3): a vitória desta onda abre a próxima direto (sem voltar ao mapa).
+var next_wave := false
 var encounter_advantage := "normal"
 var _advantage_announced := false
 var fled_battle := false
@@ -187,6 +193,13 @@ func _create_units() -> void:
 		encounter_ids.assign(SurvivalData.encounter_for(encounter_instance, defeated, run_seed))
 	if encounter_ids.is_empty():
 		encounter_ids.assign([String(SurvivalData.DEMONS[0].id)])
+	# D-143 (7 / 3.5): o demônio tesouro e o mímico lutam sozinhos.
+	treasure_fight = not duel and SurvivalFortune.is_treasure(run_seed, encounter_instance)
+	mimic_fight = not duel and SurvivalFortune.tag_of(encounter_instance) == SurvivalFortune.MIMIC_TAG
+	if treasure_fight or mimic_fight:
+		encounter_ids.assign([SurvivalData.species_of(encounter_instance)])
+	challenge_fight = not duel and not (s.get("challenge", {}) as Dictionary).is_empty()
+	var moon := SurvivalFortune.moon_now(s)
 	demon_def = SurvivalData.demon_by_id(encounter_ids[0])
 
 	# D-070/D-066: elite ou guardião na luta liga a SLING OF DAVID de quem a usa.
@@ -251,9 +264,21 @@ func _create_units() -> void:
 				var power_id := encounter_instance if (i == 0 and not SurvivalData.is_human_id(String(def.id))) else String(def.id)
 				power = SurvivalData.empower(enemy_stats, power_id, run_seed, omen_level)
 				label = SurvivalData.battle_label(power_id, run_seed, omen_level)
+		var is_treasure := i == 0 and treasure_fight
+		if is_treasure:
+			# D-143 (7.2): pouco HP, muita AGI e DEF.
+			SurvivalFortune.treasure_stats(enemy_stats)
+			label = "TREASURE " + String(def.name)
+		if i == 0 and mimic_fight:
+			label = "MIMIC"
+		# D-143 (5.3 / 5.4): lua cheia +10% ATK/MAK nos inimigos, lua nova -10%.
+		var moon_mult := SurvivalFortune.foe_stat_mult(moon)
+		if moon_mult != 1.0:
+			enemy_stats.atk = maxi(1, int(round(float(enemy_stats.atk) * moon_mult)))
+			enemy_stats.mak = maxi(1, int(round(float(enemy_stats.mak) * moon_mult)))
 		var enemy := BattleUnit.new(StringName("foe_%d" % i), label, enemy_stats, false)
 		enemy.kind = StringName(String(def.id))
-		enemy.sprite_path = String(def.picture)
+		enemy.sprite_path = SurvivalData.MIMIC_PICTURE if (i == 0 and mimic_fight) else String(def.picture)
 		var enemy_skills: Array[StringName] = []
 		for sk in def.skills:
 			enemy_skills.append(StringName(sk))
@@ -268,12 +293,17 @@ func _create_units() -> void:
 			enemy.start_praying(0)
 		elif is_eye:
 			enemy.race = &"floater_eye"
+		elif is_treasure:
+			enemy.race = &"treasure"
 		state.add_unit(enemy)
 		paths.append(enemy.sprite_path)
 
 	# O HUD exige Array[String] tipado, não um Array comum.
 	hud.set_opponent_sprites(paths)
 	# Fase 2: vantagem de encontro vinda do posicionamento no corredor.
+	# D-143 (2.5 DREAD): no estrato amaldiçoado os inimigos agem primeiro na rodada 1.
+	if not duel and SurvivalFortune.current_rule(s) == "dread":
+		state.foes_first_round = 1
 	if not duel and not _has_warden():
 		if encounter_advantage == "player":
 			_fallen.store_acts(1)
@@ -301,6 +331,25 @@ func _refresh_all() -> void:
 	if state.round_number != _intent_round and state.round_number > 0:
 		_intent_round = state.round_number
 		roll_intents()
+		# D-143 (7.2): o tesouro foge no fim da 3ª rodada.
+		if treasure_fight and state.round_number > SurvivalFortune.TREASURE_FLEE_ROUND:
+			for u in state.units:
+				if not u.is_player and u.race == &"treasure" and u.is_alive():
+					_append_log("The treasure demon escapes!")
+					_execute_flee(u)
+		if state.round_number == 1 and state.foes_first_round == 1 and not duel:
+			_append_log("DREAD: the foes move first this round.")
+		# D-143: o nome na tela vira "FOE"; o aviso diz o que é a luta especial.
+		if state.round_number == 1 and treasure_fight:
+			_append_log("A TREASURE DEMON! It flees after round %d." % SurvivalFortune.TREASURE_FLEE_ROUND)
+			_event("TREASURE DEMON!")
+		elif state.round_number == 1 and mimic_fight:
+			_append_log("A MIMIC! Beat it to claim a golden chest's loot.")
+			_event("MIMIC!")
+		elif state.round_number == 1 and challenge_fight:
+			var ch: Dictionary = SurvivalState.data().get("challenge", {})
+			_append_log("CHALLENGE: wave %d of %d. No escape." % [int(ch.get("wave", 0)) + 1, (ch.get("waves", []) as Array).size()])
+			_event("CHALLENGE %d/%d" % [int(ch.get("wave", 0)) + 1, (ch.get("waves", []) as Array).size()])
 		if state.round_number == 1 and not _advantage_announced and not duel and not _has_warden():
 			_advantage_announced = true
 			if encounter_advantage == "player":
@@ -567,7 +616,8 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	if duel:
 		options.erase("ABSORB")
 	if unit != null and unit.is_fallen and not reacting:
-		if not duel and not _has_warden():
+		# D-143 (3.3): a sala de desafio tranca; não há fuga.
+		if not duel and not _has_warden() and not challenge_fight:
 			options.append("FLEE")
 		options.append("PARTY")
 	return options
@@ -1202,6 +1252,8 @@ func _show_result() -> void:
 			macca_mult = 2.0
 		elif SurvivalRelics.party_has(s0, "macca_up"):
 			macca_mult = 1.5
+		# D-143 (2.4 GILDED x1,5 / 5.3 lua cheia +25%).
+		macca_mult *= SurvivalFortune.macca_mult(int(s0.get("stratum", 1)), SurvivalFortune.moon_now(s0))
 		var elite_beaten := false
 		var warden_beaten := false
 		for i in encounter_ids.size():
@@ -1213,6 +1265,10 @@ func _show_result() -> void:
 					foe_fled = u.fled
 					break
 			if foe_fled:
+				# D-143 (7.2): o tesouro que fugiu some do mapa sem render nada.
+				if i == 0 and treasure_fight:
+					SurvivalState.record_victory("", 0, encounter_instance)
+					_append_log("The treasure demon got away.")
 				continue
 			var def := SurvivalData.demon_by_id(id)
 			var gain := int(def.get("macca", 25))
@@ -1260,10 +1316,11 @@ func _show_result() -> void:
 				SurvivalState.patch({"last_loot": loot_relic})
 				_append_log("RELIC FOUND: %s." % SurvivalRelics.name_of(loot_relic))
 				_event("RELIC: %s" % NameCase.of(SurvivalRelics.name_of(loot_relic)))
+		reward += _fortune_rewards(macca_mult, meta_unlocked, loot_rng)
 		# D-111: aliados (HP/EN/PP, caídos) e crescimento a cada 2 lutas; depois a oferta ao vencer.
 		_store_members(bonus_heal, s0)
 		_grow_members()
-		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
+		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.BATTLE_SCENE if next_wave else SurvivalData.WORLD_SCENE)
 		_append_log("Earned +%d MACCA (total %dM)." % [reward, int(SurvivalState.data().macca)])
 		_event("+%d MACCA" % reward)
 		offer_ready = true
@@ -1273,7 +1330,64 @@ func _show_result() -> void:
 			return
 	super._show_result()
 	if hud != null:
-		hud.feedback = "Battle finished. Z / Enter: return to the Survival Arena."
+		hud.feedback = "Wave cleared. Z / Enter: the next challenger." if next_wave 				else "Battle finished. Z / Enter: return to the Survival Arena."
+
+
+## D-143: prêmios do tesouro (7.3), do mímico (3.5) e do desafio (3.3). Devolve a Macca extra.
+func _fortune_rewards(macca_mult: float, meta_unlocked: Array, loot_rng: RandomNumberGenerator) -> int:
+	var s := SurvivalState.data()
+	var run_seed := int(s.get("seed", 1))
+	var stratum := int(s.get("stratum", 1))
+	var extra := 0
+	if treasure_fight:
+		var foe_fled := false
+		for u in state.units:
+			if not u.is_player and u.race == &"treasure":
+				foe_fled = u.fled
+		if not foe_fled:
+			var drop: Array[String] = []
+			if loot_rng.randf() >= 0.5:
+				drop = SurvivalRelics.roll(loot_rng, s.get("relics", []), meta_unlocked, 1)
+			if not drop.is_empty():
+				SurvivalState.grant_relic(drop[0])
+				SurvivalState.patch({"last_loot": drop[0]})
+				_append_log("TREASURE: relic %s." % SurvivalRelics.name_of(drop[0]))
+				_event("RELIC: %s" % NameCase.of(SurvivalRelics.name_of(drop[0])))
+			else:
+				extra = int(round(float(SurvivalFortune.stratum_avg_macca(stratum) * SurvivalFortune.TREASURE_MACCA_MULT) * macca_mult))
+				SurvivalState.patch({"macca": int(SurvivalState.data().macca) + extra})
+				_append_log("TREASURE: +%dM." % extra)
+	var extra_info: Dictionary = s.get("encounter_extra", {})
+	if mimic_fight and extra_info.has("mimic_chest"):
+		var cid := String(extra_info.mimic_chest)
+		var loot := SurvivalProps.roll_chest_loot(run_seed, stratum, {"id": cid, "tier": "rare"},
+				SurvivalState.data().get("relics", []), meta_unlocked)
+		SurvivalState.open_chest(cid, loot)
+		_append_log("MIMIC: %s" % String(loot.summary))
+	var ch: Dictionary = s.get("challenge", {})
+	if challenge_fight and not ch.is_empty():
+		var wave := int(ch.get("wave", 0)) + 1
+		var waves: Array = ch.get("waves", [])
+		if wave < waves.size():
+			# 3.3: a próxima luta começa direto, sem voltar ao mapa nem recuperar HP.
+			SurvivalState.patch({"challenge": {"id": String(ch.id), "wave": wave, "waves": waves},
+				"encounter_id": String(waves[wave]), "encounter_instance": "%s@challenge%d" % [String(waves[wave]), wave],
+				"encounter_advantage": "normal"})
+			_append_log("CHALLENGE: wave %d of %d is coming." % [wave + 1, waves.size()])
+			next_wave = true
+		else:
+			var done: Array = (SurvivalState.data().get("rooms_done", []) as Array).duplicate()
+			if not done.has(String(ch.id)):
+				done.append(String(ch.id))
+			var drop := SurvivalRelics.roll(loot_rng, SurvivalState.data().get("relics", []), meta_unlocked, 1)
+			SurvivalState.patch({"challenge": {}, "rooms_done": done})
+			if not drop.is_empty():
+				SurvivalState.grant_relic(drop[0])
+				SurvivalState.patch({"last_loot": drop[0]})
+				_append_log("CHALLENGE CLEARED: relic %s." % SurvivalRelics.name_of(drop[0]))
+				_event("RELIC: %s" % NameCase.of(SurvivalRelics.name_of(drop[0])))
+	SurvivalState.patch({"encounter_extra": {}})
+	return extra
 
 
 func _finish_flee() -> void:
@@ -1715,7 +1829,8 @@ var _offer_texture: Texture2D
 func offer_pool() -> Array:
 	var pool: Array = []
 	for u in state.units:
-		if not u.is_player and not u.absorbed and not u.fled and u.race != &"floater_eye" and not SurvivalData.demon_by_id(String(u.kind)).is_empty():
+		if not u.is_player and not u.absorbed and not u.fled and u.race != &"floater_eye" and u.race != &"treasure" \
+				and not (mimic_fight and u.id == &"foe_0") and not SurvivalData.demon_by_id(String(u.kind)).is_empty():
 			pool.append(u)
 	return pool
 
@@ -1724,7 +1839,8 @@ func _offer_flow() -> void:
 	var s := SurvivalState.data()
 	var number := int(s.get("battles", 0))
 	var seed := int(s.get("seed", 1))
-	if not SurvivalAllies.offer_rolls(seed, number) or not SurvivalState.has_room():
+	var chance := SurvivalFortune.offer_chance(int(s.get("stratum", 1)), SurvivalFortune.moon_now(s))
+	if not SurvivalAllies.offer_rolls(seed, number, chance) or not SurvivalState.has_room():
 		return
 	var pool := offer_pool()
 	var pick := SurvivalAllies.offer_pick(seed, number, pool)

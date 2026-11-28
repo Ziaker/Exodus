@@ -10,6 +10,8 @@ extends RefCounted
 const META_KEY := &"exodus_survival_state"
 const SAVE_PATH := "user://exodus_survival_run.json"
 const SAVE_VERSION := 4
+const STRATUM_STATE_KEYS := ["cell", "facing", "visited", "seen", "enemies", "heals_used",
+	"shop_relic_sold", "cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies"]
 ## D-111: saves abaixo da v3 são descartados; saves v3 migram automaticamente para v4.
 const MIN_SAVE_VERSION := 3
 const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast"]
@@ -79,6 +81,7 @@ static func _default_state() -> Dictionary:
 		"enemies": [],
 		## D-066: estrato atual (1..5).
 		"stratum": 1,
+		"stratum_history": {},
 		## D-068: curas pagas/grátis já usadas neste estrato.
 		"heals_used": 0,
 		## D-074: eventos já resolvidos (ids "sN_eM").
@@ -94,6 +97,26 @@ static func _default_state() -> Dictionary:
 		"last_loot": "",
 		## A run vencida já foi contada no meta (o overlay pode reabrir ao recarregar).
 		"finished": false,
+		## D-143 (1/2): caminho e regra escolhidos na descida, por estrato ("2": {"path", "rule"}).
+		"fortune_paths": {},
+		## D-143 (5): passos dados no mapa (a lua muda a cada 16).
+		"moon_steps": 0,
+		## D-143 (3.6): armadilhas já pisadas (ids "sN_tM"); aparecem no automapa.
+		"traps_hit": [],
+		## D-143 (3.3 / 3.4): salas especiais vencidas/abertas e chaves de cofre na bolsa.
+		"rooms_done": [],
+		"vault_keys": [],
+		## D-143 (3.3): desafio em andamento ({"id", "wave", "waves"}): as lutas seguem sem voltar ao mapa.
+		"challenge": {},
+		## D-143 (13): mercadores errantes já usados e rerolls da loja por estrato ("2": n).
+		"wanderers_done": [],
+		"shop_rerolls": {},
+		## D-143 (1.2 MARKET PATH): estratos em que a relíquia extra da loja já foi vendida.
+		"market_relic_sold": [],
+		## D-143 (12.5): dívida do peregrino ({"from": estrato, "paid": bool}).
+		"pilgrim": {},
+		## D-143: dados do encontro especial em curso ({"mimic_chest": id}).
+		"encounter_extra": {},
 	}
 
 
@@ -156,9 +179,12 @@ static func _valid_state(s: Dictionary) -> bool:
 	for key in ["visited", "seen", "enemies", "defeated", "cleared_instances",
 			"opened_chests", "activated_waystones", "skills", "unidentified",
 			"relics", "fallen_relics", "events_done", "pending_relic_choice",
-			"party", "reserve", "recruits_done", "growth_toast", "hired"]:
+			"party", "reserve", "recruits_done", "growth_toast", "hired",
+			"traps_hit", "rooms_done", "vault_keys", "wanderers_done", "market_relic_sold"]:
 		if not (s.get(key) is Array):
 			return false
+	if not _valid_fortune(s):
+		return false
 	for key in ["cleared_instances", "opened_chests", "activated_waystones"]:
 		for item in (s.get(key) as Array):
 			if not (item is String):
@@ -238,6 +264,40 @@ static func _valid_state(s: Dictionary) -> bool:
 	return true
 
 
+## D-143: tipos e valores conhecidos dos campos novos.
+static func _valid_fortune(s: Dictionary) -> bool:
+	for key in ["traps_hit", "rooms_done", "vault_keys", "wanderers_done"]:
+		for item in (s.get(key) as Array):
+			if not (item is String):
+				return false
+	for item in (s.get("market_relic_sold") as Array):
+		if not _in_range(item, 1, SurvivalStrata.COUNT):
+			return false
+	if not _in_range(s.get("moon_steps"), 0, 100_000_000):
+		return false
+	for key in ["fortune_paths", "shop_rerolls", "challenge", "pilgrim", "encounter_extra"]:
+		if not (s.get(key) is Dictionary):
+			return false
+	var paths: Dictionary = s.get("fortune_paths")
+	for k in paths.keys():
+		if not (k is String) or not String(k).is_valid_int() or not _in_range(int(k), 2, SurvivalStrata.COUNT):
+			return false
+		var c: Variant = paths[k]
+		if not (c is Dictionary) or not SurvivalFortune.PATHS.has(String((c as Dictionary).get("path", ""))) 				or not SurvivalFortune.RULE_INFO.has(String((c as Dictionary).get("rule", ""))):
+			return false
+	for k in (s.get("shop_rerolls") as Dictionary).keys():
+		if not (k is String) or not _in_range((s.get("shop_rerolls") as Dictionary)[k], 0, 60):
+			return false
+	var ch: Dictionary = s.get("challenge")
+	if not ch.is_empty():
+		if not (ch.get("id") is String) or not _in_range(ch.get("wave"), 0, 9) or not (ch.get("waves") is Array):
+			return false
+	var pg: Dictionary = s.get("pilgrim")
+	if not pg.is_empty() and (not _in_range(pg.get("from"), 1, SurvivalStrata.COUNT) or not (pg.get("paid") is bool)):
+		return false
+	return true
+
+
 ## Um aliado salvo (SurvivalAllies): tipos, ficha, relíquias dentro do teto, HP/EN/PP no intervalo.
 static func _valid_member(m: Variant, known_relics: Array) -> bool:
 	if not (m is Dictionary):
@@ -267,6 +327,29 @@ static func _valid_member(m: Variant, known_relics: Array) -> bool:
 	if not _in_range(d.get("hp"), -1, 99999) or not _in_range(d.get("en"), 0, 9999) \
 			or not _in_range(d.get("pp"), 0, PrayerBook.MAX_PP) or not _in_range(d.get("fights"), 0, 100000):
 		return false
+	return true
+
+
+static func _valid_stratum_history(s: Dictionary) -> bool:
+	var history: Variant = s.get("stratum_history")
+	if not (history is Dictionary) or history.size() >= SurvivalStrata.COUNT:
+		return false
+	for key in history:
+		if not (key is String) or not key.is_valid_int() or not _in_range(int(key), 1, SurvivalStrata.COUNT):
+			return false
+		if key != str(int(key)) or int(key) == int(s.stratum):
+			return false
+		var step: Variant = history[key]
+		if not (step is Dictionary) or step.size() != STRATUM_STATE_KEYS.size():
+			return false
+		var saved := s.duplicate()
+		for field in STRATUM_STATE_KEYS:
+			if not step.has(field):
+				return false
+			saved[field] = step[field]
+		saved["stratum"] = int(key)
+		if not (saved.shop_relic_sold is bool) or not _valid_state(saved):
+			return false
 	return true
 
 
@@ -302,11 +385,28 @@ static func load_from_file() -> bool:
 		var entrance := SurvivalStrata.entrance(1)
 		restored.merge({"cell": [entrance.x, entrance.y], "facing": 0,
 			"visited": [], "seen": [], "enemies": [], "necropole": true}, true)
-	if not _valid_state(restored):
+	_move_off_doors(restored)
+	if not _valid_state(restored) or not _valid_stratum_history(restored):
 		return false
 	Engine.set_meta(META_KEY, restored)
 	save_to_file() # grava já no formato atual
 	return true
+
+
+## D-143 (4.2): um save de antes das portas pode estar numa célula que agora é porta fechada.
+static func _move_off_doors(st: Dictionary) -> void:
+	var entrance := SurvivalStrata.entrance(1)
+	var rows := SurvivalStrata.maze(int(st.get("seed", 1)), 1)
+	var fix := func(step: Dictionary) -> void:
+		var c: Variant = step.get("cell")
+		if c is Array and (c as Array).size() == 2 				and not SurvivalStrata.is_floor(rows, Vector2i(int(c[0]), int(c[1]))):
+			step["cell"] = [entrance.x, entrance.y]
+			step["facing"] = 0
+	if int(st.get("stratum", 1)) == 1:
+		fix.call(st)
+	var history: Variant = st.get("stratum_history", {})
+	if history is Dictionary and (history as Dictionary).get("1") is Dictionary:
+		fix.call((history as Dictionary)["1"])
 
 
 static func _commit(state: Dictionary) -> Dictionary:
@@ -513,7 +613,12 @@ static func heal_party_full() -> void:
 ## D-068: preço da próxima cura do santuário (0 = grátis).
 static func heal_price() -> int:
 	var s := data()
-	if int(s.get("heals_used", 0)) == 0 and omen() < 2:
+	# D-143 (2.4 MERCY / 2.5 FAMINE): 2 curas grátis no estrato, ou nenhuma.
+	var rule := SurvivalFortune.current_rule(s)
+	if rule == "mercy":
+		if int(s.get("heals_used", 0)) < SurvivalFortune.MERCY_FREE_HEALS:
+			return 0
+	elif rule != "famine" and int(s.get("heals_used", 0)) == 0 and omen() < 2:
 		return 0
 	return SurvivalData.HEAL_PRICE_PER_STRATUM * stratum()
 
@@ -637,16 +742,57 @@ static func run_cleared() -> bool:
 
 
 ## D-066: desce para o próximo estrato (só com o guardião derrotado).
-static func descend() -> bool:
+## D-143 (1/2): a primeira descida para um estrato grava o caminho e a regra escolhidos
+## (uma das 2 ofertas da escada); voltar a um estrato já visitado mantém a escolha antiga.
+## Sem escolha (ou com uma que não é das 2 ofertas) o estrato fica sem caminho nem regra.
+static func descend(choice: Dictionary = {}) -> bool:
 	var st := stratum()
 	if not warden_down(st) or st >= SurvivalStrata.COUNT:
 		return false
-	patch({"stratum": st + 1, "cell": [SurvivalStrata.START.x, SurvivalStrata.START.y],
-		"facing": 0, "visited": [], "seen": [], "enemies": [], "heals_used": 0,
-		"shop_relic_sold": false, "cleared_instances": [], "opened_chests": [],
-		"activated_waystones": [], "stunned_enemies": {}, "encounter_instance": "",
-		"encounter_advantage": "normal"})
+	var paths: Dictionary = (data().get("fortune_paths", {}) as Dictionary).duplicate(true)
+	if not paths.has(str(st + 1)) and not choice.is_empty():
+		var offers := SurvivalFortune.descent_offers(int(data().get("seed", 1)), st + 1)
+		var pick: Dictionary = {}
+		for o in offers:
+			if String(o.path) == String(choice.get("path", "")) and String(o.rule) == String(choice.get("rule", "")):
+				pick = o
+		if not pick.is_empty():
+			paths[str(st + 1)] = pick.duplicate()
+			patch({"fortune_paths": paths})
+	_transition_stratum(st + 1)
 	return true
+
+
+static func can_ascend() -> bool:
+	var st := stratum()
+	return st > 1 and (data().get("stratum_history", {}) as Dictionary).has(str(st - 1))
+
+
+static func ascend() -> bool:
+	if not can_ascend():
+		return false
+	_transition_stratum(stratum() - 1)
+	return true
+
+
+static func _transition_stratum(destination: int) -> void:
+	var current := data()
+	var history: Dictionary = current.get("stratum_history", {}).duplicate(true)
+	var departure := {}
+	for key in STRATUM_STATE_KEYS:
+		departure[key] = current[key]
+	history[str(stratum())] = departure.duplicate(true)
+
+	var entrance := SurvivalStrata.entrance(destination)
+	var arrival: Dictionary = history.get(str(destination), {
+		"cell": [entrance.x, entrance.y], "facing": 0, "visited": [], "seen": [], "enemies": [],
+		"heals_used": 0, "shop_relic_sold": false, "cleared_instances": [], "opened_chests": [],
+		"activated_waystones": [], "stunned_enemies": {},
+	})
+	history.erase(str(destination))
+	arrival.merge({"stratum": destination, "stratum_history": history,
+		"encounter_instance": "", "encounter_advantage": "normal"}, true)
+	patch(arrival)
 
 
 static func toggle_relic(who: String, id: String) -> Dictionary:

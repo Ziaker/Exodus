@@ -88,8 +88,12 @@ func _run() -> void:
 	for name in MAP.DATA.data.centers:
 		if reached.has(MAP.center(name)):
 			rooms += 1
-	_check(rooms == 55 and reached.size() == 2639, "55 salas e 2639 células alcançáveis")
-	_check(reached.get(finish, -1) + 1 == 314, "rota mínima de 314 células")
+	# D-143 (4.2): as 2-3 portas da run fecham células de corredor; nenhuma sala fica isolada.
+	var doors := SurvivalFortune.necropole_doors(int(SurvivalState.data().seed))
+	_check(rooms == 55 and reached.size() == 2639 - doors.size(), "55 salas e %d células alcançáveis (2639 - %d portas)" % [reached.size(), doors.size()])
+	var authored := SurvivalStrata.distances(MAP.rows(), start, 1)
+	_check(authored.get(finish, -1) + 1 == 314, "rota mínima de 314 células na planta autoral")
+	_check(reached.get(finish, -1) + 1 >= 314, "com as portas a rota nunca encurta (%d)" % (reached.get(finish, -1) + 1))
 	var sealed: Array = dungeon.grid.duplicate()
 	for pair in MAP.DATA.data.ruptura:
 		var tile := MAP.cell_at(pair)
@@ -136,6 +140,10 @@ func _run() -> void:
 	_check(dungeon.service_index >= 0, "vitória habilita DESCEND")
 	dungeon.confirm_service_option()
 	dungeon.confirm_service_option()
+	# D-143 (1.1): a descida pede a escolha entre 2 caminhos.
+	if dungeon.stairs_open:
+		dungeon.stairs_index = 0
+		dungeon.confirm_stairs()
 	await process_frame
 	await process_frame
 	_check(SurvivalState.stratum() == 2 and not current_scene._location_title().contains("SATURNINE")

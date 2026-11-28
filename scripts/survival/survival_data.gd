@@ -84,7 +84,22 @@ const EVENT_DEFS := {
 		"text": "The oracle sells secrets and dares you to gamble your flesh."},
 	"merchant": {"name": "FROST MERCHANT", "picture": REF_PICTURES + "901-店員ジャックフロスト【1】.png",
 		"text": "Hee-ho! A wandering merchant with one rare relic."},
+	## D-143 (12.2 a 12.5): eventos novos. Figuras são placeholders do SMT VX (arte nova: criador).
+	"sarcophagus": {"name": "SEALED SARCOPHAGUS", "picture": REF_PICTURES + "I_if002a.png",
+		"text": "A sealed sarcophagus. Something sleeps inside: treasure, or a guardian."},
+	"dice": {"name": "BONE DICE", "picture": REF_PICTURES + "901-店員01.png",
+		"text": "A gambler rattles dice carved from finger bones."},
+	"statue": {"name": "WEEPING STATUE", "picture": REF_PICTURES + "霊体♂.png",
+		"text": "A statue weeps blood. It asks for some of yours."},
+	"pilgrim": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "神の使い.png",
+		"text": "A starving pilgrim begs for something to eat. He swears to repay you below."},
+	"pilgrim_return": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "神の使い.png",
+		"text": "The pilgrim you fed waits here. He keeps his word."},
+	"wanderer": {"name": "WANDERING MERCHANT", "picture": REF_PICTURES + "901-店員02.png",
+		"text": "A merchant who never stays long. One purchase, and he is gone."},
 }
+## D-143 (3.5): figura placeholder do mímico na batalha (arte nova: criador).
+const MIMIC_PICTURE := REF_PICTURES + "I_003a.png"
 
 ## Atributos base do grupo no Survival. D-101 (criador 2026-11-25: "SP parecido"): o dano soma um
 ## sorteio de até a diferença de SP, e o SP é a soma dos sete atributos (HP e EN incluídos). A ficha
@@ -427,8 +442,11 @@ const DEMONS := [
 
 ## Normaliza um instance_id do mapa ("pixie#2", "humans_s1#2") para o species_id ("pixie", "humans_s1").
 static func species_of(id: String) -> String:
-	var cut := id.find("#")
-	return id if cut < 0 else id.substr(0, cut)
+	# D-143: instâncias especiais ("oni@elite", "oni@mimic") carregam a espécie antes do "@".
+	var at := id.find("@")
+	var base := id if at < 0 else id.substr(0, at)
+	var cut := base.find("#")
+	return base if cut < 0 else base.substr(0, cut)
 
 
 static func demon_by_id(id: String) -> Dictionary:
@@ -602,6 +620,8 @@ static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
 			"picture": String(entry.silhouette),
 			"warden": is_w,
 			"floater_eyes": 0 if is_w else floater_eye_count(seed, id),
+			## D-143 (7): demônio tesouro (contorno dourado no mapa).
+			"treasure": SurvivalFortune.is_treasure(seed, id),
 		})
 	# D-107: o grupo de humanos do estrato (D-129: pode vir acompanhado por 1–2 Floater Eyes).
 	var group_id := human_group_id(stratum)
@@ -660,12 +680,23 @@ static func daily_seed() -> int:
 static func is_elite(seed: int, id: String, omen: int = 0) -> bool:
 	if SurvivalStrata.is_warden(id) or is_human_id(id) or is_floater_eye_id(id):
 		return false
+	# D-143: sarcófago e mímico lutam sempre como elite; o demônio tesouro nunca é elite.
+	var tag := SurvivalFortune.tag_of(id)
+	if tag == SurvivalFortune.ELITE_TAG or tag == SurvivalFortune.MIMIC_TAG:
+		return true
+	if SurvivalFortune.is_treasure(seed, id):
+		return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (absi(seed) + absi(id.hash()) * 13) % 2147483647
-	return rng.randf() < (ELITE_CHANCE_OMEN if omen >= 3 else ELITE_CHANCE)
+	var chance := ELITE_CHANCE_OMEN if omen >= 3 else ELITE_CHANCE
+	# D-143 (1.2 ELITE PATH): 40% no estrato escolhido.
+	chance = SurvivalFortune.elite_chance(SurvivalStrata.stratum_of(id), chance)
+	return rng.randf() < chance
 
 
 static func elite_affix(seed: int, id: String) -> String:
+	if not SurvivalFortune.tag_of(id).is_empty():
+		id = species_of(id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (absi(seed) + absi(id.hash()) * 13 + 1) % 2147483647
 	return String(ELITE_AFFIXES[rng.randi_range(0, ELITE_AFFIXES.size() - 1)])
@@ -748,6 +779,9 @@ static func shop_stock(seed: int, stratum: int) -> Array[String]:
 ## Preço com inflação por estrato e descontos de relíquia (−25% / MAMMON −50%).
 static func price(base: int, stratum: int, state: Dictionary) -> int:
 	var p := float(base) * (1.0 + 0.15 * float(clampi(stratum, 1, 5) - 1))
+	# D-143 (1.2 MARKET PATH): -15% na loja do estrato escolhido.
+	if SurvivalFortune.path_of(stratum, state) == "market":
+		p *= SurvivalFortune.MARKET_DISCOUNT
 	if SurvivalRelics.party_has(state, "mammon"):
 		p *= 0.5
 	elif SurvivalRelics.party_has(state, "shop_discount"):

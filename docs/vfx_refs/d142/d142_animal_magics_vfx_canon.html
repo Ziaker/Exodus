@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 select-none">
+    <!-- Barra 1: 3 Magias Animais (100% Egípcio 2D poligonal · Invocação grande → Campo compacto) -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1">
+        <button data-skill="seshen" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#6072b8"></span>
+          <span>1 · Seshen</span>
+          <span class="opacity-75 font-normal">1T ✓</span>
+        </button>
+        <button data-skill="shesasa" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#b83c24"></span>
+          <span>2 · Shesasa</span>
+          <span class="opacity-75 font-normal">3T · Invoc→Campo</span>
+        </button>
+        <button data-skill="metut_iguep" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#638029"></span>
+          <span>3 · Metut iguep</span>
+          <span class="opacity-75 font-normal">3T · Nuvem Egípcia</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-phase" title="Alternar entre Ciclo Completo (Invocação → Campo Persistente) e Só Estado Persistente" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">Fase: Completa</button>
+        <button id="btn-frieze" title="Alternar cartucho/friso egípcio 2D na invocação" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">☥ Cartucho: ON</button>
+        <button id="btn-zahav" title="Pré-visualizar Lei do Outline Dourado (ZAHAV)" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+      </div>
+    </div>
+
+    <!-- Barra 2: Modo Dual Obrigatório (Inimigos vs Aliados no tamanho exato do cartão 256×52) -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-0.5">Alvo:</span>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Inimigos (figuras)</button>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Aliados (cartão 256×52)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">⏸</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">↻ Replay</button>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
+        <button id="btn-speed" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono tabular-nums text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1.0×</button>
+      </div>
+    </div>
+
+    <!-- Palco EXODUS 816x360 -->
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="360" class="block w-full h-auto"></canvas>
+    </div>
+
+    <!-- Rodapé: Paleta mineral + Especificação -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="pal-swatches" class="inline-flex items-center gap-1 shrink-0"></span>
+        <span id="caption-text" class="truncate"></span>
+      </div>
+      <span id="badge-text" class="font-mono text-[11px] opacity-85 shrink-0"></span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const INK = '#0a0608';
+    const PAPYRUS = '#d4c198';
+
+    // Pigmentos minerais 100% 2D chapados (ZERO 3D, ZERO gradiente, ZERO neon, ZERO #ffd84a fora de ZAHAV)
+    const BASE_PALS = {
+      seshen: {
+        main: '#6072b8',
+        dark: '#3d2159',
+        light: '#ccd3ec',
+        accent: '#486b42',
+        ochre: '#bfa048',
+        water: '#2b5d69',
+        stone: '#141221'
+      },
+      shesasa: {
+        main: '#b83c24',
+        dark: '#2c0d10',
+        light: '#e09348',
+        accent: '#d4c198',
+        ember: '#7a2016',
+        stone: '#180c0d'
+      },
+      metut_iguep: {
+        main: '#638029',
+        dark: '#1d260b',
+        light: '#cfd696',
+        accent: '#9c2d35',
+        mist: '#3e5218',
+        wisp: '#7d9b3b',
+        stone: '#1a180f'
+      }
+    };
+
+    const SKILLS = {
+      seshen: {
+        label: 'SESHEN',
+        elem: 'LÓTUS AZUL',
+        title: 'SESHEN (1ACT/15EN/20SP/STAT/1T) · Lótus azul gira nos pés · SONOLÊNCIA + MAK/MEF -10 (1R) · -20 SP do usuário',
+        badge: '1ACT · 15EN · -20SP · STAT · 1T',
+        logFoe: [
+          'A blue lotus blooms and spins around the target\'s feet (-20 PARTY SP)!',
+          'SESHEN! Target becomes DROWSY (cannot react next hit) & MAK/MEF -10 (1R)!'
+        ],
+        logAlly: [
+          'A blue lotus blooms across YOCH\'s card (-20 FOES SP)!',
+          'SESHEN! YOCH becomes DROWSY (allies may still react) & MAK/MEF -10 (1R)!'
+        ],
+        duration: 2.95,
+        persistStart: 0
+      },
+      shesasa: {
+        label: 'SHESASA',
+        elem: 'LAGO ÍGNEO',
+        title: 'SHESASA (4ACT/30EN/MAGI/3T) · Invocação grande (30 MAGI indesviável) → Recolhe para braseiro + mãos nos tornozelos até fim do round (+10 MAGI/ação)',
+        badge: '4ACT · 30EN · MAGI · 3T · ÚNICA (1/1)',
+        logFoe: [
+          '[INVOCAÇÃO] A fiery Duat lake erupts as punished souls\' hands seize all foes!',
+          '[INVOCAÇÃO] SHESASA! 30 MAGI (undodgeable) — settling into compact floor trap...',
+          '[EM CAMPO] Compact ember frieze & ankle-hands hold all foes cleanly!',
+          '[AÇÃO GLOBAL] SHESASA flares from the floor — 10 MAGI to all trapped foes!'
+        ],
+        logAlly: [
+          '[INVOCAÇÃO] A fiery Duat lake erupts inside all 3 hero cards — hands seize the party!',
+          '[INVOCAÇÃO] SHESASA! 30 MAGI (undodgeable) — settling onto card bottom rims...',
+          '[EM CAMPO] Compact ember strip & hands hug the bottom rim — Name/HP/EN 100% clear!',
+          '[AÇÃO GLOBAL] SHESASA flares along the bottom rims — 10 MAGI to all 3 heroes!'
+        ],
+        duration: 4.30,
+        persistStart: 1.85
+      },
+      metut_iguep: {
+        label: 'METUT IGUEP',
+        elem: 'VENO / NUVEM',
+        title: 'METUT IGUEP (2ACT/15EN/STAT/3T) · Nuvem mural egípcia (igp) grande na invocação → Compacta em campo (3R, empilhável) despejando +1 VENO por round',
+        badge: '2ACT · 15EN · STAT · 3T · EMPILHÁVEL',
+        logFoe: [
+          '[INVOCAÇÃO] Painted Egyptian venom clouds (igp) unfurl around all 3 foes (3R)!',
+          '[EM CAMPO] Egyptian clouds settle into compact persistent hovers — stack-ready!',
+          '[INÍCIO DO ROUND] Zigzag venom rain pours from METUT IGUEP — +1 VENO to all foes!'
+        ],
+        logAlly: [
+          '[INVOCAÇÃO] Painted Egyptian venom clouds unfurl across all 3 hero cards (3R)!',
+          '[EM CAMPO] Compact Egyptian clouds sit in card gaps — Name/HP/EN 100% clear!',
+          '[INÍCIO DO ROUND] Zigzag venom rain pours from METUT IGUEP — +1 VENO to all heroes!'
+        ],
+        duration: 4.20,
+        persistStart: 1.75
+      }
+    };
+
+    const FOES = [
+      { id: 'A', kind: 'jackal', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', kind: 'sobek',  x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', kind: 'ibis',   x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'FALLEN', name: '▸ FALLEN', rx: 14,  ry: 298, rw: 256, rh: 52, hp: 72, maxHp: 100, resLabel: 'EN', res: 28, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',   name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74,  resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'PIXIE',  name: 'PIXIE',    rx: 546, ry: 298, rw: 256, rh: 52, hp: 56, maxHp: 56,  resLabel: 'EN', res: 32, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let activeSkill = 'metut_iguep';
+    let targetSide = 'foes';
+    let phaseMode = 'full';
+    let showCartouche = true;
+    let zahavMode = false;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+
+    function hash(n) {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    }
+
+    function lerp(a, b, u) {
+      return a + (b - a) * Math.max(0, Math.min(1, u));
+    }
+
+    function getPal(id) {
+      const b = BASE_PALS[id];
+      if (!zahavMode) return { ...b, strokeHi: b.light };
+      return { ...b, strokeHi: '#ffd84a' };
+    }
+
+    function qTime(time, fps = 10) {
+      return Math.floor(time * fps) / fps;
+    }
+
+    function allyBox(al) {
+      return { x: al.rx, y: al.ry, w: al.rw, h: al.rh, cx: al.rx + al.rw * 0.5, cy: al.ry + al.rh * 0.5 };
+    }
+
+    function foeSingleBox(foe) {
+      return { x: foe.x - 108, y: foe.y - 72, w: 216, h: 148, cx: foe.x, cy: foe.y + 2 };
+    }
+
+    function foeAllBox() {
+      return { x: 118, y: 66, w: 580, h: 152, cx: 408, cy: 142 };
+    }
+
+    function startTimeForCurrent() {
+      if (phaseMode === 'persist' && SKILLS[activeSkill].persistStart > 0) {
+        return SKILLS[activeSkill].persistStart;
+      }
+      return 0;
+    }
+
+    function updateUI() {
+      document.querySelectorAll('.sk-btn').forEach(btn => {
+        const on = btn.dataset.skill === activeSkill;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const on = btn.dataset.side === targetSide;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+
+      const pb = document.getElementById('btn-phase');
+      const hasPersist = SKILLS[activeSkill].persistStart > 0;
+      pb.textContent = phaseMode === 'persist' ? 'Fase: Só Campo' : 'Fase: Completa';
+      pb.style.opacity = hasPersist ? '1' : '0.45';
+      pb.style.backgroundColor = (phaseMode === 'persist' && hasPersist) ? 'var(--primary)' : 'var(--card)';
+      pb.style.color = (phaseMode === 'persist' && hasPersist) ? '#ffffff' : 'var(--foreground)';
+      pb.style.borderColor = (phaseMode === 'persist' && hasPersist) ? 'var(--primary)' : 'var(--border)';
+
+      const fb = document.getElementById('btn-frieze');
+      fb.textContent = showCartouche ? '☥ Cartucho: ON' : '☥ Cartucho: OFF';
+      fb.style.backgroundColor = showCartouche ? 'var(--secondary)' : 'var(--card)';
+      fb.style.color = 'var(--foreground)';
+      fb.style.borderColor = showCartouche ? 'var(--primary)' : 'var(--border)';
+
+      const zb = document.getElementById('btn-zahav');
+      zb.textContent = zahavMode ? '✦ ZAHAV: ON' : '✦ ZAHAV: OFF';
+      zb.style.backgroundColor = zahavMode ? '#a16207' : 'var(--card)';
+      zb.style.color = zahavMode ? '#ffffff' : 'var(--muted-foreground)';
+      zb.style.borderColor = zahavMode ? '#ffd84a' : 'var(--border)';
+
+      document.getElementById('btn-play').textContent = paused ? '▶' : '⏸';
+      const pal = getPal(activeSkill);
+      const sw = [['dark', pal.dark], ['main', pal.main], ['accent', pal.accent], ['light', pal.strokeHi]];
+      document.getElementById('pal-swatches').innerHTML = sw.map(([name, hex]) =>
+        `<span title="${name}: ${hex}" class="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px]">` +
+        `<span class="inline-block w-2 h-2 border border-white/20" style="background:${hex}"></span>${hex}</span>`
+      ).join('');
+      document.getElementById('caption-text').textContent = SKILLS[activeSkill].title;
+      document.getElementById('badge-text').textContent =
+        (targetSide === 'allies' ? 'CARTÃO 256×52 · ' : 'FIGURAS · ') +
+        (zahavMode ? 'ZAHAV · ' : '') +
+        SKILLS[activeSkill].badge;
+    }
+
+    // ==================== PRIMITIVAS 100% 2D POLIGONAIS DE ARTE EGÍPCIA (ZERO ctx.arc) ====================
+    function flatPoly(pts, fill, stroke = INK, lw = 2.0) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke && lw > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+    }
+
+    function flatLine(pts, stroke, lw = 2.0, close = false) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      if (close) ctx.closePath();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    function drawEgyptianBorder(x, y, w, h, pal) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, w, h);
+      const seg = h <= 5 ? 12 : 14;
+      const cols = [pal.main, pal.light, pal.accent, pal.dark];
+      let idx = 0;
+      for (let bx = x + 1.5; bx < x + w - 1.5; bx += seg) {
+        const bw = Math.min(seg - 1.5, x + w - 1.5 - bx);
+        if (bw <= 0) break;
+        ctx.fillStyle = cols[idx % cols.length];
+        ctx.fillRect(bx, y + 1, bw, Math.max(1, h - 2));
+        idx++;
+      }
+      if (zahavMode) {
+        ctx.fillStyle = '#ffd84a';
+        ctx.fillRect(x, y, w, 1);
+        ctx.fillRect(x, y + h - 1, w, 1);
+      }
+    }
+
+    function drawMuralCartouche(box, unfold, pal, isAlly) {
+      if (!showCartouche || unfold <= 0.02) return;
+      const curW = Math.max(8, box.w * unfold);
+      const x = box.cx - curW * 0.5;
+      const y = box.y;
+      const bh = isAlly ? 4 : 7;
+      ctx.save();
+      ctx.fillStyle = pal.stone;
+      ctx.globalAlpha = isAlly ? 0.68 : 0.94;
+      ctx.fillRect(x, y, curW, box.h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(212, 193, 152, 0.06)';
+      for (let gy = y + bh + 3; gy < y + box.h - bh - 2; gy += 6) ctx.fillRect(x + 3, gy, curW - 6, 1);
+      drawEgyptianBorder(x, y, curW, bh, pal);
+      drawEgyptianBorder(x, y + box.h - bh, curW, bh, pal);
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, 3, box.h);
+      ctx.fillRect(x + curW - 3, y, 3, box.h);
+      ctx.fillStyle = pal.strokeHi;
+      ctx.fillRect(x + 1, y + bh, 1.5, box.h - bh * 2);
+      ctx.fillRect(x + curW - 2.5, y + bh, 1.5, box.h - bh * 2);
+      ctx.restore();
+    }
+
+    function drawNileBand(x0, x1, y, amp, toothW, thickness, phase, fill, strokeTop, clipTop, clipBot) {
+      const top = [];
+      const bot = [];
+      const startX = x0 - toothW * 2;
+      for (let x = startX; x <= x1 + toothW * 2; x += toothW * 0.5) {
+        const stepIdx = Math.round((x - startX) / (toothW * 0.5));
+        const zx = x + phase;
+        const zy = y + ((stepIdx % 2 === 0) ? -amp : amp);
+        top.push([zx, zy]);
+        bot.unshift([zx, zy + thickness]);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, clipTop, x1 - x0, Math.max(0, clipBot - clipTop));
+      ctx.clip();
+      flatPoly(top.concat(bot), fill, INK, 1.5);
+      flatLine(top, strokeTop, 1.6);
+      ctx.restore();
+    }
+
+    // ==================== PRIMITIVAS 1: SESHEN (APROVADO 100% INTACTO) ====================
+    function drawLotusPetal(x, y, len, w, ang, colA, colB, pal) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      const leftF  = [[0, 0], [len * 0.38, -w], [len, 0]];
+      const rightF = [[0, 0], [len * 0.38,  w], [len, 0]];
+      flatPoly(leftF,  colA, INK, 1.5);
+      flatPoly(rightF, colB, INK, 1.5);
+      flatLine([[len * 0.14, 0], [len * 0.90, 0]], pal.strokeHi, 1.0);
+      if (zahavMode) flatLine([[0, 0], [len * 0.38, -w], [len, 0], [len * 0.38, w], [0, 0]], '#ffd84a', 1.2);
+      ctx.restore();
+    }
+
+    function drawSpeckledSepal(x, y, len, w, ang, pal) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      const pts = [[0, 0], [len * 0.42, -w], [len, 0], [len * 0.42, w]];
+      flatPoly(pts, pal.accent, INK, 1.6);
+      flatLine([[len * 0.15, 0], [len * 0.85, 0]], '#9bb58e', 1.1);
+      ctx.fillStyle = INK;
+      ctx.fillRect(len * 0.24, -w * 0.35, 2, 2);
+      ctx.fillRect(len * 0.46,  w * 0.20, 2, 2);
+      ctx.fillRect(len * 0.62, -w * 0.15, 2, 2);
+      ctx.restore();
+    }
+
+    function drawBlueLotusCup(cx, cy, sc, bloom, spinPhase, pal) {
+      if (bloom <= 0.04) return;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      const spread = 0.28 + bloom * 0.72;
+      flatPoly([[-2.5, 2], [2.5, 2], [2.0, 20], [-2.0, 20]], pal.accent, INK, 1.4);
+
+      const ringCount = 8;
+      for (let i = 0; i < ringCount; i++) {
+        const a = spinPhase + (i / ringCount) * Math.PI * 2;
+        if (Math.sin(a) >= 0) continue;
+        const cosA = Math.cos(a);
+        const ang = -Math.PI * 0.5 + cosA * 1.12 * spread;
+        const len = (31 + (1 - Math.abs(cosA)) * 6) * (0.48 + bloom * 0.52);
+        drawLotusPetal(cosA * 6 * bloom, 2, len, 5.6, ang, pal.light, pal.main, pal);
+      }
+
+      if (bloom > 0.35) {
+        const coreH = 12 * bloom;
+        flatPoly([[-11 * bloom, 2], [-8 * bloom, -coreH * 0.48], [8 * bloom, -coreH * 0.48], [11 * bloom, 2]], pal.ochre, INK, 1.3);
+        const stamCount = 7;
+        for (let k = 0; k < stamCount; k++) {
+          const u = (k / (stamCount - 1)) - 0.5;
+          const sx = u * 16 * bloom;
+          const tx = sx * 1.45 + Math.sin(spinPhase * 1.2 + k) * 2.2;
+          const ty = -coreH - (1 - Math.abs(u) * 1.2) * 8 * bloom;
+          flatLine([[sx, 0], [tx, ty]], INK, 3.0);
+          flatLine([[sx, 0], [tx, ty]], pal.dark, 1.8);
+          ctx.fillStyle = pal.ochre;
+          ctx.fillRect(tx - 1.2, ty - 1.2, 2.4, 2.4);
+        }
+      }
+
+      for (let i = 0; i < ringCount; i++) {
+        const a = spinPhase + (i / ringCount) * Math.PI * 2;
+        if (Math.sin(a) < 0) continue;
+        const cosA = Math.cos(a);
+        const ang = -Math.PI * 0.5 + cosA * 1.05 * spread;
+        const len = (25 + (1 - Math.abs(cosA)) * 5) * (0.48 + bloom * 0.52);
+        drawLotusPetal(cosA * 8 * bloom, 4, len, 5.2, ang, pal.main, pal.light, pal);
+      }
+
+      drawSpeckledSepal(-4, 5, 25 * (0.5 + bloom * 0.5), 5.2, -Math.PI * 0.5 - 0.95 * spread, pal);
+      drawSpeckledSepal( 4, 5, 25 * (0.5 + bloom * 0.5), 5.2, -Math.PI * 0.5 + 0.95 * spread, pal);
+      flatPoly([[0, 6], [-7, 0], [0, -14 * bloom], [7, 0]], pal.accent, INK, 1.5);
+      ctx.fillStyle = INK;
+      ctx.fillRect(-2, -4 * bloom, 2, 2);
+      ctx.fillRect(1, -8 * bloom, 2, 2);
+      ctx.restore();
+    }
+
+    function drawSpinningLotusRing(cx, cy, rx, ry, bloom, spinAngle, half, pal) {
+      if (bloom <= 0.04) return;
+      const petalCount = 12;
+      const sepalCount = 4;
+
+      for (let i = 0; i < sepalCount; i++) {
+        const a = spinAngle * 0.5 + (i / sepalCount) * Math.PI * 2;
+        const sinA = Math.sin(a);
+        if ((half === 'back' && sinA >= 0) || (half === 'front' && sinA < 0)) continue;
+        const px = cx + Math.cos(a) * rx * 0.38 * bloom;
+        const py = cy + sinA * ry * 0.38 * bloom;
+        const tipX = cx + Math.cos(a) * rx * 1.18 * bloom;
+        const tipY = cy + sinA * ry * 1.18 * bloom - (half === 'back' ? 8 : 2) * bloom;
+        const ang = Math.atan2(tipY - py, tipX - px);
+        const len = Math.hypot(tipX - px, tipY - py);
+        drawSpeckledSepal(px, py, len, 6.2 * bloom, ang, pal);
+      }
+
+      const corePts = [];
+      for (let k = 0; k <= 12; k++) {
+        const a = (half === 'back' ? Math.PI : 0) + (k / 12) * Math.PI;
+        corePts.push([cx + Math.cos(a) * rx * 0.44 * bloom, cy + Math.sin(a) * ry * 0.44 * bloom]);
+      }
+      if (corePts.length > 2) {
+        flatLine(corePts, INK, 6.2);
+        flatLine(corePts, pal.ochre, 3.6);
+      }
+
+      for (let i = 0; i < petalCount; i++) {
+        const a = spinAngle + (i / petalCount) * Math.PI * 2;
+        const sinA = Math.sin(a);
+        if ((half === 'back' && sinA >= 0) || (half === 'front' && sinA < 0)) continue;
+        const innerR = (i % 2 === 0) ? 0.30 : 0.22;
+        const outerR = (i % 2 === 0) ? 1.06 : 0.88;
+        const px = cx + Math.cos(a) * rx * innerR * bloom;
+        const py = cy + sinA * ry * innerR * bloom;
+        const lift = (half === 'back' ? 22 : 12) * bloom;
+        const tipX = cx + Math.cos(a) * rx * outerR * bloom;
+        const tipY = cy + sinA * ry * outerR * bloom - lift;
+        const ang = Math.atan2(tipY - py, tipX - px);
+        const len = Math.hypot(tipX - px, tipY - py);
+        const w = (i % 2 === 0 ? 7.2 : 5.8) * bloom;
+        drawLotusPetal(px, py, len, w, ang, i % 2 === 0 ? pal.light : pal.main, i % 2 === 0 ? pal.main : pal.dark, pal);
+      }
+
+      const stCount = 8;
+      for (let i = 0; i < stCount; i++) {
+        const a = -spinAngle * 0.75 + (i / stCount) * Math.PI * 2;
+        const sinA = Math.sin(a);
+        if ((half === 'back' && sinA >= 0) || (half === 'front' && sinA < 0)) continue;
+        const bx = cx + Math.cos(a) * rx * 0.36 * bloom;
+        const by = cy + sinA * ry * 0.36 * bloom;
+        const tx = cx + Math.cos(a) * rx * 0.56 * bloom;
+        const ty = by - (14 + (i % 2) * 5) * bloom;
+        flatLine([[bx, by], [tx, ty]], INK, 3.2);
+        flatLine([[bx, by], [tx, ty]], pal.dark, 1.8);
+        ctx.fillStyle = pal.ochre;
+        ctx.fillRect(tx - 1.5, ty - 1.5, 3, 3);
+      }
+    }
+
+    function drawDrowsyEye(x, y, r, closeFrac, pal) {
+      const topH = r * (0.75 - closeFrac * 0.72);
+      const botH = r * 0.65;
+      const pts = [
+        [x - r * 1.45, y], [x - r * 0.4, y - topH], [x + r * 0.55, y - topH],
+        [x + r * 1.5, y], [x + r * 0.5, y + botH], [x - r * 0.45, y + botH]
+      ];
+      flatPoly(pts, closeFrac > 0.75 ? pal.main : pal.light, INK, 1.5);
+      flatLine([[x + r * 1.4, y], [x + r * 2.25, y + r * 0.18]], INK, 1.8);
+      flatLine([[x - r * 1.45, y], [x - r * 0.4, y + botH * 0.45], [x + r * 0.55, y + botH * 0.45], [x + r * 1.5, y]], INK, 1.6);
+      if (closeFrac < 0.75) {
+        ctx.fillStyle = pal.dark;
+        ctx.fillRect(x - r * 0.35, y - r * 0.25, r * 0.7, r * 0.65);
+      }
+      flatLine([[x - r * 1.35, y - r * 0.9], [x, y - r * 1.15], [x + r * 1.8, y - r * 0.65]], pal.strokeHi, 1.4);
+    }
+
+    // ==================== PRIMITIVAS 2: SHESASA (100% POLIGONAL EGÍPCIO) ====================
+    function drawFlameBand(x0, x1, baseY, h, toothW, phase, colBack, colFront, pal) {
+      if (h <= 1.2) return;
+      const startX = x0 - toothW * 2;
+      const endX = x1 + toothW * 2;
+      const backPts = [[startX, baseY + 2]];
+      const frontPts = [[startX, baseY + 2]];
+      let idx = 0;
+      for (let x = startX; x <= endX; x += toothW * 0.5) {
+        const fx = x + phase;
+        const peak = (idx % 2 === 0) ? 0 : (h * (0.72 + ((idx * 37) % 10) * 0.04));
+        const lean = (idx % 4 === 1) ? 3.5 : ((idx % 4 === 3) ? -3.5 : 0);
+        backPts.push([fx + lean, baseY - peak]);
+        frontPts.push([fx - lean * 0.5, baseY - peak * 0.56]);
+        idx++;
+      }
+      backPts.push([endX + phase, baseY + 2]);
+      frontPts.push([endX + phase, baseY + 2]);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, baseY - h * 1.45 - 2, x1 - x0, h * 1.45 + 4);
+      ctx.clip();
+      flatPoly(backPts, colBack, INK, 1.4);
+      flatPoly(frontPts, colFront, INK, 1.1);
+      if (zahavMode) flatLine(backPts.slice(1, -1), '#ffd84a', 1.2);
+      ctx.restore();
+    }
+
+    function drawSoulHand(baseX, baseY, dir, sc, reach, grip, pal) {
+      if (reach <= 0.04 || sc <= 0.05) return;
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.scale(dir * sc, sc);
+
+      const h = 42 * reach;
+      const leanX = 12 * reach + grip * 7;
+
+      const arm = [
+        [-6, 4], [6, 4],
+        [leanX + 4, -h * 0.62], [leanX + 8, -h * 0.86],
+        [leanX + 1, -h * 0.96], [leanX - 6, -h * 0.80],
+        [leanX - 4, -h * 0.58]
+      ];
+      flatPoly(arm, pal.dark, INK, 1.8);
+      if (zahavMode) flatPoly(arm, null, '#ffd84a', 1.3);
+
+      flatPoly([
+        [leanX - 5, -h * 0.54], [leanX + 5, -h * 0.54],
+        [leanX + 5.5, -h * 0.63], [leanX - 5.5, -h * 0.63]
+      ], pal.main, INK, 1.3);
+      flatLine([[leanX - 4, -h * 0.585], [leanX + 4, -h * 0.585]], pal.accent, 1.2);
+
+      const palmX = leanX + 2;
+      const palmY = -h * 0.86;
+      const curl = grip * 0.55;
+      const fingers = [
+        { ox: -5, oy: -2, len: 13, ang: -1.95 + curl * 0.9 },
+        { ox: -1, oy: -4, len: 16, ang: -1.62 + curl * 1.0 },
+        { ox:  3, oy: -3, len: 15, ang: -1.32 + curl * 1.0 },
+        { ox:  6, oy:  1, len: 11, ang: -0.78 + curl * 0.7 }
+      ];
+      fingers.forEach(f => {
+        const x0 = palmX + f.ox, y0 = palmY + f.oy;
+        const x1 = x0 + Math.cos(f.ang) * f.len * 0.58;
+        const y1 = y0 + Math.sin(f.ang) * f.len * 0.58;
+        const tipA = f.ang + 0.55 + curl * 0.55;
+        const x2 = x1 + Math.cos(tipA) * f.len * 0.55;
+        const y2 = y1 + Math.sin(tipA) * f.len * 0.55;
+        flatLine([[x0, y0], [x1, y1], [x2, y2]], INK, 4.2);
+        flatLine([[x0, y0], [x1, y1], [x2, y2]], pal.dark, 2.2);
+        flatLine([[x1, y1], [x2, y2]], pal.accent, 1.1);
+      });
+      ctx.restore();
+    }
+
+    // ==================== PRIMITIVAS 3: METUT IGUEP — NUVEM MURAL EGÍPCIA 100% POLIGONAL (𓇲 IGP) ====================
+    // Nuvem hierática egípcia: base horizontal de registro celeste (pt) + 5 cúpulas chanfradas em relevo de papiro
+    // + faixas minerais horizontais + volutas angulares egípcias (ZERO ctx.arc, 100% flatPoly/flatLine!)
+    function drawEgyptianCloud(cx, cy, sc, stepIdx, bodyCol, bellyCol, hiCol, pal) {
+      if (sc <= 0.04) return;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+
+      const bob = (stepIdx % 2 === 0 ? 0 : -1.5);
+      const lw = Math.max(1.8, 1.6 / Math.max(0.28, sc));
+
+      // Silhueta contínua de nuvem egípcia (base celeste reta com pontas chanfradas + 5 cúpulas arquitetônicas!)
+      const outer = [
+        [-74, 14],             // Ponta esquerda do registro celeste (pt)
+        [-78,  8],
+        [-70,  0],             // Lóbulo extremo esquerdo
+        [-56, -4],
+        [-48, -14 + bob],      // Ombro esquerdo (chanfro 45°)
+        [-30, -14 + bob],
+        [-22, -26 - bob],      // Cúpula central alta (topo plano egípcio)
+        [ 22, -26 - bob],
+        [ 30, -14 + bob],      // Ombro direito
+        [ 48, -14 + bob],
+        [ 56, -4],
+        [ 70,  0],             // Lóbulo extremo direito
+        [ 78,  8],
+        [ 74, 14]              // Ponta direita da base reta
+      ];
+
+      if (zahavMode) flatPoly(outer, null, '#ffd84a', lw + 2.4);
+      flatPoly(outer, bodyCol, INK, lw);
+
+      // Ventre plano de tempestade (faixa horizontal escura na base + degrau geométrico sob a cúpula)
+      const belly = [
+        [-72, 13], [-75, 8], [-64, 3], [64, 3], [75, 8], [72, 13]
+      ];
+      flatPoly(belly, bellyCol, INK, lw * 0.72);
+
+      // Filete escuro inferior da base do registro celeste (de onde cai a chuva de veneno!)
+      flatLine([[-70, 12], [70, 12]], pal.dark, Math.max(1.8, 1.4 / Math.max(0.32, sc)));
+
+      // Faceta superior mineral chapada (friso claro nas 3 cúpulas — leitura imediata de nuvem iluminada de mural!)
+      const crest = [
+        [-46, -11 + bob], [-31, -11 + bob],
+        [-21, -22 - bob], [ 21, -22 - bob],
+        [ 31, -11 + bob], [ 46, -11 + bob]
+      ];
+      flatLine(crest, hiCol, Math.max(2.2, 1.8 / Math.max(0.32, sc)));
+
+      // Volutas angulares egípcias internas (espiral de nuvem/vento de papiro em ambos os lados + losango central)
+      const curlLw = Math.max(1.5, 1.3 / Math.max(0.35, sc));
+      [-1, 1].forEach(s => {
+        flatLine([
+          [s * 14, -6], [s * 24, -12], [s * 34, -6], [s * 28, 0], [s * 20, -2]
+        ], INK, curlLw);
+        flatLine([
+          [s * 44, -2], [s * 54, -5], [s * 60, 0]
+        ], hiCol, curlLw * 0.85);
+      });
+
+      // Losango mineral rubro/papiro no centro da cúpula (selo de veneno da família Metut!)
+      flatPoly([[0, -17 - bob], [7, -11 - bob], [0, -5 - bob], [-7, -11 - bob]], pal.dark, hiCol, curlLw * 0.85);
+      flatPoly([[0, -14 - bob], [3, -11 - bob], [0, -8 - bob], [-3, -11 - bob]], pal.accent, null, 0);
+
+      ctx.restore();
+    }
+
+    // Tufo egípcio compacto (3 cúpulas chanfradas menores para flancos e cantos)
+    function drawEgyptianWisp(cx, cy, sc, stepIdx, pal) {
+      if (sc <= 0.04) return;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      const bob = (stepIdx % 2 === 0 ? 0 : -1);
+      const lw = Math.max(1.6, 1.5 / Math.max(0.30, sc));
+      const pts = [
+        [-32, 8], [-35, 3], [-26, -3], [-16, -3],
+        [-10, -12 + bob], [10, -12 + bob],
+        [16, -3], [26, -3], [35, 3], [32, 8]
+      ];
+      if (zahavMode) flatPoly(pts, null, '#ffd84a', lw + 2.0);
+      flatPoly(pts, pal.wisp, INK, lw);
+      flatPoly([[-30, 7], [-31, 3], [31, 3], [30, 7]], pal.main, INK, lw * 0.65);
+      flatLine([[-10, -9 + bob], [10, -9 + bob]], pal.strokeHi, Math.max(1.8, 1.5 / Math.max(0.35, sc)));
+      ctx.restore();
+    }
+
+    // Fio de chuva egípcio em zigue-zague vertical (hieróglifo 𓇲 igp = chuva caindo da nuvem!)
+    function drawZigzagRain(x, y0, len, phaseStep, pal) {
+      if (len < 6) return;
+      const pts = [];
+      const step = 6;
+      for (let yy = 0; yy <= len; yy += step) {
+        const idx = Math.floor(yy / step) + phaseStep;
+        pts.push([x + (idx % 2 === 0 ? -2.2 : 2.2), y0 + yy]);
+      }
+      flatLine(pts, INK, 2.8);
+      flatLine(pts, pal.strokeHi, 1.2);
+    }
+
+    function drawVenomDrop(x, y, sz, pal) {
+      const pts = [
+        [x, y - sz * 1.45],
+        [x + sz * 0.72, y + sz * 0.15],
+        [x + sz * 0.45, y + sz * 0.88],
+        [x, y + sz * 1.15],
+        [x - sz * 0.45, y + sz * 0.88],
+        [x - sz * 0.72, y + sz * 0.15]
+      ];
+      flatPoly(pts, pal.main, INK, 1.3);
+      flatLine([[x, y - sz * 0.85], [x, y + sz * 0.55]], pal.strokeHi, 1.1);
+      ctx.fillStyle = pal.accent;
+      ctx.fillRect(x - 1.3, y + sz * 0.35, 2.6, 2.2);
+    }
+
+    // Bolha octogonal 2D de vapor (idêntica à família Metut da D-140 — ZERO ctx.arc!)
+    function drawOctVaporPop(cx, cy, bt, sc, pal) {
+      if (bt < 0.50) {
+        const r = (2.5 + bt * 7.5) * sc;
+        const oct = [];
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+          oct.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+        }
+        flatPoly(oct, pal.main, INK, 1.3);
+        ctx.fillStyle = pal.strokeHi;
+        ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
+      } else if (bt < 0.72) {
+        const bp = (bt - 0.50) / 0.22;
+        const r0 = (3 + bp * 4) * sc, r1 = (7 + bp * 6) * sc;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([ux, uy]) => {
+          flatLine([[cx + ux * r0, cy + uy * r0], [cx + ux * r1, cy + uy * r1]], pal.strokeHi, 1.4);
+        });
+      }
+    }
+
+    function drawVenomSplash(cx, cy, p, pal) {
+      const r0 = 2.5 + p * 7;
+      const r1 = 7 + p * 10;
+      [[-0.9, -0.5], [0, -1], [0.9, -0.5]].forEach(([ux, uy]) => {
+        flatLine([[cx + ux * r0, cy + uy * r0], [cx + ux * r1, cy + uy * r1]], INK, 2.6);
+        flatLine([[cx + ux * r0, cy + uy * r0], [cx + ux * r1, cy + uy * r1]], pal.strokeHi, 1.2);
+      });
+    }
+
+    // ==================== PALCO EXODUS & ENTIDADES ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(6, 3, 10, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(245, 245, 140, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function foeParts(foe) {
+      const w = foe.w, h = foe.h;
+      if (foe.kind === 'jackal') {
+        return [
+          [-w * 0.24, -h * 0.62, w * 0.12, h * 0.22], [w * 0.12, -h * 0.62, w * 0.12, h * 0.22],
+          [-w * 0.24, -h * 0.44, w * 0.48, h * 0.20], [-w * 0.34, -h * 0.22, w * 0.68, h * 0.44],
+          [-w * 0.46, -h * 0.08, w * 0.14, h * 0.28], [w * 0.32, -h * 0.08, w * 0.14, h * 0.28],
+          [-w * 0.22,  h * 0.22, w * 0.16, h * 0.30], [w * 0.06,  h * 0.22, w * 0.16, h * 0.30]
+        ];
+      }
+      if (foe.kind === 'ibis') {
+        return [
+          [-w * 0.18, -h * 0.54, w * 0.36, h * 0.20], [w * 0.18, -h * 0.48, w * 0.24, h * 0.07],
+          [-w * 0.64, -h * 0.34, w * 0.30, h * 0.28], [w * 0.34, -h * 0.34, w * 0.30, h * 0.28],
+          [-w * 0.34, -h * 0.28, w * 0.68, h * 0.46], [-w * 0.18, h * 0.18, w * 0.36, h * 0.32]
+        ];
+      }
+      return [
+        [-w * 0.34, -h * 0.58, w * 0.12, h * 0.16], [w * 0.22, -h * 0.58, w * 0.12, h * 0.16],
+        [-w * 0.28, -h * 0.48, w * 0.56, h * 0.22], [-w * 0.46, -h * 0.24, w * 0.92, h * 0.46],
+        [-w * 0.58, -h * 0.14, w * 0.14, h * 0.30], [w * 0.44, -h * 0.14, w * 0.14, h * 0.30],
+        [-w * 0.26,  h * 0.22, w * 0.20, h * 0.32], [w * 0.06,  h * 0.22, w * 0.20, h * 0.32]
+      ];
+    }
+
+    function drawFoe(foe, st = {}) {
+      ctx.save();
+      const x = foe.x + (st.ox || 0), y = foe.y + (st.oy || 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(x - foe.w * 0.56, y + foe.h * 0.51, foe.w * 1.12, 6);
+      ctx.fillStyle = st.fill || (st.inv ? PAPYRUS : '#050208');
+      foeParts(foe).forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      if (st.roleText) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = st.roleText.col;
+        ctx.fillText(st.roleText.text, x, y - foe.h * 0.68);
+      }
+      if (st.statusTags && st.statusTags.length) {
+        const gap = 16;
+        st.statusTags.forEach((tg, ti) => {
+          drawDarkStatusTag(x, y + foe.h * 0.66 + ti * gap, tg);
+        });
+      }
+      if (st.dmg) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillStyle = '#050208';
+        ctx.fillText(st.dmg.text, x + 1, y - 28 - st.dmg.rise + 1);
+        ctx.fillStyle = st.dmg.col || PAPYRUS;
+        ctx.fillText(st.dmg.text, x, y - 28 - st.dmg.rise);
+      }
+      ctx.restore();
+    }
+
+    function drawDarkStatusTag(cx, cy, tag) {
+      ctx.save();
+      ctx.font = 'bold 10px monospace';
+      const tw = ctx.measureText(tag.text).width;
+      const bw = tw + 12, bh = 14;
+      const bx = cx - bw * 0.5, by = cy - bh * 0.5;
+      ctx.fillStyle = '#0a0407';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = 'rgba(237, 227, 216, 0.34)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+      ctx.fillStyle = tag.accent;
+      ctx.fillRect(bx + 1, by + 1, 2, bh - 2);
+      ctx.fillStyle = tag.col;
+      ctx.textAlign = 'center';
+      ctx.fillText(tag.text, cx + 1.5, cy + 3.5);
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, allyState = {}, spState = {}, phasePill = null) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      const partySp = 178 + (spState.partyDelta || 0);
+      const foesSp = 172 + (spState.foesDelta || 0);
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   ', 14, 15);
+      ctx.fillStyle = spState.partyDelta ? '#9aa7e2' : '#cfc7e2';
+      ctx.fillText(`PARTY SP ${partySp}${spState.partyDelta ? ' (-20)' : ''}`, 86, 15);
+      ctx.fillStyle = spState.foesDelta ? '#9aa7e2' : '#cfc7e2';
+      ctx.fillText(`FOES SP ${foesSp}${spState.foesDelta ? ' (-20)' : ''}`, 232, 15);
+
+      if (phasePill) drawDarkStatusTag(460, 11, phasePill);
+
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = zahavMode ? '#ffd84a' : PAPYRUS;
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log (sempre 100% livre — 0 px invadidos!)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.92)';
+      ctx.fillRect(14, 252, W - 28, 38);
+      ctx.fillStyle = zahavMode ? 'rgba(255, 216, 74, 0.5)' : 'rgba(212, 193, 152, 0.32)';
+      ctx.fillRect(14, 252, W - 28, 1);
+      ctx.fillRect(14, 289, W - 28, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = zahavMode ? '#ffd84a' : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const inv = !!st.inv;
+        const x = al.rx + (st.ox || 0), y = al.ry + (st.oy || 0);
+
+        ctx.save();
+        ctx.fillStyle = st.fill || (inv ? PAPYRUS : 'rgba(14, 10, 26, 0.94)');
+        ctx.fillRect(x, y, al.rw, al.rh);
+        ctx.strokeStyle = st.isTarget ? (zahavMode ? '#ffd84a' : '#e8b954') : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+        const roleCol = st.isTarget ? '#f2c94c' : (idx === 0 && targetSide === 'foes' ? '#e55353' : null);
+        if (roleCol && !inv) {
+          ctx.fillStyle = roleCol;
+          ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+          ctx.fillStyle = roleCol + '1e';
+          ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+        }
+
+        const hpVal = Math.max(1, Math.min(al.maxHp, al.hp + (st.hpDelta || 0)));
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+        ctx.fillText(al.name, x + 12, y + 20);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+        ctx.textAlign = 'right';
+        ctx.fillText('ACT ●●○○', x + al.rw - 10, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = inv ? '#090512' : ((st.hpDelta || 0) < 0 ? '#ff6b6b' : '#f09494');
+        ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+        ctx.fillStyle = inv ? '#090512' : al.resCol;
+        ctx.fillText(`${al.resLabel} ${al.res}/${al.maxRes}`, x + 122, y + 40);
+
+        ctx.restore();
+      });
+    }
+
+    function drawAllyStatusTags(al, tags, shakeX = 0) {
+      if (!tags || !tags.length) return;
+      ctx.save();
+      ctx.font = 'bold 10px monospace';
+      let rightEdge = al.rx + al.rw - 4 + shakeX;
+      const cy = al.ry + al.rh - 4;
+      tags.forEach(tg => {
+        const bw = ctx.measureText(tg.text).width + 12;
+        const cx = rightEdge - bw * 0.5;
+        drawDarkStatusTag(cx, cy, tg);
+        rightEdge -= bw + 4;
+      });
+      ctx.restore();
+    }
+
+    function drawAllyFloat(tgt, dmg) {
+      if (!dmg) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = '#050208';
+      ctx.fillText(dmg.text, tgt.x + 1, tgt.ry - 6 - dmg.rise * 0.32 + 1);
+      ctx.fillStyle = dmg.col;
+      ctx.fillText(dmg.text, tgt.x, tgt.ry - 6 - dmg.rise * 0.32);
+      ctx.restore();
+    }
+
+    function withCardClip(box, shakeX, fn) {
+      ctx.save();
+      ctx.translate(shakeX, 0);
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      fn();
+      ctx.restore();
+    }
+
+    // ==================== 1. SESHEN (APROVADO 100% INTACTO) ====================
+    function renderSeshen() {
+      const pal = getPal('seshen');
+      const qt = qTime(t, 10);
+      const isAlly = targetSide === 'allies';
+      const hitT = 0.95;
+      const post = Math.max(0, t - hitT);
+
+      const unfold = t < 0.28 ? Math.min(1, qt / 0.24) : (t > 2.52 ? Math.max(0, 1 - (qt - 2.52) / 0.40) : 1);
+      const bloom = qt < 0.14 ? 0 : (qt < 0.72 ? Math.min(1, (qt - 0.14) / 0.52) : (qt > 2.38 ? Math.max(0, 1 - (qt - 2.38) / 0.46) : 1));
+      const spinAngle = qt * 2.35;
+      const drowsySway = post > 0 && post < 1.25 ? Math.sin(qt * 9.0) * (isAlly ? 1.5 : 2.5) : 0;
+
+      const tags = post > 0.18
+        ? [
+            { text: 'SONOLÊNCIA', col: '#ccd3ec', accent: '#6072b8' },
+            { text: 'MAK/MEF -10', col: '#d4c198', accent: '#3d2159' }
+          ]
+        : [];
+      const floatObj = post > 0.04 && post < 1.35
+        ? { text: 'MAK/MEF -10', col: pal.strokeHi, rise: Math.min(28, Math.floor(post * 10) * 2.6) }
+        : null;
+      const logLine = post > 0.02
+        ? (isAlly ? SKILLS.seshen.logAlly[1] : SKILLS.seshen.logFoe[1])
+        : (isAlly ? SKILLS.seshen.logAlly[0] : SKILLS.seshen.logFoe[0]);
+
+      const spState = qt > 0.12
+        ? (isAlly ? { foesDelta: -20 } : { partyDelta: -20 })
+        : {};
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const box = foeSingleBox(foe);
+        const footX = foe.x;
+        const footY = foe.y + foe.h * 0.46;
+
+        drawExodusBg(t, unfold * 0.26);
+        drawMuralCartouche(box, unfold, pal, false);
+        if (unfold > 0.1) {
+          const waterW = (box.w - 16) * Math.min(1, qt / 0.36);
+          const wx0 = footX - waterW * 0.5, wx1 = footX + waterW * 0.5;
+          drawNileBand(wx0, wx1, footY + 4, 2.8, 16, 10, (qt * 26) % 16, pal.water, pal.light, footY - 8, box.y + box.h - 7);
+          drawSpinningLotusRing(footX, footY, 72, 20, bloom, spinAngle, 'back', pal);
+        }
+
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          drawFoe(f, {
+            ox: hit ? drowsySway : 0,
+            fill: (hit && post > 0 && post < 0.28) ? '#2f2952' : null,
+            roleText: idx === 1 ? { text: 'TARGET', col: '#9aa7e2' } : null,
+            statusTags: hit ? tags : null,
+            dmg: hit ? floatObj : null
+          });
+        });
+
+        if (unfold > 0.1) {
+          drawSpinningLotusRing(footX, footY, 72, 20, bloom, spinAngle, 'front', pal);
+          if (qt > 0.36 && qt < 2.55) {
+            const pCount = 10;
+            for (let i = 0; i < pCount; i++) {
+              const u = ((qt - 0.36) * 0.72 + i * 0.19) % 1.0;
+              const ang = spinAngle * 1.1 + i * 1.15 + u * 2.4;
+              const px = footX + Math.cos(ang) * (28 + (i % 3) * 18) * bloom;
+              const py = footY - 8 - u * 108;
+              if (i % 2 === 0) {
+                drawLotusPetal(px, py, 12, 2.8, ang * 0.4 - Math.PI * 0.5, pal.light, pal.main, pal);
+              } else {
+                const r = 3.2;
+                flatPoly([[px, py - r], [px + r, py], [px, py + r], [px - r, py]], i % 4 === 1 ? pal.ochre : pal.dark, INK, 1.2);
+              }
+            }
+          }
+          if (qt > 0.65 && qt < 2.48) {
+            const closeFrac = Math.min(1, Math.max(0, (qt - 0.72) / 0.55));
+            drawDrowsyEye(footX, box.y + 28, 12, closeFrac, pal);
+          }
+        }
+        drawHud(logLine, `${SKILLS.seshen.elem} · ${SKILLS.seshen.label}`, {}, spState);
+      } else {
+        const al = ALLIES[1];
+        const box = allyBox(al);
+
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => {
+          drawFoe(f, {
+            roleText: idx === 1 ? { text: 'CASTING (-20 SP)', col: '#9aa7e2' } : null
+          });
+        });
+
+        const allyState = {
+          1: {
+            isTarget: true,
+            ox: drowsySway,
+            fill: (post > 0 && post < 0.28) ? 'rgba(42, 34, 78, 0.96)' : null
+          }
+        };
+        drawHud(logLine, `${SKILLS.seshen.elem} · ${SKILLS.seshen.label}`, allyState, spState);
+
+        withCardClip(box, drowsySway, () => {
+          drawMuralCartouche(box, unfold, pal, true);
+          if (unfold <= 0.08) return;
+          const topY = box.y + 4, botY = box.y + box.h - 4;
+          drawNileBand(box.x + 3, box.x + box.w - 3, botY - 5, 2.2, 14, 8, (qt * 28) % 14, pal.water, pal.light, topY, botY);
+          drawBlueLotusCup(box.x + 32, botY - 4, 0.56, bloom, spinAngle, pal);
+          drawBlueLotusCup(box.cx,     botY - 3, 0.76, bloom, spinAngle + 0.9, pal);
+          drawBlueLotusCup(box.x + box.w - 32, botY - 4, 0.56, bloom, -spinAngle, pal);
+
+          if (qt > 0.34 && qt < 2.52) {
+            for (let i = 0; i < 8; i++) {
+              const u = ((qt - 0.34) * 0.85 + i * 0.21) % 1.0;
+              const px = box.x + 18 + (i / 7) * (box.w - 36) + Math.sin(spinAngle + i) * 7;
+              const py = botY - 6 - u * (box.h - 14);
+              if (i % 2 === 0) {
+                drawLotusPetal(px, py, 9.5, 2.2, -Math.PI * 0.5 + Math.sin(spinAngle + i) * 0.4, pal.light, pal.main, pal);
+              } else {
+                flatPoly([[px, py - 2.4], [px + 2.4, py], [px, py + 2.4], [px - 2.4, py]], pal.ochre, INK, 1.1);
+              }
+            }
+          }
+          if (qt > 0.65 && qt < 2.48) {
+            const closeFrac = Math.min(1, Math.max(0, (qt - 0.72) / 0.55));
+            drawDrowsyEye(box.cx - 58, topY + 13, 6.5, closeFrac, pal);
+            drawDrowsyEye(box.cx + 58, topY + 13, 6.5, closeFrac, pal);
+          }
+        });
+        drawAllyStatusTags(al, tags, drowsySway);
+        drawAllyFloat(al, floatObj);
+      }
+    }
+
+    // ==================== 2. SHESASA v3 (INVOCAÇÃO GRANDE → PERSISTENTE COMPACTO EM CAMPO) ====================
+    function renderShesasa() {
+      const pal = getPal('shesasa');
+      const qt = qTime(t, 10);
+      const isAlly = targetSide === 'allies';
+      const hitT = 0.95;
+      const settleStart = 1.38;
+      const settleEnd = 1.85;
+      const tickT = 2.80;
+      const post = Math.max(0, t - hitT);
+      const postTick = Math.max(0, t - tickT);
+
+      const settle = qt <= settleStart ? 0 : Math.min(1, (qt - settleStart) / (settleEnd - settleStart));
+      const inPersist = settle >= 0.95;
+
+      const unfold = t < 0.28 ? Math.min(1, qt / 0.24) : (qt > settleStart ? Math.max(0, 1 - settle) : 1);
+      const lakeRise = qt < 0.55 ? Math.min(1, qt / 0.50) : 1;
+      const handReach = qt < 0.28 ? 0 : (qt < 0.88 ? Math.min(1, (qt - 0.28) / 0.54) : 1);
+      const grip = post > 0 ? (postTick > 0 && postTick < 0.35 ? 1.0 : 0.78) : 0;
+
+      const inv = (post > 0 && post < 0.12) || (postTick > 0 && postTick < 0.09);
+      const shakeMain = post > 0 && post < 0.28 ? ((Math.floor(t * 26) % 2 === 0 ? 1 : -1) * (isAlly ? 5 : 8) * (1 - post / 0.28)) : 0;
+      const shakeTick = postTick > 0 && postTick < 0.22 ? ((Math.floor(t * 28) % 2 === 0 ? 1 : -1) * (isAlly ? 3 : 4.5) * (1 - postTick / 0.22)) : 0;
+      const shake = shakeMain + shakeTick;
+
+      let dmgObj = null;
+      if (postTick > 0.03 && postTick < 0.95) {
+        dmgObj = { text: '-10 MAGI', col: pal.light, rise: Math.min(24, Math.floor(postTick * 12) * 2.8) };
+      } else if (post > 0.04 && post < 0.95) {
+        dmgObj = { text: '-42', col: pal.strokeHi, rise: Math.min(30, Math.floor(post * 12) * 3.2) };
+      }
+
+      const tags = post > 0.20 ? [{ text: 'PRESO (1R)', col: '#e09348', accent: '#b83c24' }] : [];
+      const phasePill = inPersist
+        ? { text: 'EM CAMPO · COMPACTO', col: '#e09348', accent: '#b83c24' }
+        : { text: 'INVOCAÇÃO · GRANDE', col: PAPYRUS, accent: '#b83c24' };
+
+      let logLine;
+      if (postTick > 0.02) logLine = isAlly ? SKILLS.shesasa.logAlly[3] : SKILLS.shesasa.logFoe[3];
+      else if (inPersist)  logLine = isAlly ? SKILLS.shesasa.logAlly[2] : SKILLS.shesasa.logFoe[2];
+      else if (post > 0.02) logLine = isAlly ? SKILLS.shesasa.logAlly[1] : SKILLS.shesasa.logFoe[1];
+      else logLine = isAlly ? SKILLS.shesasa.logAlly[0] : SKILLS.shesasa.logFoe[0];
+
+      const flareCast = (post > 0 && post < 0.45) ? 1.0 : 0.42;
+      const flareTick = (postTick > 0 && postTick < 0.35) ? 1.0 : 0.0;
+
+      if (!isAlly) {
+        const box = foeAllBox();
+        const botY = box.y + box.h - 7;
+        const x0 = box.x + 3, x1 = box.x + box.w - 3;
+
+        drawExodusBg(t, unfold * 0.28);
+        drawMuralCartouche(box, unfold, pal, false);
+
+        if (lakeRise > 0.05) {
+          const backH = lerp((28 + flareCast * 26) * lakeRise, 12 + flareTick * 8, settle);
+          const emberH = lerp(24 * lakeRise, 7, settle);
+          ctx.fillStyle = pal.ember;
+          ctx.fillRect(x0, botY - emberH, x1 - x0, emberH);
+          drawFlameBand(x0, x1, botY - lerp(8, 3, settle), backH, lerp(22, 16, settle), (qt * 46) % 22, pal.main, pal.light, pal);
+
+          const backHandSc = lerp(0.92, 0.48 + flareTick * 0.08, settle);
+          FOES.forEach(f => {
+            drawSoulHand(f.x - lerp(24, 18, settle), botY - 3, 1, backHandSc, handReach, grip, pal);
+            drawSoulHand(f.x + lerp(24, 18, settle), botY - 3, -1, backHandSc, handReach, grip, pal);
+          });
+        }
+
+        FOES.forEach((f, idx) => {
+          drawFoe(f, {
+            ox: shake,
+            inv,
+            roleText: { text: inPersist ? 'PRESO · 10 MAGI/AÇÃO' : (idx === 1 ? '3T · INDESVIÁVEL' : 'TRAPPED'), col: '#e09348' },
+            statusTags: tags,
+            dmg: dmgObj
+          });
+        });
+
+        if (lakeRise > 0.05) {
+          const frontH = lerp((20 + flareCast * 20) * lakeRise, 9 + flareTick * 6, settle);
+          drawFlameBand(x0, x1, botY, frontH, lerp(18, 14, settle), -((qt * 54) % 18), pal.ember, pal.main, pal);
+          // Fino friso egípcio da bacia ígnea no chão quando em modo persistente
+          if (settle > 0.4) {
+            drawEgyptianBorder(x0, botY - 1, x1 - x0, 4, pal);
+          }
+
+          const frontHandSc = lerp(0.78, 0.40 + flareTick * 0.08, settle);
+          FOES.forEach(f => {
+            drawSoulHand(f.x - lerp(36, 26, settle), botY, 1, frontHandSc, handReach, grip, pal);
+            drawSoulHand(f.x + lerp(36, 26, settle), botY, -1, frontHandSc, handReach, grip, pal);
+          });
+
+          const et = qTime(t, 12);
+          const emberCount = inPersist ? 9 : 20;
+          const emberMaxRise = lerp(box.h - 24, 32 + flareTick * 24, settle);
+          for (let i = 0; i < emberCount; i++) {
+            const u = (et * (0.75 + hash(i * 11) * 0.55) + hash(i * 23)) % 1.0;
+            const ex = x0 + 10 + hash(i * 17) * (x1 - x0 - 20) + Math.sin(et * 8 + i) * 4;
+            const ey = botY - 5 - u * emberMaxRise;
+            const sz = (i % 3 === 0) ? (inPersist ? 3 : 4) : 2.2;
+            ctx.fillStyle = INK;
+            ctx.fillRect(ex - sz * 0.5 - 1, ey - sz * 0.5 - 1, sz + 2, sz + 2);
+            ctx.fillStyle = i % 2 === 0 ? pal.light : pal.accent;
+            ctx.fillRect(ex - sz * 0.5, ey - sz * 0.5, sz, sz);
+          }
+        }
+        drawHud(logLine, `SHESASA · ÚNICA (1/1)`, {}, {}, phasePill);
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => {
+          drawFoe(f, {
+            roleText: idx === 1 ? { text: inPersist ? 'SHESASA ATIVO (1/1)' : 'CASTING (1/1)', col: '#e09348' } : null
+          });
+        });
+
+        const hpDelta = postTick > 0.02 ? -52 : (post > 0.02 ? -42 : 0);
+        const allyState = {};
+        ALLIES.forEach((_, idx) => {
+          allyState[idx] = { isTarget: true, ox: shake, inv, hpDelta };
+        });
+        drawHud(logLine, `SHESASA · ÚNICA (1/1)`, allyState, {}, phasePill);
+
+        const et = qTime(t, 12);
+        ALLIES.forEach((al, aIdx) => {
+          const box = allyBox(al);
+          withCardClip(box, shake, () => {
+            drawMuralCartouche(box, unfold, pal, true);
+            if (lakeRise <= 0.05) return;
+            const x0 = box.x + 2, x1 = box.x + box.w - 2;
+            const botY = box.y + box.h - lerp(4, 1, settle);
+
+            const fh1 = lerp((16 + flareCast * 16) * lakeRise, 9 + flareTick * 5, settle);
+            const fh2 = lerp((11 + flareCast * 10) * lakeRise, 6 + flareTick * 4, settle);
+            drawFlameBand(x0, x1, botY - 1, fh1, lerp(16, 12, settle), (qt * 44 + aIdx * 5) % 16, pal.main, pal.light, pal);
+            drawFlameBand(x0, x1, botY,     fh2, lerp(14, 10, settle), -((qt * 52 + aIdx * 3) % 14), pal.ember, pal.main, pal);
+
+            const hScOuter = lerp(0.56, 0.28 + flareTick * 0.06, settle);
+            const hScInner = lerp(0.62, 0.26 + flareTick * 0.06, settle);
+            drawSoulHand(lerp(box.x + 28, box.x + 8, settle),                  botY,  1, hScOuter, handReach, grip, pal);
+            drawSoulHand(lerp(box.cx - 32, box.x + 106, settle),               botY,  1, hScInner, handReach, grip, pal);
+            drawSoulHand(lerp(box.cx + 32, box.x + 206, settle),               botY, -1, hScInner, handReach, grip, pal);
+            drawSoulHand(lerp(box.x + box.w - 28, box.x + box.w - 8, settle),  botY, -1, hScOuter, handReach, grip, pal);
+
+            const eCount = inPersist ? 4 : 8;
+            const eRise = lerp(box.h - 14, 14 + flareTick * 10, settle);
+            for (let i = 0; i < eCount; i++) {
+              const u = (et * (0.9 + hash(i * 7 + aIdx) * 0.5) + hash(i * 19 + aIdx)) % 1.0;
+              const ex = x0 + 8 + (i / Math.max(1, eCount - 1)) * (box.w - 20) + Math.sin(et * 8 + i) * 3;
+              const ey = botY - 3 - u * eRise;
+              ctx.fillStyle = i % 2 === 0 ? pal.light : pal.accent;
+              ctx.fillRect(ex, ey, 2.2, 2.2);
+            }
+          });
+          drawAllyStatusTags(al, tags, shake);
+          drawAllyFloat(al, dmgObj);
+        });
+      }
+    }
+
+    // ==================== 3. METUT IGUEP v3 (NUVEM EGÍPCIA 𓇲 IGP · INVOCAÇÃO GRANDE → CAMPO COMPACTO) ====================
+    function renderMetutIguep() {
+      const pal = getPal('metut_iguep');
+      const qt = qTime(t, 10);
+      const stepIdx = Math.floor(qt * 10);
+      const isAlly = targetSide === 'allies';
+      const settleStart = 1.25;
+      const settleEnd = 1.75;
+      const rainT = 2.45;
+      const post = Math.max(0, t - rainT);
+
+      const settle = qt <= settleStart ? 0 : Math.min(1, (qt - settleStart) / (settleEnd - settleStart));
+      const inPersist = settle >= 0.95;
+
+      const unfold = t < 0.28 ? Math.min(1, qt / 0.24) : (qt > settleStart ? Math.max(0, 1 - settle) : 1);
+      const cloudForm = qt < 0.72 ? Math.min(1, qt / 0.64) : 1;
+      const rainActive = post > 0 && post < 1.25;
+      const tintHit = post > 0.22 && post < 0.48;
+      const pourSqueeze = (post > 0 && post < 0.26) ? 0.93 : 1.0;
+
+      const dmgObj = post > 0.24 && post < 1.35
+        ? { text: '+1 VENO', col: pal.strokeHi, rise: Math.min(26, Math.floor((post - 0.24) * 10) * 2.8) }
+        : null;
+      const tags = post > 0.30
+        ? [{ text: 'VENO×1', col: '#cfd696', accent: '#638029' }, { text: 'CLOUD 3R', col: '#d4c198', accent: '#9c2d35' }]
+        : (qt > 0.65 ? [{ text: 'CLOUD 3R', col: '#d4c198', accent: '#638029' }] : []);
+
+      const phasePill = inPersist
+        ? { text: 'EM CAMPO · COMPACTO', col: '#cfd696', accent: '#638029' }
+        : { text: 'INVOCAÇÃO · GRANDE', col: PAPYRUS, accent: '#638029' };
+
+      let logLine;
+      if (post > 0.05) logLine = isAlly ? SKILLS.metut_iguep.logAlly[2] : SKILLS.metut_iguep.logFoe[2];
+      else if (inPersist) logLine = isAlly ? SKILLS.metut_iguep.logAlly[1] : SKILLS.metut_iguep.logFoe[1];
+      else logLine = isAlly ? SKILLS.metut_iguep.logAlly[0] : SKILLS.metut_iguep.logFoe[0];
+
+      if (!isAlly) {
+        const box = foeAllBox();
+        drawExodusBg(t, unfold * 0.24);
+        drawMuralCartouche(box, unfold, pal, false);
+
+        // Banco traseiro de nuvens egípcias SÓ durante a invocação (some ao compactar!)
+        const backScale = cloudForm * (1 - settle);
+        if (backScale > 0.06) {
+          FOES.forEach((f, idx) => {
+            const driftBack = Math.sin(qt * 1.8 + idx * 1.5) * 9;
+            drawEgyptianCloud(f.x + driftBack, f.y - 24, backScale * 1.05, stepIdx + idx, pal.mist, pal.dark, pal.main, pal);
+          });
+          const bDrift = -Math.sin(qt * 1.6) * 7;
+          drawEgyptianCloud(314 + bDrift, 126, backScale * 0.80, stepIdx + 2, pal.mist, pal.dark, pal.main, pal);
+          drawEgyptianCloud(502 - bDrift, 126, backScale * 0.80, stepIdx + 3, pal.mist, pal.dark, pal.main, pal);
+        }
+
+        // Os 3 inimigos
+        FOES.forEach((f, idx) => {
+          drawFoe(f, {
+            fill: tintHit ? '#374719' : null,
+            roleText: { text: inPersist ? 'CLOUD 3R (×N)' : (idx === 1 ? '3T · EMPILHÁVEL (×N)' : 'IN CLOUD'), col: '#cfd696' },
+            statusTags: tags,
+            dmg: dmgObj
+          });
+        });
+
+        // Nuvens egípcias (igp 𓇲) sobre cada alvo: grandes na invocação (0.94) → compactas acima das cabeças em campo (0.48)!
+        if (cloudForm > 0.05) {
+          FOES.forEach((f, idx) => {
+            const driftTop = -Math.sin(qt * 2.0 + idx * 1.7) * lerp(7, 4, settle);
+            const cloudSc = cloudForm * pourSqueeze * lerp(0.94, 0.48, settle);
+            const cloudY = lerp(f.y - 52, f.y - 68, settle) + (1 - pourSqueeze) * 12;
+
+            // Chuva egípcia em zigue-zague + gotas facetadas +1 VENO caindo da base celeste da nuvem!
+            if (rainActive) {
+              const rp = qTime(post, 12);
+              const baseUnder = cloudY + 13 * cloudSc;
+              for (let d = 0; d < 4; d++) {
+                const delay = (d % 2) * 0.09 + idx * 0.04;
+                const u = (rp - delay) / 0.56;
+                if (u <= 0 || u >= 1) continue;
+                const dx = f.x + (d - 1.5) * 16;
+                const dy = baseUnder + u * 112;
+                drawZigzagRain(dx, baseUnder, Math.min(24, dy - baseUnder), stepIdx + d, pal);
+                drawVenomDrop(dx, dy, 3.8, pal);
+                if (u > 0.80) drawVenomSplash(dx, f.y + f.h * 0.44, (u - 0.80) / 0.20, pal);
+              }
+            }
+
+            drawEgyptianCloud(f.x + driftTop, cloudY, cloudSc, stepIdx + idx, pal.main, pal.mist, pal.strokeHi, pal);
+
+            // Tufos egípcios nos pés: 2 na invocação → 1 tufinho discreto no flanco em campo!
+            const driftLow = Math.sin(qt * 2.4 + idx * 2.0) * lerp(10, 5, settle);
+            drawEgyptianWisp(f.x - lerp(34, 34, settle) + driftLow, f.y + lerp(40, 44, settle), cloudForm * lerp(0.88, 0.46, settle), stepIdx + idx, pal);
+            if (1 - settle > 0.08) {
+              drawEgyptianWisp(f.x + 34 - driftLow, f.y + 44, cloudForm * (1 - settle) * 0.82, stepIdx + idx + 1, pal);
+            }
+
+            // Bolha octogonal 2D (padrão Metut D-140)
+            const bt = ((qt + idx * 0.37) % 0.90);
+            drawOctVaporPop(f.x + (idx % 2 === 0 ? -28 : 28), cloudY - 4 - bt * 14, bt, inPersist ? 0.65 : 0.95, pal);
+          });
+        }
+
+        drawHud(logLine, `METUT IGUEP · 3 ROUNDS`, {}, {}, phasePill);
+      } else {
+        // MODO ALIADOS (3 cartões 256×52: grande na invocação → nuvem egípcia compacta no vão entre Nome e ACT + tufinho à direita!)
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => {
+          drawFoe(f, {
+            roleText: idx === 1 ? { text: inPersist ? 'NUVEM ATIVA (3R)' : 'CASTING (×N)', col: '#cfd696' } : null
+          });
+        });
+
+        const allyState = {};
+        ALLIES.forEach((_, idx) => {
+          allyState[idx] = {
+            isTarget: true,
+            fill: tintHit ? 'rgba(46, 62, 20, 0.95)' : null
+          };
+        });
+        drawHud(logLine, `METUT IGUEP · 3 ROUNDS`, allyState, {}, phasePill);
+
+        ALLIES.forEach((al, aIdx) => {
+          const box = allyBox(al);
+          withCardClip(box, 0, () => {
+            drawMuralCartouche(box, unfold, pal, true);
+            if (cloudForm <= 0.05) return;
+            const topY = box.y + lerp(4, 1, settle);
+            const botY = box.y + box.h - lerp(4, 2, settle);
+            const drift = Math.sin(qt * 2.2 + aIdx * 1.5) * lerp(5, 3, settle);
+
+            // Chuva em zigue-zague + gotas +1 VENO caindo da nuvem egípcia no início do round
+            if (rainActive) {
+              const rp = qTime(post, 12);
+              for (let d = 0; d < 4; d++) {
+                const delay = (d % 2) * 0.08 + aIdx * 0.04;
+                const u = (rp - delay) / 0.48;
+                if (u <= 0 || u >= 1) continue;
+                const dx = lerp(box.x + 36 + (d / 3) * (box.w - 72), box.cx - 18 + d * 12, settle);
+                const dy = topY + 15 + u * (botY - topY - 15);
+                drawZigzagRain(dx, topY + 14, Math.min(14, dy - (topY + 14)), stepIdx + d, pal);
+                drawVenomDrop(dx, dy, 2.7, pal);
+              }
+            }
+
+            // Flancos grandes SÓ durante a invocação
+            if (1 - settle > 0.06) {
+              const fSc = cloudForm * (1 - settle) * 0.46;
+              drawEgyptianCloud(box.x + 48 - drift * 0.5,         topY + 16, fSc, stepIdx + aIdx + 1, pal.mist, pal.dark, pal.wisp, pal);
+              drawEgyptianCloud(box.x + box.w - 48 + drift * 0.5, topY + 16, fSc, stepIdx + aIdx + 2, pal.mist, pal.dark, pal.wisp, pal);
+            }
+
+            // Nuvem egípcia principal: 0.62 na invocação → 0.30 compacta no vão livre entre Nome e ACT (zero texto coberto!)
+            drawEgyptianCloud(
+              box.cx + drift * 0.6,
+              lerp(topY + 16, box.y + 12, settle),
+              cloudForm * pourSqueeze * lerp(0.62, 0.30, settle),
+              stepIdx + aIdx,
+              pal.main, pal.mist, pal.strokeHi, pal
+            );
+
+            // Tufos egípcios: cantos na invocação → 1 tufinho na folga direita (após EN/PP) no estado persistente!
+            if (1 - settle > 0.06) {
+              drawEgyptianWisp(box.x + 28 - drift * 0.5, botY - 5, cloudForm * (1 - settle) * 0.62, stepIdx + aIdx, pal);
+            }
+            drawEgyptianWisp(
+              lerp(box.x + box.w - 28, box.x + box.w - 28, settle) + drift * 0.4,
+              lerp(botY - 5, box.y + 34, settle),
+              cloudForm * lerp(0.62, 0.40, settle),
+              stepIdx + aIdx + 1, pal
+            );
+          });
+          drawAllyStatusTags(al, tags, 0);
+          drawAllyFloat(al, dmgObj);
+        });
+      }
+    }
+
+    // ==================== LOOP & CONTROLES ====================
+    function renderFrame() {
+      ctx.clearRect(0, 0, W, H);
+      if (activeSkill === 'seshen') renderSeshen();
+      else if (activeSkill === 'shesasa') renderShesasa();
+      else renderMetutIguep();
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        t += dt * speed;
+        const dur = SKILLS[activeSkill].duration;
+        if (t >= dur) {
+          if (loop) t = startTimeForCurrent();
+          else { t = dur; paused = true; updateUI(); }
+        }
+      }
+      renderFrame();
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.sk-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeSkill = btn.dataset.skill;
+        t = startTimeForCurrent();
+        paused = false;
+        updateUI();
+      });
+    });
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        targetSide = btn.dataset.side;
+        t = startTimeForCurrent();
+        paused = false;
+        updateUI();
+      });
+    });
+    document.getElementById('btn-phase').addEventListener('click', () => {
+      if (SKILLS[activeSkill].persistStart <= 0) return;
+      phaseMode = phaseMode === 'full' ? 'persist' : 'full';
+      t = startTimeForCurrent();
+      paused = false;
+      updateUI();
+    });
+    document.getElementById('btn-frieze').addEventListener('click', () => { showCartouche = !showCartouche; updateUI(); });
+    document.getElementById('btn-zahav').addEventListener('click', () => { zahavMode = !zahavMode; updateUI(); });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (paused && t >= SKILLS[activeSkill].duration) t = startTimeForCurrent();
+      paused = !paused;
+      updateUI();
+    });
+    document.getElementById('btn-replay').addEventListener('click', () => { t = startTimeForCurrent(); paused = false; updateUI(); });
+    document.getElementById('chk-loop').addEventListener('change', e => { loop = e.target.checked; });
+    const SPEEDS = [1.0, 0.5, 0.25];
+    let spIdx = 0;
+    document.getElementById('btn-speed').addEventListener('click', () => {
+      spIdx = (spIdx + 1) % SPEEDS.length;
+      speed = SPEEDS[spIdx];
+      document.getElementById('btn-speed').textContent = speed.toFixed(speed === 0.25 ? 2 : 1) + '×';
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === '1') { activeSkill = 'seshen'; t = startTimeForCurrent(); paused = false; updateUI(); }
+      else if (e.key === '2') { activeSkill = 'shesasa'; t = startTimeForCurrent(); paused = false; updateUI(); }
+      else if (e.key === '3') { activeSkill = 'metut_iguep'; t = startTimeForCurrent(); paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 'p') {
+        if (SKILLS[activeSkill].persistStart > 0) {
+          phaseMode = phaseMode === 'full' ? 'persist' : 'full';
+          t = startTimeForCurrent();
+          paused = false;
+          updateUI();
+        }
+      }
+      else if (e.key === ' ') { e.preventDefault(); paused = !paused; updateUI(); }
+      else if (e.key.toLowerCase() === 'r') { t = startTimeForCurrent(); paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 't') { targetSide = targetSide === 'foes' ? 'allies' : 'foes'; t = startTimeForCurrent(); paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 'c') { showCartouche = !showCartouche; updateUI(); }
+      else if (e.key.toLowerCase() === 'z') { zahavMode = !zahavMode; updateUI(); }
+    });
+    window.addEventListener('themechange', updateUI);
+
+    updateUI();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

@@ -68,6 +68,16 @@ jogo. A maquete editável, a planta e os vídeos ficam na
 Ao retomar um save compatível da planta antiga do estrato 1, a partida abre
 no Pórtico com a economia e os inimigos já derrotados preservados.
 
+## Mais aleatoriedade (D-143, criador 2026-11-28 — implementado; visual aguardando o criador)
+
+Aprovados, linha por linha, em `docs/plans/2026-11-28-survival-aleatoriedade-D143.md`: escolha de
+2 caminhos na descida, bênção/maldição por estrato, salas especiais (desafio, cofre, mímico,
+armadilhas), Necrópole variável por semente, fase lunar, demônio tesouro, 4 eventos novos com
+chances visíveis e mercador errante + reroll da loja. Regras em `scripts/survival/survival_fortune.gd`;
+prova em `tests/verify_survival_fortune.gd`; capturas em `captures/survival_fortune/`
+(`tools/capture_survival_fortune.gd`). Onde as seções abaixo divergem (3 eventos por estrato,
+Necrópole idêntica em toda semente, DESCEND direto), vale a D-143.
+
 ## Roguelike (2026-11-25, D-066 a D-076)
 
 Plano e referências (Slay the Spire, Hades, Darkest Dungeon, SMT/Persona, Inscryption,

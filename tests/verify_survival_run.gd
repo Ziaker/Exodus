@@ -339,7 +339,11 @@ func _world() -> void:
 			warden = e
 	_check(String(warden.get("id", "")) == SurvivalStrata.warden_of(2), "Warden flagged on the map")
 	var recruits := SurvivalAllies.encounters(4321, 2).size() + (1 if SurvivalAllies.yoch_in_stratum(4321, 2) else 0)
-	_check(w.npcs.size() == 4 + recruits, "Keeper + 3 events + %d recruitables (D-111) on the map (%d)" % [recruits, w.npcs.size()])
+	# D-143: 4 eventos por estrato e, às vezes, o mercador errante (13.1).
+	var lay2 := SurvivalStrata.layout(4321, 2)
+	var wanderer := 0 if (lay2.wanderer as Dictionary).is_empty() else 1
+	_check(w.npcs.size() == 1 + lay2.events.size() + wanderer + recruits,
+			"Keeper + %d events + %d merchant + %d recruitables (D-111) on the map (%d)" % [lay2.events.size(), wanderer, recruits, w.npcs.size()])
 	_check(w._location_title().contains("STRATUM 2/5"), "Location line shows the stratum")
 	# Guardião não persegue.
 	var wc: Vector2i = warden.cell
@@ -374,7 +378,8 @@ func _world() -> void:
 	w.confirm_service_option()
 	_check(w.shop_open and not w.service_open, "SHOP opens its panel")
 	var rows: Array = w.shop_rows()
-	_check(rows.size() == 5 and String(rows[4].kind) == "relic", "Shop: 4 items + 1 relic (%d)" % rows.size())
+	_check(rows.size() == 6 and String(rows[4].kind) == "relic" and String(rows[5].kind) == "reroll",
+			"Shop: 4 items + 1 relic + REROLL (D-143 13.3) (%d)" % rows.size())
 	await process_frame
 	w.shop_index = 2
 	var item_id := String(rows[2].id)
@@ -383,7 +388,8 @@ func _world() -> void:
 	w.shop_index = 4
 	var relic_id := String(rows[4].id)
 	_check(w.confirm_shop() and (SurvivalState.data().relics as Array).has(relic_id), "Buying the shop relic")
-	_check(w.shop_rows().size() == 4, "Shop relic sells once per stratum")
+	_check(w.shop_rows().size() == 5 and not w.shop_rows().any(func(r: Dictionary) -> bool: return String(r.kind) == "relic"),
+			"Shop relic sells once per stratum")
 	w.close_shop()
 	# Eventos (cada tipo, de forma determinística).
 	for kind in ["altar", "spirit", "oracle", "merchant"]:
@@ -446,6 +452,10 @@ func _world() -> void:
 	w.hud.queue_redraw()
 	await process_frame
 	w.confirm_service_option()
+	# D-143 (1.1): a descida abre a escolha entre 2 caminhos; Z na primeira.
+	_check(w.stairs_open and w.stairs_options().size() == 3, "Second Z opens the 2-way descent choice")
+	w.stairs_index = 0
+	w.confirm_stairs()
 	_check(SurvivalState.stratum() == 3, "Second Z descends to stratum 3")
 	w.queue_free()
 	await process_frame

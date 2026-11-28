@@ -1,20 +1,10 @@
 class_name SurvivalProps
 extends RefCounted
 ## Regras puras e determinísticas de props de dungeon do Survival Mode:
-## baús normais e raros (SMT), escadas físicas de descida (SMT), waystones/checkpoints (SMT),
+## baús normais e raros, escadas físicas de descida e waystones,
 ## nomes das 5 zonas da Necrópole Saturnina e pathfinding BFS curto para perseguição.
-## Todas as imagens de placeholder vêm dos arquivos SMT VX já presentes no projeto.
 
-const REF_PICTURES := "res://Shin Megami Tensei VX The Genesis/Shin Megami Tensei The Genesis/Graphics/Pictures/"
 const NECROPOLE := preload("res://scripts/survival/necropole_map.gd")
-
-## Placeholders SMT VX (Pictures): baú místico normal, arca dourada rara, escadas descendo e terminal/marco.
-const CHEST_NORMAL_CLOSED := REF_PICTURES + "I_003a.png"
-const CHEST_NORMAL_OPEN := REF_PICTURES + "I_003b.png"
-const CHEST_RARE_CLOSED := REF_PICTURES + "I_if002a.png"
-const CHEST_RARE_OPEN := REF_PICTURES + "I_if002b.png"
-const STAIRS_PICTURE := REF_PICTURES + "001-MP014b.png"
-const WAYSTONE_PICTURE := REF_PICTURES + "902-ターミナル02.png"
 
 const NECROPOLE_CHESTS := 14
 const NECROPOLE_RARE_CHESTS := 3
@@ -76,8 +66,9 @@ static func necropole_zone_of(cell: Vector2i) -> Dictionary:
 
 ## Célula livre mais próxima de `origin` (por BFS respeitando bordas fechadas), fora de `occupied` e `safe`.
 static func _nearest_free(origin: Vector2i, rows: Array, stratum: int, occupied: Dictionary,
-		safe: Rect2i, max_depth: int = 12, allow_origin: bool = true) -> Vector2i:
-	if allow_origin and SurvivalStrata.is_floor(rows, origin) and not occupied.has(origin) and not safe.has_point(origin):
+		safe: Rect2i, max_depth: int = 12, allow_origin: bool = true, accepts: Callable = Callable()) -> Vector2i:
+	if allow_origin and SurvivalStrata.is_floor(rows, origin) and not occupied.has(origin) and not safe.has_point(origin) \
+			and (not accepts.is_valid() or accepts.call(origin)):
 		return origin
 	var seen := {origin: 0}
 	var queue: Array[Vector2i] = [origin]
@@ -95,7 +86,7 @@ static func _nearest_free(origin: Vector2i, rows: Array, stratum: int, occupied:
 			if not SurvivalStrata.is_floor(rows, n) or not SurvivalStrata.edge_is_open(cur, n, stratum):
 				continue
 			seen[n] = depth + 1
-			if not occupied.has(n) and not safe.has_point(n):
+			if not occupied.has(n) and not safe.has_point(n) and (not accepts.is_valid() or accepts.call(n)):
 				return n
 			queue.append(n)
 	return Vector2i(-1, -1)
@@ -110,6 +101,32 @@ static func _open_degree(c: Vector2i, rows: Array, stratum: int) -> int:
 	return deg
 
 
+## Remover um piso do caminho é seguro se os vizinhos restantes ainda se alcançam.
+static func _can_place_stairs(at: Vector2i, rows: Array, stratum: int, other_stair: Vector2i) -> bool:
+	var neighbors: Array[Vector2i] = []
+	for direction in DIRS:
+		var next: Vector2i = at + direction
+		if next != other_stair and SurvivalStrata.is_floor(rows, next) and SurvivalStrata.edge_is_open(at, next, stratum):
+			neighbors.append(next)
+	if neighbors.size() <= 1:
+		return not neighbors.is_empty()
+	var first: Vector2i = neighbors.pop_back()
+	var queue: Array[Vector2i] = [first]
+	var seen := {at: true, other_stair: true, first: true}
+	var i := 0
+	while i < queue.size() and not neighbors.is_empty():
+		var current := queue[i]
+		i += 1
+		for direction in DIRS:
+			var next: Vector2i = current + direction
+			if seen.has(next) or not SurvivalStrata.is_floor(rows, next) or not SurvivalStrata.edge_is_open(current, next, stratum):
+				continue
+			seen[next] = true
+			neighbors.erase(next)
+			queue.append(next)
+	return neighbors.is_empty()
+
+
 ## Gera escada de descida, waystones/checkpoints e baús (normais e raros) sem colidir com `occupied`.
 ## Atualiza `occupied` com todas as células reservadas.
 static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
@@ -117,18 +134,29 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 	var safe := SurvivalStrata.sanctuary_zone(stratum)
 	var start := SurvivalStrata.entrance(stratum)
 
-	# 1) Escada física de descida: célula livre adjacente ao Guardião (na câmara do Guardião).
-	var stairs_cell := _nearest_free(warden_cell, rows, stratum, occupied, safe, 12, false)
-	if stairs_cell == Vector2i(-1, -1):
-		stairs_cell = warden_cell
-	else:
+	var return_stairs := {}
+	var return_cell := Vector2i(-1, -1)
+	if stratum > 1:
+		# Tenta atrás da chegada, depois os lados livres do santuário.
+		for direction in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT]:
+			var candidate: Vector2i = start + direction
+			if not occupied.has(candidate) and SurvivalStrata.is_floor(rows, candidate) \
+					and SurvivalStrata.edge_is_open(start, candidate, stratum) \
+					and _can_place_stairs(candidate, rows, stratum, return_cell):
+				return_cell = candidate
+				occupied[return_cell] = true
+				return_stairs = {"id": "s%d_stairs_return" % stratum, "kind": "stairs",
+					"cell": return_cell, "name": "RETURN STAIRS", "ascending": true}
+				break
+
+	# A escada fica perto do Guardião sem cortar a rota no labirinto.
+	var can_place := func(at: Vector2i) -> bool: return _can_place_stairs(at, rows, stratum, return_cell)
+	var stairs_cell := _nearest_free(warden_cell, rows, stratum, occupied, safe, dist.size(), false, can_place)
+	var stairs := {}
+	if stairs_cell != Vector2i(-1, -1):
 		occupied[stairs_cell] = true
-	var stairs := {
-		"id": "s%d_stairs" % stratum,
-		"kind": "stairs",
-		"cell": stairs_cell,
-		"name": "DESCENDING STAIRS",
-	}
+		stairs = {"id": "s%d_stairs" % stratum, "kind": "stairs", "cell": stairs_cell,
+			"name": "DESCENDING STAIRS"}
 
 	# 2) Waystones / Checkpoints de viagem rápida.
 	var waystones: Array = []
@@ -305,7 +333,7 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 				"cell": c,
 			})
 
-	return {"stairs": stairs, "waystones": waystones, "chests": chests}
+	return {"stairs": stairs, "return_stairs": return_stairs, "waystones": waystones, "chests": chests}
 
 
 ## Rolagem determinística de saque ao abrir um baú.

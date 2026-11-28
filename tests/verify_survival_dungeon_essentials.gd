@@ -2,9 +2,9 @@ extends SceneTree
 ## Verificação completa das funcionalidades essenciais de Dungeon Crawler & Roguelike (Fases 1-3):
 ## - Densidade de inimigos por zona (20 na Necrópole, 12 nos estratos 2..5) + instance_id desacoplado
 ## - Patrulha ociosa + perseguição com BFS curto (contornando paredes e closed_edges)
-## - Baús normais e raros SMT (geração, saque, persistência, troca de sprite fechado->aberto)
-## - Escadas físicas SMT (lacrada com Guardião vivo -> destrancada após vitória -> desce de estrato)
-## - Waystones/Checkpoints SMT (ativação + viagem rápida ao Santuário e entre marcos)
+## - Baús normais e raros em 3D (geração, saque, persistência e dobradiça)
+## - Escadas 3D (lacre com Guardião vivo, liberação após vitória e descida)
+## - Waystones 3D (núcleo, ativação e viagem rápida ao Santuário e entre marcos)
 ## - Mapa completo (M/TAB), correção de closed_edges no automapa, Menu ESC e Menu C em abas (Field Heal + Codex)
 ## - FLEE em batalha (com stun de 3 passos e preservação do inimigo no mapa) + FIRST STRIKE / AMBUSH
 ## - Migração de save v3 -> v4
@@ -33,11 +33,13 @@ func _run() -> void:
 	ProgressStore.clear()
 	var gains_before := ProgressStore.load_gains()
 
-	_test_smt_assets()
+	_test_prop_assets()
 	_test_layout_and_density()
 	_test_bfs_pathfinding()
 	_test_save_v3_migration()
+	_test_stratum_return_history()
 	await _test_world_props_and_menus()
+	await _test_stairs_round_trip()
 	await _test_flee_and_advantage()
 
 	_check(ProgressStore.load_gains() == gains_before, "Campaign ProgressStore untouched")
@@ -55,14 +57,10 @@ func _run() -> void:
 	quit(1 if failed else 0)
 
 
-func _test_smt_assets() -> void:
-	for path in [
-		SurvivalProps.CHEST_NORMAL_CLOSED, SurvivalProps.CHEST_NORMAL_OPEN,
-		SurvivalProps.CHEST_RARE_CLOSED, SurvivalProps.CHEST_RARE_OPEN,
-		SurvivalProps.STAIRS_PICTURE, SurvivalProps.WAYSTONE_PICTURE,
-	]:
-		_check(ResourceLoader.exists(path), "SMT placeholder exists: %s" % path)
-		_check(load(path) != null, "SMT placeholder loads cleanly: %s" % path)
+func _test_prop_assets() -> void:
+	for asset in ["chest_normal", "chest_rare", "stairs_descend", "waystone"]:
+		var path := "res://assets/generated/survival/props/%s.glb" % asset
+		_check(load(path) is PackedScene, "Prop imports as a 3D scene: %s" % asset)
 
 
 func _test_layout_and_density() -> void:
@@ -87,6 +85,7 @@ func _test_layout_and_density() -> void:
 		_check((lay1.chests as Array).size() == SurvivalProps.NECROPOLE_CHESTS, "Stratum 1 seed %d has 14 chests (got %d)" % [seed, (lay1.chests as Array).size()])
 		_check((lay1.waystones as Array).size() == 5, "Stratum 1 seed %d has 5 waystones (got %d)" % [seed, (lay1.waystones as Array).size()])
 		_check(not (lay1.stairs as Dictionary).is_empty(), "Stratum 1 seed %d has physical stairs" % seed)
+		_check(_connected_around_stairs(lay1, 1), "Stairs keep the Necropolis connected (seed %d)" % seed)
 		var rare_count := 0
 		for ch in lay1.chests:
 			var cc: Vector2i = ch.cell
@@ -109,6 +108,8 @@ func _test_layout_and_density() -> void:
 			_check((lay.chests as Array).size() == SurvivalProps.MAZE_CHESTS, "Stratum %d has 7 chests" % st)
 			_check((lay.waystones as Array).size() == 2, "Stratum %d has 2 waystones" % st)
 			_check(not (lay.stairs as Dictionary).is_empty(), "Stratum %d has stairs" % st)
+			_check(not (lay.return_stairs as Dictionary).is_empty() and _connected_around_stairs(lay, st),
+					"Both stairs leave stratum %d connected (seed %d)" % [st, seed])
 			_check((lay.spare as Array).size() >= 10, "Stratum %d leaves spare cells for recruits/Yoch (%d)" % [st, (lay.spare as Array).size()])
 
 	# species_of e encounter_for aceitam instance_id com sufixo #N.
@@ -116,6 +117,22 @@ func _test_layout_and_density() -> void:
 	_check(SurvivalData.species_of("humans_s1#2") == "humans_s1", "species_of strips humans #2")
 	_check(not SurvivalData.demon_by_id("pixie#2").is_empty(), "demon_by_id resolves instance id")
 	_check(SurvivalData.encounter_for("pixie#2", [], -1, 0) == ["pixie"], "encounter_for resolves instance id")
+
+
+func _connected_around_stairs(layout: Dictionary, stratum: int) -> bool:
+	var rows: Array = layout.maze.duplicate()
+	var start := SurvivalStrata.entrance(stratum)
+	var before := SurvivalStrata.distances(rows, start, stratum)
+	var blocked := 0
+	for stair in [layout.stairs, layout.return_stairs]:
+		if stair.is_empty():
+			continue
+		var cell: Vector2i = stair.cell
+		var row: String = rows[cell.y]
+		rows[cell.y] = row.substr(0, cell.x) + "#" + row.substr(cell.x + 1)
+		blocked += 1
+	var after := SurvivalStrata.distances(rows, start, stratum)
+	return after.size() == before.size() - blocked
 
 
 func _test_bfs_pathfinding() -> void:
@@ -139,6 +156,7 @@ func _test_save_v3_migration() -> void:
 	var v3 := SurvivalState.reset().duplicate(true)
 	for k in ["cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies", "encounter_instance", "encounter_advantage"]:
 		v3.erase(k)
+	v3.erase("stratum_history")
 	v3["macca"] = 333
 	var f := FileAccess.open(SurvivalState.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": 3, "state": v3}))
@@ -150,17 +168,76 @@ func _test_save_v3_migration() -> void:
 			"Migrated v3 save preserves Macca and initializes v4 fields")
 
 
+func _test_stratum_return_history() -> void:
+	SurvivalState.reset()
+	var start := SurvivalStrata.entrance(1)
+	var warden := SurvivalStrata.warden_of(1)
+	SurvivalState.patch({"cell": [start.x, start.y], "facing": 2, "defeated": [warden],
+		"opened_chests": ["s1_c00"], "activated_waystones": ["s1_ws_Test"], "cleared_instances": [warden]})
+	_check(SurvivalState.descend(), "Warden defeat lets the player leave the first stratum")
+	Engine.remove_meta(SurvivalState.META_KEY)
+	_check(SurvivalState.load_from_file(), "Save after descending can be resumed")
+	var history: Dictionary = SurvivalState.data().get("stratum_history", {})
+	var departure: Dictionary = history.get("1", {})
+	_check(_saved_cell(departure) == start and int(departure.get("facing", -1)) == 2,
+			"Save retains the exact upper stratum departure point for return")
+	_check(departure.get("opened_chests") == ["s1_c00"] and departure.get("activated_waystones") == ["s1_ws_Test"]
+			and departure.get("cleared_instances") == [warden], "Save retains upper stratum interactions for return")
+	_check(SurvivalState.ascend(), "Return is available after resuming the save")
+	_check(_saved_cell(SurvivalState.data()) == start and int(SurvivalState.data().facing) == 2,
+			"Returning restores the saved cell and heading")
+	_check(SurvivalState.data().opened_chests == ["s1_c00"] and SurvivalState.data().activated_waystones == ["s1_ws_Test"],
+			"Returning preserves opened chests and activated waystones")
+	SurvivalState.reset()
+	start = SurvivalStrata.entrance(2)
+	SurvivalState.patch({"stratum": 2, "cell": [start.x, start.y]})
+	_check(not SurvivalState.ascend() and SurvivalState.stratum() == 2,
+			"Legacy run without upper stratum history cannot recreate spent progress")
+
+
+func _saved_cell(state: Dictionary) -> Vector2i:
+	var saved: Array = state.get("cell", [-1, -1])
+	return Vector2i(int(saved[0]), int(saved[1]))
+
+
 func _test_world_props_and_menus() -> void:
 	SurvivalState.reset()
 	SurvivalState.patch({"seed": 1234, "macca": 50, "fallen_hp": 10, "fallen_en": 12, "skills": ["mend"]})
+	var layout := SurvivalStrata.layout(1234, 1)
+	var rare: Dictionary = layout.chests.filter(func(chest: Dictionary) -> bool: return chest.tier == "rare")[0]
+	SurvivalState.patch({"opened_chests": [String(rare.id)]})
 	var w: Control = load(SurvivalData.WORLD_SCENE).instantiate()
 	w.battle_scene = ""
 	root.add_child(w)
 	await process_frame
 
-	# 1) Baús: abrir baú normal olhando de frente (1 tile antes) concede saque e troca sprite.
+	# 1) Baús: o estado salvo restaura a tampa e saquear gira a dobradiça.
 	_check(w.chests.size() == SurvivalProps.NECROPOLE_CHESTS, "World spawns 14 chests in Necropole")
-	var chest: Dictionary = w.chests[0]
+	var rare_lid := _prop_part(w, rare, "Lid") as MeshInstance3D
+	_check(rare_lid != null and is_equal_approx(rare_lid.rotation_degrees.x, -75.0), "Saved rare chest starts open")
+	if rare_lid != null:
+		var gold_preserved := false
+		var stone_shaded := false
+		for surface in rare_lid.mesh.get_surface_count():
+			var material := rare_lid.get_active_material(surface)
+			gold_preserved = gold_preserved or material.resource_name == "Accent_Gold"
+			if material is ShaderMaterial:
+				stone_shaded = is_equal_approx(float(material.get_shader_parameter("azul_chumbo")), 0.88)
+		_check(gold_preserved and stone_shaded, "Lead-blue stone shader preserves the rare chest's gold surfaces")
+	var chest: Dictionary = w.chests.filter(func(item: Dictionary) -> bool: return item.tier == "normal")[0]
+	var chest_model: Node3D = w.prop_models[String(chest.id)]
+	var glint := chest_model.get_node_or_null("ChestGlint") as MeshInstance3D
+	_check(glint != null and glint.material_override.get_shader_parameter("points") == 4,
+			"A plain chest has a four-point glint")
+	var mimic_model := w.CHEST_NORMAL_MODEL.instantiate() as Node3D
+	w._add_chest_glint(mimic_model, true)
+	var mimic_glint := mimic_model.get_node("ChestGlint") as MeshInstance3D
+	_check(glint != null and mimic_glint.material_override.get_shader_parameter("points") == 8
+			and mimic_glint.material_override.get_shader_parameter("ink") == glint.material_override.get_shader_parameter("ink"),
+			"Mimic glint has eight points and the same yellow")
+	mimic_model.free()
+	var lid := _prop_part(w, chest, "Lid")
+	_check(lid != null and is_zero_approx(lid.rotation_degrees.x), "Chest starts with a closed 3D lid")
 	var chest_cell: Vector2i = chest.cell
 	# Acha vizinho livre para testar abrir olhando de frente.
 	var approach := chest_cell
@@ -179,6 +256,7 @@ func _test_world_props_and_menus() -> void:
 	var relics_before := (SurvivalState.data().relics as Array).size()
 	_check(w.prop_near().get("id", "") == chest.id, "Chest is interactable from 1 tile facing it")
 	_check(w.talk(), "Z opens the chest")
+	_check(lid != null and is_equal_approx(lid.rotation_degrees.x, -75.0), "Looting raises the 3D lid on its rear hinge")
 	_check((SurvivalState.data().opened_chests as Array).has(String(chest.id)), "Opened chest persisted in save")
 	_check(int(SurvivalState.data().macca) > macca_before or SurvivalState.total_items() > items_before or (SurvivalState.data().relics as Array).size() > relics_before,
 			"Opening chest granted Macca, items or relic")
@@ -190,22 +268,32 @@ func _test_world_props_and_menus() -> void:
 			"Already opened chest cannot be looted twice")
 
 	# 2) Escadas: lacradas enquanto Guardião vive; destrancadas após vitória descem ao Estrato 2.
-	var sc: Vector2i = w.stairs_prop.cell
-	w.cell = sc
-	w._snap_to_state()
+	var seal := _prop_part(w, w.stairs_prop, "Seal")
+	_check(seal != null and seal.is_visible_in_tree(), "Warden's seal is visible on the 3D stairs")
+	_approach_stairs(w, w.stairs_prop)
+	_check(not w._can_step(w.cell, w.stairs_prop.cell), "Walking cannot enter the descent staircase")
 	_check(w.talk() and w.stairs_open, "Interacting with stairs opens stairs bar")
+	_check(not w.npc_picture.visible and seal != null and seal.is_visible_in_tree(), "Stairs menu keeps the 3D seal in the corridor")
 	_check(w.stairs_options().size() == 1 and String(w.stairs_options()[0].id) == "leave", "Stairs sealed while Warden lives")
 	w.close_stairs()
 	SurvivalState.record_victory(SurvivalStrata.warden_of(1), 0, SurvivalStrata.warden_of(1))
+	await process_frame
 	_check(w.talk() and w.stairs_open, "Stairs re-open after Warden defeated")
-	_check(String(w.stairs_options()[0].id) == "descend", "Stairs offer DESCEND once Warden falls")
+	# D-143 (1.1): a primeira descida oferece 2 caminhos.
+	_check(String(w.stairs_options()[0].id).begins_with("descend"), "Stairs offer DESCEND once Warden falls")
+	_check(seal != null and not seal.visible, "Warden victory removes the seal mesh")
 	w.close_stairs()
 
 	# 3) Waystones: ativar 2 waystones e viajar de volta ao Santuário.
 	var ws0: Dictionary = w.waystones[0]
+	var core := _prop_part(w, ws0, "Core") as MeshInstance3D
+	var untouched_core := _prop_part(w, w.waystones[1], "Core") as MeshInstance3D
+	_check(core != null and untouched_core != null and not _core_lit(core), "Waystone starts with a dormant core")
 	w.cell = ws0.cell
 	w._snap_to_state()
 	_check(w.talk() and w.waystone_open, "Interacting with waystone opens fast travel")
+	_check(_core_lit(core) and not _core_lit(untouched_core), "Activating a waystone lights only its own core")
+	_check(not w.npc_picture.visible and core != null and core.is_visible_in_tree(), "Waystone menu keeps the 3D core in the corridor")
 	_check((SurvivalState.data().activated_waystones as Array).has(String(ws0.id)), "Waystone activated in save")
 	w.waystone_index = 0 # Sanctuary
 	_check(w.confirm_waystone() == "sanctuary", "Waystone travels to Sanctuary")
@@ -252,6 +340,61 @@ func _test_world_props_and_menus() -> void:
 
 	w.queue_free()
 	await process_frame
+
+
+func _prop_part(w: Control, prop: Dictionary, part: String) -> Node3D:
+	var model: Node = w.viewport.find_child("Prop_%s" % String(prop.id).validate_node_name(), true, false)
+	return model.find_child(part, true, false) as MeshInstance3D if model != null else null
+
+
+func _approach_stairs(w: Control, stair: Dictionary) -> void:
+	for direction in w.DIRS.size():
+		var from: Vector2i = stair.cell - w.DIRS[direction]
+		if not w.is_wall(from) and w._can_reach_adjacent(from, stair.cell) and w.enemies.at(from).is_empty():
+			w.cell = from
+			w.facing = direction
+			w._snap_to_state()
+			return
+
+
+func _test_stairs_round_trip() -> void:
+	SurvivalState.reset()
+	SurvivalState.patch({"seed": 1234, "defeated": [SurvivalStrata.warden_of(1)]})
+	change_scene_to_file(SurvivalData.WORLD_SCENE)
+	await scene_changed
+	var upper: Control = current_scene
+	_approach_stairs(upper, upper.stairs_prop)
+	var departure: Vector2i = upper.cell
+	var heading: int = upper.facing
+	var stairs: Node3D = upper.prop_models[String(upper.stairs_prop.id)]
+	_check(stairs.scale.y > 1.0 and stairs.scale.x == 1.0 and stairs.scale.z == 1.0,
+			"Stairs are taller with the same one-cell footprint")
+	# D-143 (1.1): a primeira descida oferece 2 caminhos ("descend0" / "descend1").
+	if not upper.talk() or not upper.confirm_stairs().begins_with("descend") or SurvivalState.stratum() != 2:
+		_check(false, "Using the stairs descends to stratum 2")
+		return
+	await scene_changed
+	var lower: Control = current_scene
+	_check(not lower.return_stairs_prop.is_empty(), "A return staircase is present on arrival")
+	if lower.return_stairs_prop.is_empty():
+		return
+	_approach_stairs(lower, lower.return_stairs_prop)
+	_check(not lower._can_step(lower.cell, lower.return_stairs_prop.cell), "Walking cannot enter the return staircase")
+	if not lower.talk() or lower.confirm_stairs() != "ascend" or SurvivalState.stratum() != 1:
+		_check(false, "Using the return stairs ascends to stratum 1")
+		return
+	await scene_changed
+	var restored: Control = current_scene
+	_check(restored.cell == departure and restored.facing == heading, "Round trip returns to the same tile and heading")
+	unload_current_scene()
+	await process_frame
+
+
+func _core_lit(core: MeshInstance3D) -> bool:
+	if core == null:
+		return false
+	var material := core.get_active_material(0) as StandardMaterial3D
+	return material != null and material.emission_enabled
 
 
 func _wait_mode(b: Control, wanted: String, limit: int = 360) -> bool:

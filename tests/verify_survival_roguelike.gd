@@ -159,13 +159,18 @@ func _run() -> void:
 	# Elites determinísticos (~20%).
 	var rng := RandomNumberGenerator.new()
 	var elites := 0
+	var sampled := 0
 	for i in 2000:
 		rng.seed = i
 		var id := String(SurvivalData.DEMONS[i % SurvivalData.DEMONS.size()].id)
+		# Guardiões nunca são elite (D-066) e o demônio tesouro também não (D-143 7).
+		if SurvivalStrata.is_warden(id) or SurvivalFortune.is_treasure(i, id):
+			continue
+		sampled += 1
 		if SurvivalData.is_elite(i, id):
 			elites += 1
 			_check(SurvivalData.elite_affix(i, id).length() > 0, "Elite %s has an affix" % id)
-	_check(absf(float(elites) / 2000.0 - 0.2) < 0.04, "Elite chance ~20%% (got %.1f%%)" % (float(elites) / 20.0))
+	_check(absf(float(elites) / float(sampled) - 0.2) < 0.04, "Elite chance ~20%% (got %.1f%%)" % (100.0 * float(elites) / float(sampled)))
 
 	# Risco/recompensa (D-071): HP baixo sobe a raridade um nível — nunca COMMON.
 	var low := RandomNumberGenerator.new()
