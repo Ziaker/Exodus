@@ -1520,6 +1520,8 @@ Fallen tem identidade definida pela D-126 (§15); THÉOS é Maesto, o criador, c
   A raça Mazik é uma categoria de mecânica; sua origem narrativa foi definida pela D-128 (§14.2).
 - **PENDENTE:** efeitos mecânicos de cada raça (exceto a Reza dos humanos), a serem discutidos depois.
 
+**D-144 (personagens):** Anúbis passa a integrar o elenco principal como aliado/seguidor de Deviron e terceiro integrante do grupo com Yoch. Seu papel narrativo, sua associação à última praga e as substituições temporárias de Yoch nas dungeons dos anjos estão registrados em §15.6.
+
 ---
 
 ## 14. Narrativa, história, temas e estrutura dramática — **PENDENTE além da premissa**
@@ -1557,6 +1559,8 @@ A história de **EXODUS** aborda **simetria**, **perfeição** e **falsos Messia
 
 **PENDENTE:** identidade, origem, função e relação do falso Jesus com outras figuras ou THÉOS; natureza específica, origem e relação dos anjos caídos com as raças existentes, respeitando a classificação dos anjos como Daemas (D-126); explicação cosmológica da simetria dos Maziks; consequências narrativas ou mecânicas desses temas. Não converter interpretações editoriais anteriores (por exemplo, Maziks sem alma, produto de uma força criadora ou falso Messias necessariamente simétrico) em cânone sem aprovação explícita.
 
+**D-144 (novo eixo narrativo):** há oito anjos e oito Daemas de animal na história. Os atos de Moisés, a relevância de Anúbis e a participação de Yoch por meio de Hineni são definidos em §15.6, sem pressupor uma ordem de cenas.
+
 ---
 
 ## 15. Cosmologia e teologia — **CONFIRMADO / PENDENTE**
@@ -1579,6 +1583,8 @@ A história de **EXODUS** aborda **simetria**, **perfeição** e **falsos Messia
 - **CONFIRMADO:** THÉOS é Maesto; THÉOS é como os Daemas (exclusivamente) se referem a ele formalmente, conforme D-128.
 - **CONFIRMADO pela D-128:** as religiões da época chamam-no de Shaddai, sem saber se existe ou não. Não foi definida a existência de um culto específico.
 - **POSSIBILIDADE AUTORIZADA:** alguns Daemas podem ser baseados nos deuses egípcios. A noção autoral é que os equivalentes aos deuses egípcios sejam equivalentes aos animais de tier 4. Sua participação não deve ter grande importância a ponto de mudar substancialmente a história. A ausência da raça dos animais estabelecida na D-126 permanece; essa possibilidade diz respeito aos Daemas, não à introdução da fauna. A definição de tier 4 foi esclarecida pela D-128 (§15.5); os indivíduos, suas capacidades e sua presença efetiva ficam pendentes; nenhuma escala mecânica é criada por esta decisão.
+
+**Precedência:** a D-144 (§15.6) transforma a antiga possibilidade de Daemas de inspiração egípcia em presença confirmada de oito Daemas de animal e **supera a restrição histórica de pouca relevância narrativa no caso de Anúbis**. O texto da D-127 acima é mantido para rastreabilidade.
 
 ### 15.4 D-128 — Leis da existência, religiões e queda de Deviron — **CONFIRMADO**
 
@@ -1603,6 +1609,26 @@ Os tiers equivalem ao nível de antropomorfização dos animais: à medida que s
 | 4 | Mais antropomorfizado, perdendo certas capacidades animalescas; pássaros tier 4 não voam, diferentemente dos tier 2 e 3, e ainda são maiores. |
 
 Pássaros tier 2 e 3 mantêm mais capacidades e anatomia animalescas e conseguem voar. A possibilidade autorizada de Daemas de inspiração nos deuses egípcios (D-127) corresponde a animais de tier 4; a raça dos animais permanece ausente nessa época. Não foi especificado se há tiers acima de 4, nem generalizada uma regra de tamanho para todas as espécies.
+
+### 15.6 D-144 — Oito anjos, Daemas das pragas, Anúbis, Sudê-misê e Moisés — **CÂNONE NARRATIVO (2026-11-28)**
+
+**Conjuntos presentes na história:**
+- **Oito anjos** participam da narrativa. Essa contagem não define suas identidades, ordem, poderes ou a quantidade de dungeons. Mantém-se a classificação já estabelecida de anjos como Daemas (§15.1/§15.4).
+- **Oito Daemas de animal** participam da narrativa, como equivalentes autorais aos deuses egípcios, relacionados às **dez pragas**. Para correlacionar dez pragas a oito figuras, duas duplas são reunidas por semelhanças mínimas: **piolhos e mosquitos**, e **pestes e úlceras**. Os nomes dos outros sete Daemas de animal, as associações específicas restantes e a explicação dessas correlações não foram fornecidos. A distinção entre **Daemas de animal** e a raça dos **Animais** deve ser preservada; essa definição não introduz fauna na era de EXODUS.
+- **Anúbis** está entre esses Daemas de animal e corresponde à **última praga**. Sua presença não é apenas decorativa: ele é **extremamente importante** para a lore e para acontecimentos anteriores à chegada de Deviron.
+
+**Anúbis, Deviron e Yoch na campanha:**
+- Anúbis é **aliado e seguidor de Deviron**, integrando o grupo como **terceiro membro**, ao lado de Deviron e Yoch. Isso não determina automaticamente o número de combatentes ativos simultaneamente.
+- Ao contrário de uma figura séria, Anúbis tem personalidade **cômica**, funcionando como **alívio cômico** da história sombria. Sua importância em acontecimentos anteriores à vinda de Deviron permanece, mesmo diante desse comportamento.
+- Em determinados pontos, **Anúbis ocupa o lugar de Yoch**. Nas **dungeons dos anjos**, Yoch permanece **do lado de fora** para poder realizar a prece **Hineni**, magia de **teleporte** que ajuda os demais a sair. O custo, o procedimento, o alcance, a origem/destino e a implementação de Hineni não foram definidos por essa decisão. A participação de Yoch na campanha permanece; não há aprovação para removê-lo do grupo permanentemente.
+
+**Moisés, Sudê-misê e a ascensão:**
+- Os **atos de Moisés** têm relevância na história. Moisés é um **Sudê-misê**, equivalente de Maesto a um **semideus**.
+- **Sudê-misê:** ser cuja existência é **reconhecida e referenciada por Maesto** para representar algo. É obrigado a realizar um ato chamado **ascensão**, pelo qual deixa de existir como ser no mundo terreno e passa a existir como **representação em conceito e forma**, podendo ser **invocado**. O objeto ou conceito representado por cada Sudê-misê não é deduzido automaticamente.
+- **Moisés realiza a ascensão**, transferindo **alma e consciência para seu cajado**. O cajado é **uma relíquia de Óros**, definido como **o maior historiador do universo**. **Óros não deve ser confundido com o deus egípcio**.
+- Essa definição não especifica o método de invocação, se o cajado é a forma invocável ou como coexistem a representação conceitual e a consciência no cajado; tais relações permanecem pendentes.
+
+**Precedência e limites:** esta decisão confirma oito Daemas de inspiração egípcia e a centralidade de Anúbis, superando a antiga natureza hipotética e a regra geral de baixa relevância da D-127 nesses pontos. Não define os demais nomes de anjos/Daemas, não cria habilidades de combate, não acrescenta cenas ao roteiro do prólogo e não altera automaticamente os sistemas de party, dungeons, teleporte, raça ou VFX.
 
 ---
 
@@ -3479,3 +3505,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
   - **Regra canônica de `VENO`:** permanente até ser dissipado/curado (removido normalmente por `Tahorah`/`cleanse_all` e limpezas de status negativos); outras fontes novas de veneno acumulam no mesmo efeito; causa **`1` de dano em todo tipo de ação** (compasso global de ações), com cada acúmulo aumentando o dano em `+1` (`dano por ação = total de acúmulos`).
   - **Regra canônica de `CHILL`:** reduz **`2 AGI` por acúmulo**, podendo acumular infinitamente, com duração de **`1 round`** (substitui o efeito antigo de `−25%` dano por 2 rodadas).
   Raízes adicionais (`Mu`, `Nun`, `Iteru`, `Qeb`, `Peret`, `Iaret`, `Hefau`, `Serqet`, `Wadj`, `Shent`, `Khet`) e qualificadores (`Wer`, `Aa`) permanecem como banco de referência não-canônico em `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md` §8. Impacto: `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`, `docs/vfx_refs/animal_egyptian/`, `docs/DECISIONS.md`, `docs/GDD.md` (Apêndice A).
+
+- **D-144 · 2026-11-28 (nova definição do criador) — oito anjos, oito Daemas animais das pragas, Anúbis, Hineni, Sudê-misê e a ascensão de Moisés — CÂNONE NARRATIVO; NÃO IMPLEMENTADO NESTA DECISÃO.**
+  Participam da história **oito anjos** e **oito Daemas de animal**, equivalentes autorais aos deuses egípcios associados às **dez pragas**, com as fusões **piolhos + mosquitos** e **pestes + úlceras** para chegar a oito. **Anúbis** corresponde à **última praga**, é de extrema relevância na lore anterior à vinda de Deviron e integra o grupo como terceiro membro e seguidor de Deviron, assumindo o papel de **alívio cômico**, em vez de uma criatura séria. Em pontos da história, substitui **Yoch**; durante dungeons dos anjos, Yoch fica fora para usar **Hineni** (prece de teleporte destinada a ajudar os demais a sair). Os atos de **Moisés** são relevantes: ele é um **Sudê-misê**, equivalente de semideus reconhecido e referenciado por Maesto como representante de algo. Sudê-misê deve realizar **ascensão**, deixando de existir como ser terreno e passando a uma representação em conceito e forma que pode ser invocada. Moisés realiza a ascensão e transfere **alma e consciência** ao cajado, **relíquia de Óros, o maior historiador do universo**, distinto do deus egípcio. **Precedência:** supera a natureza hipotética dos Daemas egípcios e a restrição de baixa importância narrativa da D-127, sem mudar a classificação dos anjos como Daemas (D-126/D-128) nem introduzir a raça dos Animais nesta era. **PENDENTES:** nomes das demais entidades, relações das pragas, arco preciso de Anúbis, regras/custos de Hineni e alcance da invocação do Sudê-misê. Impacto: `docs/GDD.md` §§13–15 e Apêndice A, `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md`, `docs/MAGIC_VOCABULARY_BACKLOG.md`, `docs/ART_DIRECTION.md`.
