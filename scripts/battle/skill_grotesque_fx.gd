@@ -656,19 +656,22 @@ const BREATH_START := 0.26
 
 
 ## Geometria de uma unidade no espaço de design: centro, escala `k`, altura e pés.
-## Ordem do criador (2026-11-27): todos os efeitos grotescos saem com 85% do tamanho anterior (inimigos E aliados, iguais).
+## Ordem do criador (2026-11-27): todos os efeitos grotescos saem com 85% do tamanho anterior nos inimigos.
+## Ordem do criador (2026-11-28): nos cartões do jogador, efeitos grotescos são no mínimo 20% menores (0,72× = -28%).
 const EFFECT_SCALE := 0.85
+const ALLY_CARD_SCALE := 0.72
 
 
 func unit_geom(u: BattleUnit) -> Dictionary:
 	if u.is_player:
 		var idx: int = hud.players.find(u)
 		var card: Rect2 = hud.status_rect(maxi(0, idx))
-		# Ordem do criador: o herói não tem figura no palco, então o efeito acontece NO CARTÃO dele (centro do cartão), com o
-		# MESMO tamanho (k, altura) do efeito num inimigo. Pode cobrir o texto do cartão: isso é aceito.
+		# Efeito centrado no cartão do herói, sem recorte ao cartão (D-137), porém 28% menor que em inimigos (criador 2026-11-28).
 		var ref := _enemy_reference()
+		var ak: float = float(ref.k) * ALLY_CARD_SCALE
+		var ah: float = float(ref.h) * ALLY_CARD_SCALE
 		var c: Vector2 = to_design(card.get_center())
-		return {"c": c, "k": ref.k, "h": ref.h, "feet": c.y + float(ref.h) * 0.5, "origin": c,
+		return {"c": c, "k": ak, "h": ah, "feet": c.y + ah * 0.5, "origin": c,
 			"card": Rect2(to_design(card.position), to_design(card.size))}
 	var index: int = maxi(0, hud.opponents.find(u))
 	var rect: Rect2 = hud.enemy_sprite_rect(index)

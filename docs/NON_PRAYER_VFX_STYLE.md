@@ -202,4 +202,4 @@ Qualquer novo ataque não-reza adicionado ao jogo só é considerado entregue ap
 - **Mini barra HIGH SPEED do HTML** não foi duplicada (a barra real de ritmo já cumpre esse papel).
 - **Ignoma Esh em 1 alvo:** as duas bolas usam arcos de 52 e 82 px; as letras hebraicas do impacto ficam presas ao palco.
 - O impacto ainda mostra o número de dano padrão do jogo por cima da coreografia.
-- **Alvo aliado (ordem do criador, 2026-11-27):** o efeito acontece NO CARTAO do aliado, com o MESMO tamanho (k e altura) do efeito num inimigo, sem recorte ao cartao; pode cobrir o texto do cartao (aceito). O prototipo de close-up com figura-substituta foi descartado.
+- **Alvo aliado (ordem do criador, 2026-11-27 / refinamento 2026-11-28):** o efeito acontece NO CARTÃO do aliado, sem recorte ao cartão (pode cobrir o texto durante o transiente), porém com escala **no mínimo 20% menor** que nos inimigos (`ALLY_CARD_SCALE = 0.72`, −28% sobre `k` e `h` de referência dos inimigos) para melhor enquadramento nos cartões. O protótipo de close-up com figura-substituta foi descartado.

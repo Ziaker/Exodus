@@ -106,6 +106,8 @@ func _laws() -> void:
 	check(g.HIT_TWIN_FANG[0] == 0.28 and g.HIT_TWIN_FANG[1] == 0.86, "Twin Fang hit timings 0.28 / 0.86")
 	check(is_equal_approx(g.blade_dance_hit_age(0), 0.34) and is_equal_approx(g.blade_dance_hit_age(4), 1.66), "Blade Dance hit cadence 0.34 + i*0.33")
 	check(g.HIT_ROCK_BODY == 0.44 and g.HIT_STONE_BODY == 0.62, "Rock Body (0.44) and Stone Body (0.62) lock timings")
+	check(g.ALLY_CARD_SCALE <= 0.80 and is_equal_approx(float(g.unit_geom(hero).k), float(g.unit_geom(foe0).k) * g.ALLY_CARD_SCALE),
+		"Player-card VFX scale is at least 20%% smaller than enemy scale (ALLY_CARD_SCALE=%.2f)" % g.ALLY_CARD_SCALE)
 
 
 func _lifecycle() -> void:

@@ -299,7 +299,10 @@ func _allies_and_layers() -> void:
 	var geom_h: Dictionary = g.unit_geom(hero)
 	var geom_y: Dictionary = g.unit_geom(ally)
 	check(float(geom_h.c.x) != float(geom_y.c.x), "Fallen and Yoch have their own columns")
-	check(is_equal_approx(float(geom_h.k), float(g.unit_geom(foe0).k)) and is_equal_approx(float(geom_h.h), float(g.unit_geom(foe0).h)), "a hero target gets EXACTLY the enemy effect size (k and h), centered on its card")
+	check(is_equal_approx(float(geom_h.k), float(g.unit_geom(foe0).k) * g.ALLY_CARD_SCALE)
+			and is_equal_approx(float(geom_h.h), float(g.unit_geom(foe0).h) * g.ALLY_CARD_SCALE)
+			and g.ALLY_CARD_SCALE <= 0.80,
+		"a hero target gets at least 20%% smaller effect size (ALLY_CARD_SCALE=%.2f), centered on its card" % g.ALLY_CARD_SCALE)
 	check(absf(float(geom_h.c.y) - float(Rect2(geom_h.card).get_center().y)) < 0.01, "a hero target effect is centered on its card")
 	# o mesmo efeito, aliado atacando inimigo: caster herói (origem no cartão) com alvos inimigos
 	g.clear_all()
