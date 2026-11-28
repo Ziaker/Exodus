@@ -55,9 +55,9 @@ o autor decidir explicitamente.
     no Godot** — DEVE funcionar visualmente em **ambos os contextos**: sobre **figuras/sprites
     (inimigos)** e sobre os **cartões dos aliados (3 cartões do modo Survival e 1–2 da campanha)**,
     com seletor direto no protótipo:
-    - **Estética Grotesca / Rabisco (D-125 / D-137):** exibe o efeito diretamente sobre o(s)
-      cartão(ões) no mesmo tamanho usado contra inimigos (sem recorte ao cartão), mantendo
-      marcas persistentes fora do Battle Log.
+    - **Estética Grotesca / Rabisco (D-125 / D-137 / refinamento 2026-11-28):** exibe o efeito diretamente sobre o(s)
+      cartão(ões) sem recorte ao cartão, porém com escala **no mínimo 20% menor** que nos inimigos
+      (`ALLY_CARD_SCALE = 0.72`, −28% aprovado pelo criador), mantendo marcas persistentes fora do Battle Log.
     - **Estética Arte Egípcia Animada 100% 2D dos Animais (D-140):** exibe o efeito nos aliados
       **exatamente no tamanho e recorte do cartão (`status_rect`, ex.: `256×52` nos 3 cartões
       Survival)** com composição panorâmica dedicada e **`0 px` sobre o Battle Log**.

@@ -1,7 +1,7 @@
 # Dossiê de Construção e Validação do Criador — Skills Canônicas & VFX (D-139)
 
-**Decisões associadas:** D-125 · D-137 · D-139 · **Data da conclusão:** 2026-11-27  
-**Status final:** **4/4 APROVADOS DE PRIMEIRA** (*"absolutamente perfeitos todos"*) — design mecânico fechado + aprovação visual concluída em modo **Inimigos (3)** e **Aliados Survival (3 cartões)**; implementação no Godot pronta via [`docs/CLAUDE_PROMPTS_D139.md`](CLAUDE_PROMPTS_D139.md)  
+**Decisões associadas:** D-125 · D-137 · D-139 · **Data da conclusão:** 2026-11-28  
+**Status final:** **FINALIZADO — 4/4 APROVADOS NO PROTÓTIPO HTML E NOS QUADROS REAIS DO GODOT (`d00d8cf`)** com escala refinada **`ALLY_CARD_SCALE = 0.72` (−28%)** nos cartões do jogador  
 **Referência HTML canônica:** [`docs/vfx_refs/d139/d139_skills_vfx_canon.html`](vfx_refs/d139/d139_skills_vfx_canon.html) · **Índice:** [`docs/vfx_refs/d139/README.md`](vfx_refs/d139/README.md) · **Spec mecânica:** [`docs/CANON_SKILLS_D139.md`](CANON_SKILLS_D139.md)
 
 > [!NOTE]
@@ -37,9 +37,12 @@ Em vez de repetir erros já rejeitados na D-131 (excesso de camadas, marcas cobr
    - **Correção aplicada antes de mostrar ao criador:** `shieldArc` foi centralizado em `tgt.y` (`324`) sem recorte artificial no pulso transitório (conforme D-137), preservando o recorte `y >= 298` estritamente para as cantoneiras e o emblema **persistente** de `STURDY` (0 px sobre o Battle Log).
    - **Verificação automatizada:** `node --check` retornou `0`, `HEBREW_CHARS: 0`, `ALLY_MODE_BTN: True` e `#ffd84a` auditado linha a linha como exclusivo de `isZahav` / `PALS.zahavStone`.
 
-### Etapa 4 — Validação Visual do Criador
-- **Resultado (2026-11-27):** **4/4 APROVADOS DE PRIMEIRA** — *"absolutamente perfeitos todos"*.
-- Nenhuma iteração v2 foi necessária; o arquivo aprovado foi promovido integralmente (com `✓` nos botões) para [`docs/vfx_refs/d139/d139_skills_vfx_canon.html`](vfx_refs/d139/d139_skills_vfx_canon.html).
+### Etapa 4 — Validação Visual do Criador (Protótipo HTML + Godot Real)
+- **Protótipo HTML (2026-11-27):** **4/4 APROVADOS DE PRIMEIRA** — *"absolutamente perfeitos todos"*. Promovido para [`docs/vfx_refs/d139/d139_skills_vfx_canon.html`](vfx_refs/d139/d139_skills_vfx_canon.html).
+- **Implementação 3 Fases + Validação Visual Real no Godot (`3951e7c` → `d00d8cf`, 2026-11-28):**
+  - Após a 1ª captura real de 10 quadros (`816×624`), o criador solicitou reduzir os VFX nos cartões do jogador em **no mínimo 20%**.
+  - Aplicado globalmente **`ALLY_CARD_SCALE = 0.72` (−28%)** em `SkillGrotesqueFX.unit_geom()` (mantendo `EFFECT_SCALE = 0.85` nos inimigos), retestado nas 3 suítes VFX (`verify_d124_vfx` 130, `verify_d131_vfx` 186, `verify_d139_vfx` 43) e recapturado em 10 quadros reais (incluindo quadro 10 com remoção prévia do emblema `STURDY` antes do estilhaçamento).
+  - **Veredito final do criador (2026-11-28):** *"aprovo, finalize"* → **D-139 100% FINALIZADA (mecânica, catálogo, HUD e VFX in-engine aprovados).**
 
 ---
 
@@ -99,4 +102,4 @@ Em vez de repetir erros já rejeitados na D-131 (excesso de camadas, marcas cobr
 |---|---|---|---|---|
 | **Lote 1** | D-124 / D-125 | **8/8** (`Mazz Bite`, `Fang Sting`, `Fang Spine [Z]`, `Vuln Pierce`, `Dark Breath v2`, `Umbral Gaze`, `Ignoma`, `Ignoma Esh [Z]`) | `docs/vfx_refs/d124_d125/` | Implementado (aguarda aceite visual no Godot) |
 | **Lote 2** | D-131 / D-137 | **7/7** (`Stone Crush`, `Energy Blow`, `Drain Claw`, `Vital Claws [Z]`, `Weaken`, `Weakenen [Z]`, `Mark of Sun`) | `docs/vfx_refs/d131/` | Implementado nas 3 fases (aguarda aceite visual no Godot) |
-| **Lote 3** | **D-139** | **4/4** (`Twin Fang`, `Blade Dance`, `Rock Body`, `Stone Body [Z]`) + `Frost Lance` removida | `docs/vfx_refs/d139/` | **Pronto para implementação** (`docs/CLAUDE_PROMPTS_D139.md`) |
+| **Lote 3** | **D-139** | **4/4** (`Twin Fang`, `Blade Dance`, `Rock Body`, `Stone Body [Z]`) + `Frost Lance` removida | `docs/vfx_refs/d139/` | **FINALIZADO — implementado e aprovado no Godot (`d00d8cf`)** |
