@@ -1483,15 +1483,15 @@ Valores e regras técnicas em `docs/COMBAT_SPEC.md` §Reza.
 ---
 
 
-### 9.3 D-149 — Evolução histórica de ZAHAV para Golden e cinco níveis de magia — **CÂNONE DE MAESTO POSTERIOR**
+### 9.3 D-149 / D-150 — ZAHAV, Golden, quatro níveis de magia e Ritual separado — **CÂNONE DE MAESTO POSTERIOR**
 
 **Na época de EXODUS:**
 - A técnica existente **ZAHAV** mantém a especificação de **amplificação e evolução de magias** aprovada na D-118, descrita em `docs/ANGEL_PRAYERS_AND_ZAHAV.md` §5. A ativação mecânica pelo botão `A` permanece pendente de implementação conforme o registro existente.
-- **Não existe, nessa época, a ciência capaz de distinguir níveis de magia.** Portanto, nenhuma magia de EXODUS recebe classificação formal Inferior/Intermediário/Superior/Absoluto/Ritual. Não aplicar a escala futura retroativamente, nem reinterpretar diferenças entre skills ou evoluções ZAHAV como progressão formal entre esses níveis.
+- **Não existe, nessa época, a ciência capaz de distinguir níveis de magia.** Portanto, nenhuma magia de EXODUS recebe classificação formal Inferior/Intermediário/Superior/Absoluto, nem é classificada como Ritual por uma ciência posterior. Não aplicar a escala futura retroativamente, nem reinterpretar diferenças entre skills ou evoluções ZAHAV como progressão formal entre esses níveis.
 
 **Em época posterior de Maesto:**
 - A técnica **ZAHAV** passa a ser conhecida como **Golden** e tem como finalidade **melhorar o nível de uma magia**.
-- Com o desenvolvimento posterior da ciência mágica, as magias passam a ser divididas em **cinco níveis**, na ordem autoral:
+- **D-150 (correção autoral):** com o desenvolvimento posterior da ciência mágica, as magias são classificadas em **quatro níveis**, na seguinte ordem:
 
 | Nível | Classificação |
 |---|---|
@@ -1499,9 +1499,10 @@ Valores e regras técnicas em `docs/COMBAT_SPEC.md` §Reza.
 | **2** | **Intermediário** |
 | **3** | **Superior** |
 | **4** | **Absoluto** |
-| **5** | **Ritual** |
 
-**Limites de definição:** não foi especificado como Golden melhora o nível (quantos degraus, requisitos, custos, limites ou consequências), nem em qual época se consolida a nomenclatura e a classificação. Os **intervalos numéricos antigos** apresentados em `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2 pertencem a referências históricas de outra era e **não foram homologados por esta decisão**. Não alterar as fórmulas, evoluções de skills, nomes internos, VFX ou custos de ZAHAV em EXODUS em razão desse esclarecimento.
+**Absoluto é o último nível de magia. Ritual não é nível 5 nem evolução de Absoluto:** é uma **categoria separada**, específica para **invocações e outras operações ritualísticas**. **Golden** corresponde à melhoria do nível de uma magia nas eras posteriores, não a uma promoção de Absoluto para Ritual. A antiga lista de cinco níveis da D-149 permanece somente como registro histórico, **superado pela D-150**.
+
+**Limites de definição:** não foi especificado como Golden melhora os quatro níveis de magia (quantos degraus, requisitos, custos, limites ou consequências), nem em qual época se consolida a nomenclatura e a classificação. A extensão exata da categoria Ritual além de invocações e outras práticas ritualísticas também não foi formalizada. Os **intervalos numéricos antigos** apresentados em `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2 pertencem a referências históricas de outra era e **não foram homologados por esta decisão**. Não alterar as fórmulas, evoluções de skills, nomes internos, VFX ou custos de ZAHAV em EXODUS em razão desse esclarecimento.
 
 ---
 
@@ -3603,3 +3604,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-149 · 2026-11-29 (definição autoral) — ZAHAV torna-se Golden; níveis de magia posteriores — CÂNONE DE OUTRAS ÉPOCAS, SEM MUDANÇA MECÂNICA EM EXODUS.**
   Em épocas posteriores de Maesto, a técnica conhecida como **ZAHAV** passa a se chamar **Golden**, cuja finalidade é **melhorar o nível de uma magia**. A ciência mágica posterior classifica as magias em **cinco níveis**: **1 Inferior, 2 Intermediário, 3 Superior, 4 Absoluto e 5 Ritual**. **Em EXODUS essa ciência e suas distinções de nível ainda não existem**; não atribuir níveis formais, limiares ou progressão Golden a magias desta época. **Preservam-se** as características canônicas prévias de ZAHAV da D-118 no sistema de EXODUS (amplificação/evolução, ativação ainda pendente), sem equiparar automaticamente essas evoluções à taxonomia de cinco níveis. Os antigos intervalos quantitativos de tiers em `docs/MAESTO_UNIVERSE_AUDIT.md` ficam como referência de outra época, não homologada nesta D-149. Impacto: `docs/GDD.md` §9.3/Apêndice A; `docs/DECISIONS.md`; `docs/ANGEL_PRAYERS_AND_ZAHAV.md` §5; `docs/CANON_BOUNDARY.md`; `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2.
+
+- **D-150 · 2026-11-29 (correção autoral da D-149) — quatro níveis de magia; Ritual é categoria distinta — CÂNONE DE MAESTO POSTERIOR, NÃO ALTERA EXODUS.**
+  A escala científica futura de magia tem **quatro níveis**, em progressão **1 Inferior → 2 Intermediário → 3 Superior → 4 Absoluto**. **Absoluto é o último nível de evolução mágica.** **Ritual não é o quinto nível e não evolui de Absoluto:** destina-se às **invocações e a outras práticas que envolvem rituais**. A técnica **ZAHAV** passa a ser chamada **Golden** em épocas posteriores e permite **melhorar o nível de uma magia**, dentro da classificação que termina em Absoluto; não se determinou fórmula, custo, frequência ou condições. **Em EXODUS não existe essa ciência de classificação**, e o sistema ZAHAV da D-118 continua válido sem alteração de custo, nome ou efeitos. **Precedência:** a D-150 corrige a D-149 nos pontos em que esta listava Ritual como nível 5, sem apagar o registro histórico da D-149. Os intervalos antigos em `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2 não são aprovados. Impacto: `docs/GDD.md` §9.3/Apêndice A, `docs/DECISIONS.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/CANON_BOUNDARY.md`, `docs/MAESTO_UNIVERSE_AUDIT.md`.
