@@ -1482,6 +1482,29 @@ Valores e regras técnicas em `docs/COMBAT_SPEC.md` §Reza.
 
 ---
 
+
+### 9.3 D-149 — Evolução histórica de ZAHAV para Golden e cinco níveis de magia — **CÂNONE DE MAESTO POSTERIOR**
+
+**Na época de EXODUS:**
+- A técnica existente **ZAHAV** mantém a especificação de **amplificação e evolução de magias** aprovada na D-118, descrita em `docs/ANGEL_PRAYERS_AND_ZAHAV.md` §5. A ativação mecânica pelo botão `A` permanece pendente de implementação conforme o registro existente.
+- **Não existe, nessa época, a ciência capaz de distinguir níveis de magia.** Portanto, nenhuma magia de EXODUS recebe classificação formal Inferior/Intermediário/Superior/Absoluto/Ritual. Não aplicar a escala futura retroativamente, nem reinterpretar diferenças entre skills ou evoluções ZAHAV como progressão formal entre esses níveis.
+
+**Em época posterior de Maesto:**
+- A técnica **ZAHAV** passa a ser conhecida como **Golden** e tem como finalidade **melhorar o nível de uma magia**.
+- Com o desenvolvimento posterior da ciência mágica, as magias passam a ser divididas em **cinco níveis**, na ordem autoral:
+
+| Nível | Classificação |
+|---|---|
+| **1** | **Inferior** |
+| **2** | **Intermediário** |
+| **3** | **Superior** |
+| **4** | **Absoluto** |
+| **5** | **Ritual** |
+
+**Limites de definição:** não foi especificado como Golden melhora o nível (quantos degraus, requisitos, custos, limites ou consequências), nem em qual época se consolida a nomenclatura e a classificação. Os **intervalos numéricos antigos** apresentados em `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2 pertencem a referências históricas de outra era e **não foram homologados por esta decisão**. Não alterar as fórmulas, evoluções de skills, nomes internos, VFX ou custos de ZAHAV em EXODUS em razão desse esclarecimento.
+
+---
+
 ## 10. Absorção e progressão sem níveis — **CONFIRMADO (conceito)**
 
 **Lore (D-128):** a absorção dos devilmen é permanente e constitui assimilação; os devilmen são a única espécie capaz de obliterar a existência de um Daema. A regeneração dos Daemas (§15.4) não se aplica aos obliterados pela assimilação. A regra narrativa não altera custos, requisitos de alvo ou fórmulas de combate.
@@ -3577,3 +3600,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-148 · 2026-11-28 (esclarecimento autoral) — ordem de `Tahorah` e veneno de Yoch — REGRA CONFIRMADA; NÃO IMPLEMENTADA.**
   Quando **Yoch, já infectado por `Tzara Esh`**, conjura **`Tahorah`**, o alvo recebe **primeiro a limpeza de todos os acúmulos anteriores de `VENO` e das demais condições negativas previstas**, e **por último `+1 VENO`** por conta de Tzaraat. Exemplos: **`0→1`, `1→1`, `5→1`, `10→1`**. Não há extensão dessa transmissão à mesma magia usada por outros conjuradores. A doença permanente Tzaraat não é eliminada por `Tahorah`, e Yoch continua imune a receber novos acúmulos. Não alterar custo, PP, demais ações, VFX ou código neste registro. Impacto: `docs/GDD.md` §13.3/Apêndice A, `docs/COMBAT_SPEC.md`, `docs/CANON_BOUNDARY.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`.
+
+- **D-149 · 2026-11-29 (definição autoral) — ZAHAV torna-se Golden; níveis de magia posteriores — CÂNONE DE OUTRAS ÉPOCAS, SEM MUDANÇA MECÂNICA EM EXODUS.**
+  Em épocas posteriores de Maesto, a técnica conhecida como **ZAHAV** passa a se chamar **Golden**, cuja finalidade é **melhorar o nível de uma magia**. A ciência mágica posterior classifica as magias em **cinco níveis**: **1 Inferior, 2 Intermediário, 3 Superior, 4 Absoluto e 5 Ritual**. **Em EXODUS essa ciência e suas distinções de nível ainda não existem**; não atribuir níveis formais, limiares ou progressão Golden a magias desta época. **Preservam-se** as características canônicas prévias de ZAHAV da D-118 no sistema de EXODUS (amplificação/evolução, ativação ainda pendente), sem equiparar automaticamente essas evoluções à taxonomia de cinco níveis. Os antigos intervalos quantitativos de tiers em `docs/MAESTO_UNIVERSE_AUDIT.md` ficam como referência de outra época, não homologada nesta D-149. Impacto: `docs/GDD.md` §9.3/Apêndice A; `docs/DECISIONS.md`; `docs/ANGEL_PRAYERS_AND_ZAHAV.md` §5; `docs/CANON_BOUNDARY.md`; `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2.
