@@ -111,6 +111,8 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 
 **D-146 — Tzaraat como ocorrência narrativa:** a entrada de habilidade acima precede a nova definição do criador. **Yoch é o segundo humano completamente infectado por Tzaraat (Herodes é o primeiro)**. Em Maesto, trata-se de uma magia **semelhante a Permavenom**, sem equivalência ou fórmula definida entre ambas. A condição narrativa é canônica, mas não foi autorizada a criação de skill, alteração de status, dano periódico ou aplicação automática desse efeito em combate. O nome **Tzaraat** foi usado pelo criador; a grafia **Tzara'at** permanece na entrada de vocabulário para preservar o histórico.
 
+**D-147 — Atualização de precedência (cânone narrativo e design de jogo):** **Tzaraat é a doença angelical constante e infinita que antecede Permavenom**, não apenas uma magia vagamente semelhante. **Gabriel infecta Yoch com a nova magia Tzara Esh** (queima, envenenamento permanente, pele branca como mármore e buraco na mão semelhante à marca da crucificação). Após isso, os **ataques, magias, curas e auxílios de Yoch aplicam +1 VENO em todos os alvos atingidos, inclusive aliados**, e Yoch se torna **imune a novos acúmulos de VENO** sem se curar de Tzaraat. A linhagem **Archangel** herda Tzaraat em versão menos infecciosa. **Tzara Esh** é nome de magia **confirmado em conceito**, sem custos, fórmula de dano, alcance ou VFX definidos; o catálogo anterior `Tzara'at` continua referência de nome, não nova skill implementada. A regra global de `VENO` da D-141 permanece vigente para os alvos envenenados. Ver `docs/GDD.md` §13.3.
+
 ---
 
 ## 6. Magias metafísicas (10 candidatos)
