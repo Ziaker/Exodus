@@ -99,8 +99,6 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 |---|---|---|---|---|
 | **Qelalah** | קְלָלָה | Maldição | Enfraquecimento geral. | Candidato |
 | **Tzara'at** | צָרַעַת | Afecção cutânea | Deterioração progressiva do corpo. | **Candidato como habilidade utilizável**; **Tzaraat é cânone narrativo de Maesto/EXODUS (D-146)**, com efeitos mecânicos ainda não especificados. |
-**D-146 — Tzaraat como ocorrência narrativa:** a entrada de habilidade acima precede a nova definição do criador. **Yoch é o segundo humano completamente infectado por Tzaraat (Herodes é o primeiro)**. Em Maesto, trata-se de uma magia **semelhante a Permavenom**, sem equivalência ou fórmula definida entre ambas. A condição narrativa é canônica, mas não foi autorizada a criação de skill, alteração de status, dano periódico ou aplicação automática desse efeito em combate. O nome **Tzaraat** foi usado pelo criador; a grafia **Tzara'at** permanece na entrada de vocabulário para preservar o histórico.
-
 | **Dever** | דֶּבֶר | Pestilência | Afecção persistente. | Candidato |
 | **Makkah** | מַכָּה | Golpe, praga | Dano acompanhado de condição negativa. | Candidato |
 | **Kaved** | כָּבֵד | Pesado | Redução de AGI. | Candidato *(par possível para `SNARE`/`SLOW` do Survival)* |
@@ -110,6 +108,8 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 | **Ra'av** | רָעָב | Fome | Drenagem de recursos. | Candidato *(par possível para `MIND DRAIN` do Survival)* |
 | **Tame** | טָמֵא | Impuro | Condição de impureza. | Candidato |
 | **Keliyah** | כְּלָיָה | Destruição, consumação | Deterioração extrema. | Candidato |
+
+**D-146 — Tzaraat como ocorrência narrativa:** a entrada de habilidade acima precede a nova definição do criador. **Yoch é o segundo humano completamente infectado por Tzaraat (Herodes é o primeiro)**. Em Maesto, trata-se de uma magia **semelhante a Permavenom**, sem equivalência ou fórmula definida entre ambas. A condição narrativa é canônica, mas não foi autorizada a criação de skill, alteração de status, dano periódico ou aplicação automática desse efeito em combate. O nome **Tzaraat** foi usado pelo criador; a grafia **Tzara'at** permanece na entrada de vocabulário para preservar o histórico.
 
 ---
 
