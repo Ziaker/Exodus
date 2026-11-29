@@ -1711,6 +1711,17 @@ Pássaros tier 2 e 3 mantêm mais capacidades e anatomia animalescas e conseguem
 
 **Precedência e limites:** esta decisão confirma oito Daemas de inspiração egípcia e a centralidade de Anúbis, superando a antiga natureza hipotética e a regra geral de baixa relevância da D-127 nesses pontos. Não define os demais nomes de anjos/Daemas, não cria habilidades de combate, não acrescenta cenas ao roteiro do prólogo e não altera automaticamente os sistemas de party, dungeons, teleporte, raça ou VFX.
 
+### 15.7 D-151 — Numerologia de Maesto e possibilidade narrativa de Unas — **CONFIRMADO / HIPÓTESE AUTORAL**
+
+**Motivos estruturais do universo de Maesto (confirmados):**
+
+- Os números **8 e 4** têm importância recorrente. O símbolo de Maesto é semelhante a uma **flor de cangaceiro**; a forma do oito/infinito evidencia a importância do 8 para o universo. Não foi especificada uma geometria ou arte final do símbolo nesta decisão.
+- A grande maioria dos conceitos fundamentais recorre ao valor **8**; exemplos do diretor: **8 anos, 8 dias, 8 segundos, 8 ações**. O ciclo de regeneração dos Daemas de oito dias (D-128) é um caso já definido. Isso é uma convenção autoral recorrente, não uma regra de que todo valor do jogo deva ser oito.
+- Seres considerados importantes na história de cada narrativa do universo **normalmente** possuem nomes de **4 letras**; é uma tendência, não uma obrigação de renomear personagens existentes.
+- Combinações elementais normalmente ocorrem em **duplas**, com nomes elementais de **4 letras** cada. Magos normalmente se aperfeiçoam e usam **dois elementos** em seus kits de habilidades, perfazendo **8 letras**. Essa convenção geral do universo não cria um teto mecânico, não modifica kits já aprovados e não antecipa a classificação científica de eras posteriores nem reintroduz afinidades em EXODUS.
+
+**Possibilidade narrativa de Anpu e Unas (não consolidada):** um dos motivos para **Anpu (Anúbis, já aliado canônico pela D-144)** integrar a equipe pode estar relacionado à possibilidade de **Deviron também ser Unas**. O diretor usou a grafia Anpu nesta formulação; não determinou que Anúbis deva ser substituído em todos os documentos. A identidade Unas, sua relação cronológica com Deviron e a motivação específica de Anpu continuam abertas. O Hino Canibal dos Textos das Pirâmides (fórmulas 273–274) é a referência mitológica em discussão, não um evento canônico de Maesto. Não estabelecer reencarnação, memória, profecia, identidade alternativa, nome verdadeiro ou cenas sem confirmação adicional.
+
 ---
 
 ## 16. Regiões, ambientes e level design — **PENDENTE**
@@ -3607,3 +3618,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-150 · 2026-11-29 (correção autoral da D-149) — quatro níveis de magia; Ritual é categoria distinta — CÂNONE DE MAESTO POSTERIOR, NÃO ALTERA EXODUS.**
   A escala científica futura de magia tem **quatro níveis**, em progressão **1 Inferior → 2 Intermediário → 3 Superior → 4 Absoluto**. **Absoluto é o último nível de evolução mágica.** **Ritual não é o quinto nível e não evolui de Absoluto:** destina-se às **invocações e a outras práticas que envolvem rituais**. A técnica **ZAHAV** passa a ser chamada **Golden** em épocas posteriores e permite **melhorar o nível de uma magia**, dentro da classificação que termina em Absoluto; não se determinou fórmula, custo, frequência ou condições. **Em EXODUS não existe essa ciência de classificação**, e o sistema ZAHAV da D-118 continua válido sem alteração de custo, nome ou efeitos. **Precedência:** a D-150 corrige a D-149 nos pontos em que esta listava Ritual como nível 5, sem apagar o registro histórico da D-149. Os intervalos antigos em `docs/MAESTO_UNIVERSE_AUDIT.md` §4.2 não são aprovados. Impacto: `docs/GDD.md` §9.3/Apêndice A, `docs/DECISIONS.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/CANON_BOUNDARY.md`, `docs/MAESTO_UNIVERSE_AUDIT.md`.
+
+- **D-151 · 2026-11-29 (lore do criador) — números 4/8, simbolismo, nomes e duplas elementais; hipótese Anpu/Unas.**
+  **CONFIRMADO:** 4 e 8 são motivos recorrentes de Maesto; o símbolo lembra uma flor de cangaceiro, com o oito/infinito evidenciando o 8. A grande maioria dos conceitos tem o 8 como valor estrutural (ex.: 8 anos/dias/segundos/ações). Seres importantes de cada narrativa normalmente têm nomes de 4 letras; combinações elementais normalmente são duplas de nomes de 4 letras; magos geralmente se aperfeiçoam e usam dois elementos no kit, totalizando 8 letras. **HIPÓTESE AUTORAL:** um motivo para Anpu (Anúbis) integrar a equipe pode estar ligado à possibilidade de Deviron também ser Unas. Não se confirma essa identidade, o motivo exato nem uma renomeação global. Não altera regras mecânicas, kits ou assets. Impacto: `docs/GDD.md` §15.7 e Apêndice A, `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md`, `docs/MAESTO_UNIVERSE_AUDIT.md`.

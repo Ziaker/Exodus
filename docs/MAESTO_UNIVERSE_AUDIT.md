@@ -37,6 +37,8 @@ Durante a auditoria, diversos termos homônimos ou obras paralelas apareceram na
 ## 2. Cosmologia, THÉOS (Maesto), Tempo e Planos
 
 ### 2.1 Maesto (THÉOS) e o motivo cósmico do número 8
+
+**Atualização autoral D-151 (2026-11-29):** os números 4 e 8 são motivos estruturais confirmados. O símbolo de Maesto lembra uma flor de cangaceiro, e o oito/infinito evidencia a importância do 8. A maior parte dos conceitos fundamentais recorre a esse valor (8 anos, dias, segundos, ações); seres importantes de cada narrativa normalmente têm nomes de 4 letras. A confirmação é da convenção geral, não de todos os exemplos históricos nem da aparência exata do símbolo a seguir. Ver GDD §15.7.
 - **Design simbólico e base de Maesto** (`13–14/01/2024`) `[NOVO / CANDIDATO]`: forma construída simbolicamente por **8 linhas**, capa com o símbolo `8 / ∞`, 4 dedos, silhueta levemente robusta. Viaja em um **Cometa** (interior branco plano, janela panorâmica e uma pequena TV antiga no chão) junto aos **Regentes (Rulers) do universo** (nota em `07/06/2024` cogitando incluir um Regente de perfil tipo Nyarlathotep).
 - **O número 8 como lei estrutural recorrente** (`2024–2025`) `[RE-DOCUMENTAR / AMPLIAR]`:
   - 8 linhas no design de Maesto e nos símbolos dos elementos (`24/09/2024`);
@@ -125,6 +127,8 @@ Esta é a área com o **maior volume de conteúdo novo** ausente de `docs/plans/
   - **Pessoa gramatical define a raridade:** 3ª pessoa (`O magista`, `O lutador`, `O psíquico`) = habilidade genérica; 1ª pessoa = habilidade única de personagem (ex.: *Shock-mate!!!* do Warlock); `Discípulo de` / `Usuário de` = habilidade de mestre ou relíquia.
 
 ### 4.3 Regras Gerais dos Elementos
+
+**Atualização autoral D-151 (2026-11-29):** combinações de elementos normalmente ocorrem em duplas com nomes de 4 letras cada; magos geralmente se aperfeiçoam e usam dois elementos no próprio kit, totalizando 8 letras. A convenção não confirma o método histórico de desbloqueios, nem define um máximo absoluto de elementos ou novas regras para EXODUS. Ver GDD §15.7.
 - **Afinidade hereditária** (`18/11/2023`, `20/08/2025`) `[NOVO / CANDIDATO]`: descendentes de usuários de um elemento aprendem-no com mais facilidade.
 - **2 Elementos Iniciais + Enhances + Mestres de 4 Letras** (`29/05/2025`) `[RE-DOCUMENTAR / AMPLIAR]`: personagens começam com **2 elementos**; elementos adicionais são destravados via **Enhances**, entrada em facção (4 skills evoluíveis) ou **mestres com nomes de 4 letras** (regra oculta: `Tosh`/Azulmagia → `CELL`, `Thon` → `SMOK`, `Neva` → `EMOT`, `Onai`, etc.). Facções focadas num sub-elemento também podem usar seu elemento-pai.
 - **Proficiência `0–8` e habilidades híbridas** (`MAESTO.xlsx`, `12/04/2024`, `30/05/2024`) `[RE-DOCUMENTAR / AMPLIAR]`: a proficiência em `Ofensiva / Defensiva / Utilitária / Suportiva` indica quantidade/potência das referências catalogadas (`0` não proíbe inventar uma skill). Habilidades podem combinar **2 categorias** e **2 elementos**.
