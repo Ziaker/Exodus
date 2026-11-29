@@ -46,6 +46,23 @@
 - Mapeamento dos `.rvdata`: `MaxHP→HP`, `MaxMP→EN`, `ATK→ATK`, `DEF→DEF`,
   `MAT→MAK`, `MDF→MEF`, `LUK→AGI`.
 
+### D-147 — ES, Tzara Esh e acúmulos de VENO — **DESIGN CONFIRMADO; NÃO IMPLEMENTADO**
+
+**Escudo Mágico (`ES`):** novo sistema de combate pretendido para **Daemas**, incluindo **anjos e entidades egípcias (Anúbis)**. Seres comuns da época de EXODUS não dispõem dessa via de acesso à magia; não aplicar `ES` automaticamente a Yoch. `ES` é **vida extra regenerável**, distinta de HP e do escudo anti-status `Haganah`.
+
+- O dano recebido consome `ES` antes de atingir HP. **No golpe que quebra ES, o dano excedente é integralmente dissipado e não reduz HP.** Exemplo aprovado: `20 ES` recebendo golpe de `30 dano` => `ES = 0` e `HP não reduzido pelo excesso`.
+- A **quebra** também faz o portador **perder metade de sua EN**. **Sem definição adicional:** base (EN restante ou máxima), arredondamento e instante da cobrança.
+- **ES só se regenera quando restam mais de 70% de EN**; o caso de 70% exatos não satisfaz o critério. O diretor afirma que ES regenera analogamente à EN, mas **não atribuiu taxa**, instante ou fórmula, nem especificou a relação da regeneração com a recuperação automática de `20%` da EN já existente. Não inferir que ambos regeneram o mesmo percentual.
+- **PENDENTES:** ES máximo/inicial por espécie, inclusão ou não em `SP_base`, barras/cartões HUD, interação com outros escudos, dano contínuo e tipos de ataque, prioridade, redirecionamento, regras de desbloqueio e armazenamento. O código atual consultado em `scripts/core/battle_unit.gd` não foi alterado nesta decisão; **nenhum `ES` jogável foi verificado como implementado**.
+
+**Tzara Esh / Tzaraat / transmissão de veneno por Yoch:**
+- **Gabriel** usa **`Tzara Esh`** contra Yoch, causando queima e **infecção permanente por Tzaraat** (doença angelical infinita, antecedente de `Permavenom`). A cena deixa Yoch branco como mármore e com um buraco na mão, conforme `docs/GDD.md` §13.3. **Ficha de Tzara Esh, dano inicial, custos, alcance e VFX estão pendentes.**
+- Depois do evento, **cada ataque ou conjuração de Yoch, inclusive curas e magias de auxílio**, acrescenta **+1 `VENO` em cada alvo atingido/afetado**. Os efeitos anteriores da ação continuam, e o aliado **pode receber veneno ao ser curado ou auxiliado**. **Yoch é imune ao recebimento de novos acúmulos de `VENO`**, sem ser curado de Tzaraat.
+- Aplicar a regra global de `VENO` da **D-141** ao contador dos alvos: `VENO` é permanente até `Tahorah`/limpeza, acumula e causa **1 dano por acúmulo a cada ação**. **Tzaraat não é o contador `VENO`** e não pode ser presumida removível por `Tahorah`. Regras de multi-hit, timing frente a cura/limpeza, ativação por acerto/efeito, proteção/imunidade e interações com `ES` ainda pendem de contrato.
+- **Não** alterar `PrayerBook`, custos em PP, fórmulas já vigentes, efeitos-base das rezas ou propriedades existentes de veneno nesta entrega documental. **Status de implementação: não realizada.**
+
+---
+
 ### D-025 (Rodada 8, 5E) — atributos iniciais (design aprovado; não implementado)
 
 - **Todos os personagens e inimigos:** atributos básicos
