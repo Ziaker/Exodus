@@ -142,6 +142,8 @@ Todas as 4 magias genéricas base seguem o padrão enxuto de EXODUS (**1 efeito 
 
 ### 5.1 Regras Canônicas dos Status Atualizados (`D-141`)
 - **`VENO` (Veneno):** permanente até ser dissipado/curado (**removido normalmente por `Tahorah`/`cleanse_all`** e limpezas de status negativos; `Permavenom` permanece exceção narrativa futura); outras fontes novas de veneno acumulam no mesmo contador (`venom_stacks`); dispara em **todo tipo de ação** (compasso global de ações) causando **`1` de dano base + `1` por acúmulo adicional** (`dano = venom_stacks`).
+  - **D-147 — fonte especial:** depois de receber **`Tzara Esh`** de Gabriel, **Yoch aplica +1 acúmulo de `VENO` em todo alvo afetado por seus ataques e magias, inclusive as curas e auxílios dirigidos a aliados**. **Yoch não recebe novos acúmulos de `VENO`**, mas a infecção **Tzaraat** permanece indefinidamente. **Tzaraat é antecedente de Permavenom, e não o próprio contador `VENO`**. Esta nota não muda a duração, a fórmula ou a limpeza geral de `VENO` (D-141), não cria magia egípcia nem muda o VFX; ordenação com cura/limpeza e disparos por multi-impacto permanecem pendentes e ainda não implementados.
+
 - **`CHILL` (Geada):** reduz **`2 AGI` por acúmulo**, acumulável infinitamente (piso efetivo de `AGI >= 1` no motor para preservar a fórmula de velocidade da barra `D-049`), com duração de **`1 round`** (substitui o antigo `−25%` de dano por 2 rodadas).
 - **`SLOW` (`Seret`):** realiza ação por último na fila de turnos, independente da `AGI` (regra já implementada em `BattleState` pela `D-106`, aplicada por `Seret` com **45% de chance**).
 - **`Hapi` (Remoção de buff):** remove `1` buff positivo do alvo — escolhendo **o maior** (maior magnitude/estágio) **ou o último aplicado**.
