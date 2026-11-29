@@ -1462,6 +1462,26 @@ Valores e regras técnicas em `docs/COMBAT_SPEC.md` §Reza.
 
 ---
 
+
+### 9.2 D-147 — Pontos de conjuração e Escudo Mágico (ES) — **DESIGN CONFIRMADO; IMPLEMENTAÇÃO PENDENTE**
+
+**Pontos de conjuração (cosmologia de Maesto):**
+- São **aberturas microscópicas** em regiões do corpo por onde a energia mágica própria é liberada para o exterior. **Abrem-se quando o ser aprende magia controlando a própria energia**. Não pressupor furos visíveis ou órgãos adicionais além da descrição autoral.
+- Um ser normalmente possui **dois pontos**, principalmente **nas mãos**. Existem casos raros de **mais de dois** pontos e casos raros de pontos fora das mãos, como **costelas, bochechas, pés e costas**. A existência de um ponto nessas regiões não estabelece automaticamente uma habilidade de combate.
+- Em épocas mais recentes de Maesto, normalmente se aprende magia ao liberar o **Escudo Mágico**. **Na época de EXODUS essa via não existe entre os seres comuns**, que ficam mais vulneráveis à magia; **os Daemas são exceção**, incluindo anjos e entidades egípcias, que **possuem acesso a ES**. **Anúbis tem ES**.
+
+**Escudo Mágico — `ES` (novo sistema de combate determinado pelo criador, ainda não verificado como implementado):**
+- `ES` é uma **reserva defensiva adicional ao HP**, uma espécie de **vida extra**, e **se regenera**, analogamente à EN. O valor inicial/máximo de ES e a **quantidade/frequência de sua regeneração** não foram especificados.
+- Enquanto `ES` estiver protegendo o portador, o dano recebido é consumido pelo escudo. **Ao quebrar, o ES dissipa todo o dano do golpe que o quebrou, inclusive seu excedente; o HP não recebe o restante.** Exemplo confirmado: **30 de dano** contra **20 ES** causa a quebra dos **20 ES**, sem dano remanescente de **10 HP**.
+- A **quebra do ES** também faz o portador **perder metade de sua EN**. O diretor não especificou se a base é EN atual ou máxima, nem arredondamento, prioridade em relação a outros efeitos simultâneos ou evento exato da perda.
+- **Regeneração de ES somente quando resta mais de 70% da EN** do portador; `70%` exatos **não bastam**. A referência operacional (EN atual em relação ao máximo) e a regra de arredondamento/instante da verificação ainda precisam ser formalizadas antes da implementação.
+- O sistema **deve existir no jogo** para os portadores definidos, mas a documentação/código consultados **não comprovam que esteja implementado**: a ficha de combate atual enumera HP/EN sem ES. Não adicionar valores, barras, fórmulas, escudos a humanos, importação de ES para Yoch ou condições de dano ausentes do enunciado. **Não confundir** ES com o escudo temporário `Haganah`, que protege contra condições de status (D-048).
+- Permanecem pendentes o momento do dano absorvido/da regeneração, aplicação a danos contínuos e estados de status, a representação de ES no HUD, a base da penalidade de EN, valores iniciais e os efeitos de outras proteções ou reações. A regra narrativa não altera automaticamente `scripts/core/battle_unit.gd` ou `docs/COMBAT_SPEC.md`.
+
+**Rastreabilidade:** `docs/MAESTO_UNIVERSE_AUDIT.md` §4.1 já registrava os pontos de conjuração e o escudo mágico em outras épocas como referências; **D-147** define sua aplicação e limites na era de EXODUS, substituindo apenas os aspectos explicitamente esclarecidos. A regra D-141 de `VENO` é mantida separada de ES.
+
+---
+
 ## 10. Absorção e progressão sem níveis — **CONFIRMADO (conceito)**
 
 **Lore (D-128):** a absorção dos devilmen é permanente e constitui assimilação; os devilmen são a única espécie capaz de obliterar a existência de um Daema. A regeneração dos Daemas (§15.4) não se aplica aos obliterados pela assimilação. A regra narrativa não altera custos, requisitos de alvo ou fórmulas de combate.
@@ -1539,6 +1559,26 @@ Fallen tem identidade definida pela D-126 (§15); THÉOS é Maesto, o criador, c
 
 
 ---
+
+
+### 13.3 D-147 — Tzara Esh, Yoch, linhagem Archangel e forma Daemonita — **CÂNONE NARRATIVO; MECÂNICAS NOVAS NÃO IMPLEMENTADAS NESTA ETAPA**
+
+**Doença e acontecimento com Gabriel**
+- **Tzaraat é uma doença angelical constante e infinita, e o antecessor de Permavenom** no universo de Maesto. **D-147 esclarece a D-146:** não se trata apenas de duas magias semelhantes sem relação definida. O registro histórico de Herodes como primeira vítima de Permavenom em documentos antigos permanece como testemunho da versão anterior, **sem apagar o novo elo de ancestralidade**; a cronologia exata entre sua infecção e os nomes usados para as doenças ainda não foi descrita.
+- **Gabriel infecta Yoch por meio de uma magia nova chamada `Tzara Esh`**, que **o queima** e lhe causa **envenenamento permanente** no jogo. O evento torna a **coloração de Yoch branca, como mármore**, e **abre um buraco em sua mão**, semelhante à marca da mão de Jesus crucificado. A mão afetada, a cena, os valores de dano e custos de `Tzara Esh` não foram definidos. `Tzara Esh` é nova magia **nomeada e aprovada em conceito**, não implementada nem com ficha mecânica completa.
+- **Yoch passa a transmitir veneno por tudo o que atinge:** cada **ataque** e cada **magia conjurada por ele**, **inclusive magias de cura e auxílio**, **aplica +1 acúmulo de `VENO` no ser atingido/beneficiado**. Isso inclui **aliados** afetados por magias benéficas; não restringir o efeito a habilidades ofensivas. Convivem o **efeito original** da ação e a **aplicação de veneno**. Para ações com múltiplos alvos/impactos, prevenção/escudos, limpeza de status, cura e efeitos que não tocam um ser, o instante e a quantidade de aplicações por resolução **permanecem pendentes**.
+- **Yoch é imune a receber novos acúmulos de veneno (`VENO`)** após a infecção. **A infecção permanente por Tzaraat é distinta do contador `VENO`**: a imunidade a acúmulos não significa que a doença angelical desaparece. A D-141 define `VENO` como acúmulo permanente até limpeza normal, com **dano por ação = número de acúmulos**; não reescrever essa regra global nem presumir que `Tahorah` cure Tzaraat.
+
+**Herança Archangel / Tzaratianos**
+- **A família Archangel**, iniciada por Yoch (D-146), **herda Tzaraat** em épocas posteriores, **de maneira menos infecciosa**. Seus descendentes apresentam **traços angelicais** e podem **conjurar asas de energia mágica**. Não se definiram grau de hereditariedade, presença obrigatória das asas ou como a redução da infecciosidade funciona.
+- A **magia dos Tzaratianos é branca, independentemente do elemento utilizado**. Essa é uma propriedade de manifestação mágica da forma/linhagem, sem revogar automaticamente a regra D-113 dos efeitos de prece compostos por letras hebraicas nem as normas dos VFX egípcios D-140.
+
+**Forma Daemonita — contraponto**
+- A **forma Daemonita** é o **equivalente oposto** à forma/manifestação angelical associada a Tzaraat. Surge quando um ser faz **invocações incorretas de Daemas** ou quando **sobrepuja a assimilação realizada por um Devilman**. Não presumir que seja uma raça distinta, uma condição disponível a todos ou que toda invocação incorreta a produza necessariamente sem detalhamento adicional.
+- As **marcas Daemonitas** são **laços pretos que cobrem pontos do corpo**, alcançando **beiço/lábio e nariz**, e **afetam os pontos de conjuração** do portador. A **magia conjurada por um Daemonita é preta independentemente do elemento utilizado e é mais forte**; a intensidade desse aumento, sua fórmula, contrapartidas e VFX específicos **não estão definidos**.
+- A existência dessas formas no universo de Maesto **não determina participação obrigatória ou uma transformação jogável na campanha EXODUS**.
+
+**Integração com sistemas anteriores:** `Tzara Esh` e a transmissão de `VENO` por Yoch são definições de **design para o jogo**, ainda **não implementadas nesta entrega documental**. Preservar as fichas das rezas D-048/D-118 e os custos atuais de PP até novo contrato; a D-146 continua definindo que Yoch usa EN própria **na lore** sem uma barra de EN jogável. A atribuição de fogo a Gabriel (D-128) é preservada.
 
 ## 14. Narrativa, história, temas e estrutura dramática — **PENDENTE além da premissa**
 
@@ -3530,3 +3570,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-146 · 2026-11-28 (nova lore do criador) — Yoch, Tzaraat, Archangel e distinção entre Reza e magia própria — CÂNONE NARRATIVO; MECÂNICAS NÃO ALTERADAS.**
   Yoch é o **originador da família Archangel**, o **segundo humano completamente infectado por Tzaraat**, depois de **Herodes**, cuja sobrevivência demanda **curas constantes por sacerdotes**. Tzaraat é uma magia de Maesto **semelhante** a `Permavenom`, não declarada idêntica; o histórico de Herodes como primeira vítima de Permavenom é preservado e a relação entre ambas permanece pendente. Yoch já é um **mago real**, mesmo **sem Escudo Mágico**: a harmonia entre **corpo, espírito e mente** libera energia mágica própria, fato que **ele desconhece**. **Reza** é intermediação do pedido de um fiel, energizada pelo **Daema detentor da prece**; **magia verdadeira** utiliza energia oriunda do próprio ser. Após a **absorção de um anjo por Deviron**, as preces fornecidas por esse anjo deixam de funcionar para outros humanos que delas dependem; **Yoch continua conjurando**, pois já utiliza sem perceber a própria **EN**. Seu eventual acesso **explícito/mecânico a EN no futuro é apenas possibilidade**, sem decisão de fase, recurso, custo ou HUD; manter **PP como recurso jogável atual** (D-048/D-118). Não modificar regras nem implementar falha de conjuração sem contrato posterior. Impacto: `docs/GDD.md` §§9.1/13.2/Apêndice A; `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/MAGIC_VOCABULARY_BACKLOG.md`.
+
+- **D-147 · 2026-11-28 (definição autoral) — Tzara Esh, Tzaraat, Archangel, Daemonita, pontos de conjuração e ES — CÂNONE/DESIGN CONFIRMADO; NÃO IMPLEMENTADO NESTA ENTREGA.**
+  **Tzaraat** é doença angelical **constante e infinita**, **antecessora** de `Permavenom` (refina D-146). **Gabriel** infecta **Yoch** usando a nova magia **`Tzara Esh`**: queima, envenenamento permanente, pele **branca como mármore** e **abertura na mão** semelhante à marca da crucificação de Jesus. Depois do evento, **todos os ataques e magias de Yoch**, **inclusive cura e suporte sobre aliados**, acrescentam **+1 acúmulo de `VENO` em quem for atingido**, e Yoch se torna **imune a novos acúmulos de veneno**, mantendo a infecção Tzaraat. Descendentes **Archangel** herdam forma **menos infecciosa** de Tzaraat, traços angelicais e capacidade de manifestar **asas de energia**; magia de **Tzaratianos é branca** em qualquer elemento. **Daemonita**, forma oposta, advém de invocação incorreta de Daema ou superação da assimilação por Devilman: **laços pretos** por pontos do corpo, lábio e nariz, afetando **pontos de conjuração**; magia **preta** em qualquer elemento e **mais forte** (aumento numérico pendente). Pontos de conjuração são **aberturas microscópicas** por onde sai a magia própria, que se abrem ao aprendê-la: geralmente **duas nas mãos**, raramente mais ou em **costelas, bochechas, pés, costas**. Em eras posteriores aprende-se magia normalmente liberando o **Escudo Mágico (ES)**, inexistente como caminho de acesso para seres comuns na era EXODUS; **Daemas, inclusive anjos e entidades egípcias como Anúbis, possuem ES**. **ES é reserva adicional de HP regenerável**, absorve a totalidade do golpe que o quebra, **sem dano excedente ao HP** (20 ES vs 30 dano => quebra sem perda de HP), sua quebra **retira metade da EN**, e **só regenera com mais de 70% de EN restante**. Valores, cadência, arredondamentos e integração com sistemas do jogo são pendentes. Impacto: `docs/GDD.md` §§9.2/13.3/Apêndice A, `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md`, `docs/MAGIC_VOCABULARY_BACKLOG.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`. **Nenhum código, VFX ou teste alterado**.
