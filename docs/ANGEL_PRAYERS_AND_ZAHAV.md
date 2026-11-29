@@ -70,6 +70,8 @@
 
 ## 5. Sistema `ZAHAV` (Evolução e Amplificação Mágica)
 
+> **D-149 — nomenclatura e ciência de épocas posteriores:** Em era futura de Maesto, **ZAHAV passa a se chamar Golden**, técnica de **melhoria do nível de magia**. A futura ciência distingue **1 Inferior · 2 Intermediário · 3 Superior · 4 Absoluto · 5 Ritual**. **Essas cinco classificações não existem em EXODUS** e não se aplicam às skills abaixo, que conservam as regras de amplificação/evolução ZAHAV aprovadas na D-118. Não atribuir nível às magias deste jogo, nem mudar o acionamento, custo, bônus, versões evoluídas ou VFX sem nova decisão. O funcionamento de Golden na escala futura não foi especificado além de sua finalidade.
+
 * **Canonicidade e disponibilidade:** **ZAHAV** é **canônico**, porém **não está presente no jogo até a metade da campanha**.
 * **Quem tem acesso:** **Anjos** e **inimigos de elite** têm acesso a Zahav. **Inimigos normais, humanos e maziks não** têm acesso. *(O jogador adquire acesso a partir da metade do jogo.)*
 * **Acionamento:** segurando o botão **`A`**.
