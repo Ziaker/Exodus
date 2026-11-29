@@ -26,6 +26,7 @@ Este documento separa de forma explícita o que pertence ao **jogo principal (ca
   * **6 magias de Anjos** (EN para anjos; Yoch aprende em PP ao derrotar um anjo): `Ur Esh`, `Seraf`, `Nitzotz`, `Esh Ochelet`, `Esh Sinai`, `Gever`.
   * **6 skills de Gabriel:** `Angel Hug`, `God's Message`, `Hasneh Habo'er`, `Adin` → `Adina` → `Adinut`.
   * **Regra `IMEDIATO`** (resolve ao anunciar, sem reação) e **sistema `ZAHAV`** (metade do jogo; botão `A`; +2 estágios de dano e +20% chance de efeito por 20 SP após concluir; evolução com nome dourado; acessível a Anjos e elites).
+* **D-149 — Golden e tiers posteriores (escopo temporal):** em época posterior de Maesto, a técnica **ZAHAV** recebe o nome **Golden** e é usada para **melhorar o nível de uma magia**; a ciência futura diferencia **1 Inferior, 2 Intermediário, 3 Superior, 4 Absoluto e 5 Ritual**. **EXODUS ainda não possui essa ciência nem a classificação de cinco níveis**; **ZAHAV da D-118 continua a existir como regra própria de amplificação/evolução em EXODUS**, com a ativação ainda pendente, sem ter suas skills, custos, bônus, acesso ou VFX reclassificados como Golden. O mecanismo detalhado da melhora de nível nas eras posteriores não foi definido. Ver GDD §9.3.
 * **VFX canônicos (`D-052`, `D-113`):** absorção em letras hebraicas (`absorb_vfx.gd`) e **regra obrigatória de VFX 100% letras hebraicas** para todas as rezas ([`docs/PRAYER_VFX_RULE.md`](PRAYER_VFX_RULE.md), `pray_fx.gd`).
 
 ### 1.3 Skills canônicas do Prólogo e Expansões Canônicas (`D-050`, `D-117`, `D-124`, `D-131`, `D-139`)
