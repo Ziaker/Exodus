@@ -118,6 +118,8 @@ Esta é a área com o **maior volume de conteúdo novo** ausente de `docs/plans/
 - **Velocidades e Tiers de Poder** (`08/04/2024`) `[OUTRA ERA / GOETIA]`:
   - **Velocidade:** `Charge < Normal < Nimble < Burst < Instant >< Ambush`.
   - **Tiers de Poder:** `T1 (0–2) Inferior` · `T2 (3–5) Intermediária` · `T3 (6–7) Superior` · `T4 (8–9) Absoluta` · `T5 (10) Ritual`.
+  - **Atualização canônica D-149 (2026-11-29; distinção de eras):** o diretor confirma que em Maesto posterior existe uma **ciência de cinco níveis de magia**, numerados **1 Inferior, 2 Intermediário, 3 Superior, 4 Absoluto, 5 Ritual**, e que a técnica inicialmente chamada **ZAHAV** recebe posteriormente o nome **Golden**, para **melhorar o nível de uma magia**. **Na época de EXODUS, essa classificação científica ainda não existe;** não classificar suas magias nesses cinco níveis. Os **intervalos entre parênteses** no registro histórico acima (0–2, 3–5, 6–7, 8–9, 10) **não foram ratificados na D-149** e permanecem referência antiga de outra era, não fórmulas do jogo. A amplificação/evolução ZAHAV de EXODUS (D-118) permanece conforme especificada, sem reinterpretação retroativa como mudança de tier.
+
 - **Formato canônico de escrita de habilidades** (`22/08/2025`) `[NOVO / CANDIDATO]`:
   - 3 parágrafos: **Condição**, **Descrição**, **Efeito** + lista/FAQ de exceções.
   - **Pessoa gramatical define a raridade:** 3ª pessoa (`O magista`, `O lutador`, `O psíquico`) = habilidade genérica; 1ª pessoa = habilidade única de personagem (ex.: *Shock-mate!!!* do Warlock); `Discípulo de` / `Usuário de` = habilidade de mestre ou relíquia.
