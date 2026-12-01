@@ -40,7 +40,7 @@ const DESCRIPTIONS := {
 	MANUAL: "Full player control (rhythm bar and reactions).",
 	BALANCED: "Adapts between emergency heals, support, and attacks.",
 	ATTACK: "Focuses on highest damage and offensive skills/prayers.",
-	SPARE: "Non-lethal hits (leaves foes at 1 HP); PASSes when all are at 1 HP.",
+	SPARE: "Non-lethal hits (leaves foes at 1 HP); assists or RESTs when all are at 1 HP.",
 	HEAL: "Prioritizes healing, cleansing, and keeping PP/EN stocked.",
 	SUPPORT: "Prioritizes ally buffs and enemy debuffs.",
 	DEFEND: "Focuses on self-defense, REST, DEFEND, and saving acts.",
@@ -334,7 +334,7 @@ static func choose_action(profile: String, unit: BattleUnit, allies: Array, foes
 		return {"kind": "pass"}
 	match profile:
 		SPARE:
-			return _choose_spare(unit, foes, temperament, silenced)
+			return _choose_spare(unit, allies, foes, temperament, silenced)
 		HEAL:
 			return _choose_heal(unit, allies, foes, temperament, silenced)
 		SUPPORT:
@@ -349,10 +349,19 @@ static func choose_action(profile: String, unit: BattleUnit, allies: Array, foes
 
 # ------------------------------------------------------------------ Perfis
 
-static func _choose_spare(unit: BattleUnit, foes: Array, temperament: String, silenced: bool) -> Dictionary:
+static func _choose_spare(unit: BattleUnit, allies: Array, foes: Array, temperament: String, silenced: bool) -> Dictionary:
 	var target := pick_foe(foes, temperament, true)
 	if target == null:
-		return {"kind": "pass"}
+		var heal_act := _try_heal_ally(unit, allies, foes, silenced, 0.75)
+		if not heal_act.is_empty():
+			return heal_act
+		var cleanse_act := _try_cleanse(unit, allies, foes, silenced)
+		if not cleanse_act.is_empty():
+			return cleanse_act
+		var buff_act := _try_ally_buff(unit, allies, foes, silenced)
+		if not buff_act.is_empty():
+			return buff_act
+		return {"kind": "rest"}
 	var acts := unit.acts_available
 	var best_skill := &""
 	var best_score := 0.0

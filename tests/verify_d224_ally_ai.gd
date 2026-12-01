@@ -109,11 +109,20 @@ func _test_pure_profiles_and_migration() -> void:
 	_check(String(act.get("kind")) == "skill" and act.get("skill") == &"lunge" and act.get("target") == foe15,
 			"SPARE picks non-DoT attack on >1 HP foe and ignores 1 HP foe (%s)" % str(act))
 	var act_only1 := AllyAI.choose_action(AllyAI.SPARE, u, [u], [foe1], "brute", false, false)
-	_check(String(act_only1.get("kind")) == "pass", "SPARE returns PASS when only 1 HP foes remain (%s)" % str(act_only1))
-	# Mesmo que um taunter esteja com 1 HP, SPARE faz PASS
+	_check(String(act_only1.get("kind")) == "rest", "SPARE returns REST when only 1 HP foes remain and no assist applies (%s)" % str(act_only1))
+	# Com todos a 1 HP, se puder auxiliar (ex.: curar/buffar o jogador), auxilia antes de dar REST
+	var player_hurt := _unit(&"fallen", 5, 50, 10, 10, true)
+	player_hurt.is_fallen = true
+	var yoch_sp := _unit(&"yoch", 50, 50, 10, 10, true)
+	yoch_sp.start_praying(4)
+	yoch_sp.set_meta("spells", ["refuah", "haganah"])
+	var act_assist := AllyAI.choose_action(AllyAI.SPARE, yoch_sp, [player_hurt, yoch_sp], [foe1], "balanced", false, false)
+	_check(String(act_assist.get("kind")) == "prayer" and act_assist.get("pray") == PrayerBook.REFUAH and act_assist.get("target") == player_hurt,
+			"SPARE prioritizes assisting/healing injured player when foes are at 1 HP (%s)" % str(act_assist))
+	# Mesmo que um taunter esteja com 1 HP, SPARE não ataca (faz REST se não há auxílio)
 	foe1.add_status(&"taunt", 1)
 	var act_taunt1 := AllyAI.choose_action(AllyAI.SPARE, u, [u], [foe15, foe1], "brute", false, false)
-	_check(String(act_taunt1.get("kind")) == "pass", "SPARE passes if active taunter is already at 1 HP")
+	_check(String(act_taunt1.get("kind")) == "rest", "SPARE RESTs instead of hitting an active taunter already at 1 HP")
 
 
 # ------------------------------------------------------------------ Exemplo exato do autor: 15 HP - 18 dmg -> 14 dealt, 1 HP
@@ -166,13 +175,35 @@ func _test_battle_spare_flow() -> void:
 	_check(foe.burns.is_empty(), "SPARE never applies burn DoT from heat_wave")
 	_check(BattleUnit.enemy_hp_floor == 0, "enemy_hp_floor is cleanly reset to 0 after _auto_turn")
 	var log_text := "\n".join(b.log_history)
-	_check(log_text.contains("(AUTO)") and log_text.contains("[SPARE]") and log_text.contains("passes the turn"),
-			"After reaching 1 HP with acts remaining, SPARE PASSes automatically")
+	_check(log_text.contains("(AUTO)") and log_text.contains("[SPARE]") and log_text.contains("rests") and ally.acts_available == 0,
+			"After reaching 1 HP with acts remaining, SPARE RESTs and stores remaining acts")
+	# SPARE Yoch com todos os inimigos a 1 HP auxilia o jogador (cura/buff) e depois RESTa sem matar
+	var sp_yoch := SurvivalAllies.yoch_member("sp_yoch")
+	sp_yoch.pp = 4
+	b.queue_free()
+	await process_frame
+	var b_assist := await _battle("pixie", {"party": [sp_yoch]})
+	_check(await _wait_plan(b_assist), "SPARE Yoch battle reaches Fallen plan")
+	b_assist.set_member_profile("sp_yoch", AllyAI.SPARE)
+	var hp_start: int = maxi(1, b_assist._fallen.stats.max_hp - 25)
+	b_assist._fallen.current_hp = hp_start
+	var sy_foe: BattleUnit = b_assist.hud.opponents[0]
+	for f: BattleUnit in b_assist.hud.opponents:
+		if f != sy_foe:
+			f.current_hp = 0
+	sy_foe.current_hp = 1
+	var sy_u: BattleUnit = b_assist.hud.players[1]
+	sy_u.acts_available = 3
+	var sy_task := func() -> void: await b_assist._auto_turn(sy_u)
+	sy_task.call()
+	_check(await _drive(b_assist, func() -> bool: return b_assist._auto_actor == null, 2000), "SPARE Yoch finishes assist + REST turn")
+	_check(sy_foe.current_hp == 1 and b_assist._fallen.current_hp > hp_start and not b_assist._fallen.haganah.is_empty() and sy_u.acts_available == 0,
+			"SPARE Yoch heals & shields player when foe is at 1 HP and ends with REST (%d HP foe, %d HP player)" % [sy_foe.current_hp, b_assist._fallen.current_hp])
+	b_assist.queue_free()
+	await process_frame
 	# Anpu em SPARE nunca usa MUT para finalizar um inimigo com pouca vida
 	var anpu := SurvivalAllies.anubis_member("sp_anpu")
 	anpu.stats.agi = 1
-	b.queue_free()
-	await process_frame
 	var b2 := await _battle("pixie", {"party": [anpu]})
 	_check(await _wait_plan(b2), "SPARE Anpu battle reaches Fallen plan")
 	b2.set_member_profile("sp_anpu", AllyAI.SPARE)
@@ -264,7 +295,7 @@ func _test_battle_attack_kills_normally() -> void:
 	foe.stats.defense = 1
 	foe.stats.agi = 1
 	foe.current_hp = 10
-	for _pass in 2:
+	for _pass in 6:
 		if not foe.is_alive():
 			break
 		ally.acts_available = 4

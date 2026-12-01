@@ -41,7 +41,7 @@ Yoch fixo são descartados e a run recomeça).
 - **Relíquias**: 1 por unidade (Fallen incluído); humanos (Yoch incluído) 2. A reserva não ativa perks.
 - **Crescimento**: absorção só melhora o Fallen (a oferta `YOCH +n` saiu). Aliado vivo no fim da luta
   conta a luta; a cada 2, +1 (65%) / +2 (20%) / +3 (15%) num atributo; aviso no canto do mapa.
-- **Perfis táticos de IA aliada (D-224 / D-111):** tecla **C** no mapa (Z cicla o perfil) e comando **PARTY** do Fallen na batalha (`←/→` cicla entre `MANUAL`, `BALANCED`, `ATTACK`, `SPARE`, `HEAL`, `SUPPORT` e `DEFEND`; `Z` alterna `MANUAL ↔ último AUTO`; nunca gasta ato). Em **`SPARE`**, golpes do aliado têm piso de `1 HP` no inimigo (`BattleUnit.enemy_hp_floor = 1`) e passam (`PASS`) quando todos os inimigos estiverem com `1 HP`. Em `AUTO` não abre barra nem reage.
+- **Perfis táticos de IA aliada (D-224 / D-111):** tecla **C** no mapa (Z cicla o perfil) e comando **PARTY** do Fallen na batalha (`←/→` cicla entre `MANUAL`, `BALANCED`, `ATTACK`, `SPARE`, `HEAL`, `SUPPORT` e `DEFEND`; `Z` alterna `MANUAL ↔ último AUTO`; nunca gasta ato). Em **`SPARE`**, golpes do aliado têm piso de `1 HP` no inimigo (`BattleUnit.enemy_hp_floor = 1`); quando todos os inimigos estiverem com `1 HP`, auxilia o jogador (cura/limpeza/buff) e realiza **`REST`** guardando os atos restantes. Em `AUTO` não abre barra nem reage.
   - Prova D-224: `tests/verify_d224_ally_ai.gd`.
 - Batalha com 3 heróis: as 3 janelas dividem a largura das 2 ("3 estreitos"); a janela estreita
   mantém os 4 marcadores de ato e esconde o texto `ACT n/4`.
