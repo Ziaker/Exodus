@@ -21,9 +21,8 @@ const BLIND_ROUNDS := 2          # SANVERIM: until the end of the next round
 const MAGEN_ROUNDS := 2          # D-112 MAGEN: +1 physical DEF stage until the end of the next round
 const ZOHAR_ROUNDS := 2          # D-112 ZOHAR: wider POINT zone until the end of the next round
 ## Negative statuses cleared by Tahorah (D-112). Positive buffs (taunt, zohar, etc.) are preserved.
-const NEGATIVE_STATUSES: Array[StringName] = [&"blind", &"chill", &"weaken", &"mark", &"snare", &"break", &"sleep", &"slow", &"chaki", &"paralyzed", &"trapped", &"weaken_mef", &"weaken_mak", &"mark_of_sun"]
-## D-131: WEAKEN / WEAKENEN cap (share of the base attribute) and MARK OF SUN defaults.
-const WEAKEN_CAP := 0.5
+const NEGATIVE_STATUSES: Array[StringName] = [&"blind", &"chill", &"weaken", &"mark", &"snare", &"break", &"sleep", &"slow", &"chaki", &"paralyzed", &"trapped", &"weaken_mef", &"weaken_mak", &"mark_of_sun", &"silence"]
+## D-131: MARK OF SUN defaults.
 const SUN_MARK_HITS := 3
 const SUN_MARK_ROUNDS := 2
 const SUN_MARK_MAGI := 20
@@ -45,22 +44,21 @@ static func apply_status(target: BattleUnit, id: StringName, rounds: int) -> voi
 
 
 ## D-131 WEAKEN / WEAKENEN: lowers the target's MEF (and MAK when "weaken_mak_base" is set) by `base + 50% of the
-## caster's MAK`, accumulating up to -50% of the base attribute (the effective value never falls under 1).
+## caster's MAK`, and every cast adds up until the end of the battle: no cap (creator 2026-11-30). The only
+## stop is the attribute itself: the effective value never falls under 1, and the penalty stops there.
 ## Returns {"mef", "mak"}: the reduction actually added to each. Dispellable (cleanse_all).
 static func apply_weaken(target: BattleUnit, caster: BattleUnit, fxd: Dictionary) -> Dictionary:
 	var bonus := int(floor(caster.effective_mak() * float(fxd.get("weaken_mak_ratio", 0.5))))
 	var result := {"mef": 0, "mak": 0}
 	var mef_base := int(fxd.get("weaken_mef_base", 0))
 	if mef_base > 0:
-		var cap := int(floor(float(target.stats.mef) * WEAKEN_CAP))
-		var next := mini(cap, target.weaken_mef_penalty + mef_base + bonus)
+		var next := mini(maxi(0, target.stats.mef - 1), target.weaken_mef_penalty + mef_base + bonus)
 		result.mef = next - target.weaken_mef_penalty
 		target.add_status(&"weaken_mef", PERMANENT_ROUNDS, {})
 		target.weaken_mef_penalty = next
 	var mak_base := int(fxd.get("weaken_mak_base", 0))
 	if mak_base > 0:
-		var cap_mak := int(floor(float(target.stats.mak) * WEAKEN_CAP))
-		var next_mak := mini(cap_mak, target.weaken_mak_penalty + mak_base + bonus)
+		var next_mak := mini(maxi(0, target.stats.mak - 1), target.weaken_mak_penalty + mak_base + bonus)
 		result.mak = next_mak - target.weaken_mak_penalty
 		target.add_status(&"weaken_mak", PERMANENT_ROUNDS, {})
 		target.weaken_mak_penalty = next_mak
@@ -160,7 +158,7 @@ static func try_block_debilitating(target: BattleUnit, kind: StringName = &"") -
 ## Tahorah (`cleanse_all`) only clears negative statuses and therefore preserves STURDY.
 static func dispel_positive(unit: BattleUnit) -> int:
 	var removed := 0
-	for id in [&"sturdy", &"taunt", &"zohar"]:
+	for id in [&"sturdy", &"taunt", &"zohar", &"mekhat"]:
 		if unit.has_status(id):
 			unit.remove_status(id)
 			removed += 1
@@ -217,6 +215,9 @@ static func cleanse(unit: BattleUnit) -> void:
 ## Returns the total number of conditions removed.
 static func cleanse_all(unit: BattleUnit) -> int:
 	var removed := unit.burns.size() + unit.bleeds.size()
+	if unit.venom_stacks > 0:
+		removed += 1
+		unit.venom_stacks = 0  # D-141: VENO sai com limpeza
 	unit.burns.clear()
 	unit.burn_power = 0
 	unit.bleeds.clear()

@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 select-none">
+    <!-- Barra 1: 5 Skills Finais Lote 6 v3 · Bocas Fundo Preto #000000 + Dentes Estilizados · Mend & Umbral Syphon Aprovados -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1">
+        <button data-skill="howl" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#8c3a5e"></span>
+          <span>1 · Howl</span>
+          <span class="opacity-75 font-normal">Boca Uivo</span>
+        </button>
+        <button data-skill="primal_roar" data-zahav="1" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-[#ffd84a]" data-zahav="1" style="background:#c94816"></span>
+          <span>✦ 2 · Primal Roar</span>
+          <span class="opacity-75 font-normal">ZAHAV · Team</span>
+        </button>
+        <button data-skill="mend" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#2f8a5b"></span>
+          <span>3 · Mend</span>
+          <span class="opacity-75 font-normal">Full-Card</span>
+        </button>
+        <button data-skill="umbral_syphon" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#5e2c8a"></span>
+          <span>4 · Umbral Syphon</span>
+          <span class="opacity-75 font-normal">Foice Olhos</span>
+        </button>
+        <button data-skill="venom_bite" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#5ea824"></span>
+          <span>5 · Venom Bite</span>
+          <span class="opacity-75 font-normal">Presas</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-zahav" title="Pré-visualizar outline dourado ZAHAV" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+      </div>
+    </div>
+
+    <!-- Barra 2: Modo Dual Obrigatório (Inimigos vs 3 Aliados Survival 256×52) -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-0.5">Alvo / Usuário:</span>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Inimigos (figuras)</button>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Aliados (cartão 256×52)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">⏸</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">↻ Replay</button>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
+        <button id="btn-speed" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono tabular-nums text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1.0×</button>
+      </div>
+    </div>
+
+    <!-- Palco EXODUS 816x360 -->
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="360" class="block w-full h-auto"></canvas>
+    </div>
+
+    <!-- Rodapé -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="pal-swatches" class="inline-flex items-center gap-1 shrink-0"></span>
+        <span id="caption-text" class="truncate"></span>
+      </div>
+      <span id="badge-text" class="font-mono text-[11px] opacity-85 shrink-0"></span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const ALLY_CARD_SCALE = 0.72; // D-137 / AGENTS.md obrigação 13 (-28% nos cartões para Grotesco/Rabisco)
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const GROT_PALS = {
+      howl:          { accent: '#8c3a5e', hi: '#efe4d8', deep: '#1e0814' },
+      primal_roar:   { accent: '#c94816', hi: '#ffd84a', deep: '#240904' }, // ZAHAV inato de Howl
+      mend:          { accent: '#2f8a5b', hi: '#e6f2e1', deep: '#091f14' },
+      umbral_syphon: { accent: '#5e2c8a', hi: '#e8dff5', deep: '#0d0418' },
+      venom_bite:    { accent: '#5ea824', hi: '#e6f5b8', deep: '#0e1f06' }
+    };
+
+    const SKILLS = {
+      howl: {
+        label: 'HOWL',
+        title: 'HOWL (1ACT/4EN/STAT/SELF) · Mazik (animais tbm usam) · Boca preta estilizada + ondas · +1 ATK & TAUNT',
+        badge: 'D-125 BOCA PRETA ESTILIZADA · ALLY×0.72 · 1ACT/4EN · +1 ATK + TAUNT',
+        duration: 2.35,
+        logFoe:  ['FOE B clenches its jaws — then rips open an abyssal howling maw!', 'HOWL! FOE B gains +1 ATK stage and locks TAUNT until next round!'],
+        logAlly: ['FALLEN draws breath — then unleashes a jagged Mazik howl!', 'HOWL! FALLEN gains +1 ATK stage and locks TAUNT until next round!']
+      },
+      primal_roar: {
+        label: 'PRIMAL ROAR',
+        title: 'PRIMAL ROAR [ZAHAV DE HOWL] (2ACT/12EN/STAT/TEAM) · Sem Berserk · Boca preta ZAHAV · +2 ATK todos aliados & TAUNT',
+        badge: 'D-125 ZAHAV MAW · ALLY×0.72 · 2ACT/12EN · +2 ATK TEAM + TAUNT',
+        duration: 2.75,
+        logFoe:  ['Golden-rimmed predator jaws tear wide open in a Primal Roar!', 'PRIMAL ROAR! All 3 foes gain +2 ATK — FOE B locks TAUNT (no Berserk)!'],
+        logAlly: ['FALLEN tears open double ZAHAV fangs in a roaring shockwave!', 'PRIMAL ROAR! Party gains +2 ATK — FALLEN locks TAUNT!']
+      },
+      mend: {
+        label: 'MEND',
+        title: 'MEND (1ACT/4EN/HEAL/SELF) · Cura 8 HP flat + limpa BURN/BLEED · Cartão aliado preenchido 256×52',
+        badge: 'D-125 MEND · ALLY FULL-CARD 256×52 · 1ACT/4EN · +8 HP + CLEANSE',
+        duration: 2.45,
+        logFoe:  ['Jade abyssal sutures stitch tightly across FOE B\'s scarred hide!', 'MEND! +8 HP flat restored — BURN and BLEED shattered away!'],
+        logAlly: ['Full-card jade sutures zip across all 256 px of FALLEN\'s card!', 'MEND! +8 HP flat restored — BURN & BLEED swept cleanly off the card!']
+      },
+      umbral_syphon: {
+        label: 'UMBRAL SYPHON',
+        title: 'UMBRAL SYPHON (2ACT/25%HP+10EN/MAGI/1T) · Antecipação, chicote em S, 6 olhos piscando, smear & hit-stop ao meio!',
+        badge: 'D-125 PRINCÍPIOS ANIMAÇÃO · ALLY×0.72 · SMEAR+HIT-STOP · 25+⌈DEF/2⌉ PHYS',
+        duration: 2.85,
+        logFoe:  ['Shadows coil at FOE B\'s feet — a 6-eyed scythe whips up and cocks back!', 'UMBRAL SYPHON! Smear cleave cuts FOE B cleanly in half (-33 PHYS)!'],
+        logAlly: ['Shadows pool under YOCH — 6 glaring eyes lock on from the scythe blade!', 'UMBRAL SYPHON! The many-eyed scythe splits YOCH\'s card in half (-33 PHYS)!']
+      },
+      venom_bite: {
+        label: 'VENOM BITE',
+        title: 'VENOM BITE (1ACT/15EN/STAT/IMEDIATO) · Presas estilizadas + smear · -15 PHYS, -VENOM/+10HP·stack, +2 VENOM SELF',
+        badge: 'D-125 PRESAS VENENO · ALLY×0.72 · IMEDIATO · +30HP / +2 VENOM SELF',
+        duration: 2.55,
+        logFoe:  ['IMMEDIATE viper jaws stretch wide, dripping toxic chartreuse venom!', 'VENOM BITE! Fangs clamp for -15 PHYS, rip 3 VENOM (+30 HP) -> +2 VENOM!'],
+        logAlly: ['IMMEDIATE viper fangs snap wide over YOCH\'s card, venom dripping!', 'VENOM BITE! Fangs crush YOCH (-15 PHYS), rip 3 VENOM -> FOE B +2 VENOM!']
+      }
+    };
+
+    const FOES = [
+      { id: 'A', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'FALLEN', name: '▸ FALLEN', rx: 14,  ry: 298, rw: 256, rh: 52, hp: 72, maxHp: 100, resLabel: 'EN', res: 26, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',   name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74,  resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'PIXIE',  name: 'PIXIE',    rx: 546, ry: 298, rw: 256, rh: 52, hp: 56, maxHp: 56,  resLabel: 'EN', res: 32, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let activeSkill = 'howl';
+    let targetSide = 'foes';
+    let zahavPreview = false;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+    let fx = {};
+
+    // Helpers de easing (Princípios de Animação)
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+    const eIn = u => { const c = clamp01(u); return c * c * c; };
+    const eOut = u => { const c = 1 - clamp01(u); return 1 - c * c * c; };
+    const eIO = u => { const c = clamp01(u); return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2; };
+    const eInExpo = u => { const c = clamp01(u); return c === 0 ? 0 : Math.pow(2, 10 * c - 10); };
+    const eOutExpo = u => { const c = clamp01(u); return c === 1 ? 1 : 1 - Math.pow(2, -10 * c); };
+    const eBack = u => { const c = clamp01(u) - 1, s = 1.70158; return 1 + (s + 1) * c * c * c + s * c * c; };
+
+    function hash(n) {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    }
+
+    function isZahavActive() {
+      return activeSkill === 'primal_roar' || zahavPreview;
+    }
+
+    function activeGrotesquePal() {
+      const zOn = isZahavActive();
+      const base = GROT_PALS[activeSkill];
+      if (activeSkill === 'primal_roar') return base;
+      return zOn ? { accent: base.accent, hi: '#ffd84a', deep: base.deep } : base;
+    }
+
+    function initSkill(id) {
+      activeSkill = id;
+      t = 0;
+      fx = {};
+      if (id === 'howl' || id === 'primal_roar') {
+        fx.shards = Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2 + hash(i * 19) * 0.35;
+          const sp = 68 + hash(i * 29) * 105;
+          return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3.0 + hash(i * 11) * 3.8 };
+        });
+      } else if (id === 'mend') {
+        fx.shards = Array.from({ length: 12 }, (_, i) => {
+          const a = -Math.PI + (i / 11) * Math.PI * 1.9;
+          const sp = 55 + hash(i * 23) * 90;
+          return {
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 24,
+            r: 3.0 + hash(i * 17) * 3.4,
+            burn: i % 2 === 0,
+            ox: (hash(i * 41) - 0.5) * 210
+          };
+        });
+      } else if (id === 'umbral_syphon') {
+        fx.sparks = Array.from({ length: 16 }, (_, i) => {
+          const side = i % 2 === 0 ? -1 : 1;
+          const sp = 95 + hash(i * 31) * 135;
+          return { vx: side * sp, vy: (hash(i * 13) - 0.5) * 84, r: 3.0 + hash(i * 7) * 4.2 };
+        });
+      } else if (id === 'venom_bite') {
+        fx.droplets = Array.from({ length: 10 }, (_, i) => {
+          const a = -Math.PI + (i / 9) * Math.PI * 1.9;
+          const sp = 66 + hash(i * 17) * 98;
+          return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, r: 3.2 + hash(i * 11) * 3.8 };
+        });
+        fx.venomOrbs = Array.from({ length: 6 }, (_, i) => ({
+          ox: (hash(i * 19) - 0.5) * 34,
+          oy: (hash(i * 23) - 0.5) * 28,
+          arc: ((i % 2 === 0 ? -1 : 1) * (34 + hash(i * 29) * 38)),
+          delay: 0.48 + (i / 6) * 0.24,
+          life: 0.62
+        }));
+      }
+      updateUI();
+    }
+
+    function updateUI() {
+      const sk = SKILLS[activeSkill];
+      const zOn = isZahavActive();
+
+      document.querySelectorAll('.sk-btn').forEach(btn => {
+        const on = btn.dataset.skill === activeSkill;
+        const zBtn = btn.dataset.zahav === '1';
+        if (on) {
+          btn.style.backgroundColor = zBtn ? '#a16207' : 'var(--primary)';
+          btn.style.color = '#ffffff';
+          btn.style.borderColor = zBtn ? '#ffd84a' : 'var(--primary)';
+        } else {
+          btn.style.backgroundColor = 'var(--card)';
+          btn.style.color = zBtn ? '#eab308' : 'var(--foreground)';
+          btn.style.borderColor = 'var(--border)';
+        }
+      });
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const on = btn.dataset.side === targetSide;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+
+      const zb = document.getElementById('btn-zahav');
+      zb.textContent = activeSkill === 'primal_roar' ? '✦ ZAHAV: INATO' : (zahavPreview ? '✦ ZAHAV: ON' : '✦ ZAHAV: OFF');
+      zb.style.backgroundColor = zOn ? '#a16207' : 'var(--card)';
+      zb.style.color = zOn ? '#ffffff' : 'var(--muted-foreground)';
+      zb.style.borderColor = zOn ? '#ffd84a' : 'var(--border)';
+
+      document.getElementById('btn-play').textContent = paused ? '▶' : '⏸';
+      const gp = activeGrotesquePal();
+      const sw = [['deep', gp.deep], ['accent', gp.accent], ['hi', gp.hi]];
+      document.getElementById('pal-swatches').innerHTML = sw.map(([n, h]) =>
+        `<span title="${n}: ${h}" class="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px]">` +
+        `<span class="inline-block w-2 h-2 border border-white/20" style="background:${h}"></span>${h}</span>`
+      ).join('');
+      document.getElementById('caption-text').textContent = sk.title;
+      document.getElementById('badge-text').textContent = (targetSide === 'allies' ? 'ALIADOS 256×52 · ' : 'INIMIGOS · ') + sk.badge;
+    }
+
+    // ==================== PRIMITIVAS CANÔNICAS: GROTESCO / RABISCO (D-125 / D-131 / D-139) ====================
+    function drawHypnoticField(cx, cy, rx, ry, env, time, pal, darkBias = false, allowOverCards = false, minY = 22) {
+      if (env <= 0.02 || rx <= 2 || ry <= 2) return;
+      ctx.save();
+      const step = 5;
+      const maxY = allowOverCards ? H : 246;
+      const x0 = Math.max(0, ((cx - rx) / step | 0) * step);
+      const y0 = Math.max(minY, ((cy - ry) / step | 0) * step);
+      const x1 = Math.min(W, ((cx + rx) / step | 0) * step);
+      const y1 = Math.min(maxY, ((cy + ry) / step | 0) * step);
+      const irx2 = 1 / (rx * rx + 1), iry2 = 1 / (ry * ry + 1);
+      const thr = darkBias ? 0.26 : 0.30;
+      const hiThr = darkBias ? 1.55 : 1.30;
+      const accThr = darkBias ? 0.85 : 0.72;
+      for (let y = y0; y < y1; y += step) {
+        const dy = y - cy;
+        for (let x = x0; x < x1; x += step) {
+          const dx = x - cx;
+          const norm = dx * dx * irx2 + dy * dy * iry2;
+          if (norm > 1) continue;
+          const fall = 1 - Math.sqrt(norm);
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const ang = Math.atan2(dy, dx);
+          const v = Math.sin(dist * 0.21 - time * 14 + Math.sin(ang * 4 + time * 5) * 2.1)
+                  + Math.cos((dx * 0.1 - dy * 0.08) + Math.sin(y * 0.08 + time * 8) * 1.9);
+          if (v * fall * env > thr) {
+            ctx.fillStyle = v > hiThr ? pal.hi : (v > accThr ? pal.accent : (darkBias ? '#030106' : '#050208'));
+            ctx.globalAlpha = Math.min(0.92, env * fall * 1.42);
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function sketchyPoly(pts, fIdx, jitter = 2.4, close = true) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        const jx = (hash(fIdx * 31 + i * 7) - 0.5) * jitter * 2;
+        const jy = (hash(fIdx * 47 + i * 13) - 0.5) * jitter * 2;
+        if (i === 0) ctx.moveTo(x + jx, y + jy); else ctx.lineTo(x + jx, y + jy);
+      });
+      if (close) ctx.closePath();
+    }
+
+    function drawSketchShape(pts, fIdx, pal, jitter = 2.4, fillCol = '#050208', lineW = 2.0) {
+      sketchyPoly(pts, fIdx, jitter, true);
+      if (fillCol) { ctx.fillStyle = fillCol; ctx.fill(); }
+      ctx.strokeStyle = pal.hi;
+      ctx.lineWidth = lineW;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+      sketchyPoly(pts, fIdx + 77, jitter * 1.45, true);
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = Math.max(1.1, lineW * 0.65);
+      ctx.stroke();
+    }
+
+    function drawSketchLine(pts, fIdx, col, lineW = 2.0, jitter = 2.0) {
+      sketchyPoly(pts, fIdx, jitter, false);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lineW;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    function drawRingPoly(cx, cy, rx, ry, spikes, rot, fIdx, pal, k, jitter = 2.2, lineW = 2.0) {
+      const pts = [];
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i / (spikes * 2)) * Math.PI * 2 + rot;
+        const m = (i % 2 === 0) ? 1.0 : 0.78;
+        pts.push([cx + Math.cos(a) * rx * m, cy + Math.sin(a) * ry * m]);
+      }
+      drawSketchShape(pts, fIdx, pal, jitter * k, null, Math.max(1.4, lineW * k));
+    }
+
+    // ==================== BOCA ESTILIZADA (FUNDO 100% PRETO #000000 + DENTES SIMPLES E MARCADOS) ====================
+    function drawGrotesqueMaw(cx, cy, openP, sc, fIdx, pal, opts = {}) {
+      const op = Math.max(0.06, Math.min(1.35, openP));
+      const mode = opts.mode || 'howl';
+      const isRoar = mode === 'roar';
+      const isBite = mode === 'bite';
+      const venomDrip = opts.venomDrip || 0;
+      const smear = opts.smear || 0;
+
+      const hw = (isRoar ? 50 : (isBite ? 42 : 40)) * sc * (0.86 + (1 - Math.min(1, op)) * 0.14);
+      const hh = (10 + op * (isRoar ? 40 : 34)) * sc;
+
+      // 1) Fundo completamente preto (#000000) com contorno duplo rabisco (sem língua/gengiva/detalhe extra)
+      const cavPts = [
+        [cx - hw,        cy],
+        [cx - hw * 0.68, cy - hh * 0.80],
+        [cx,             cy - hh],
+        [cx + hw * 0.68, cy - hh * 0.80],
+        [cx + hw,        cy],
+        [cx + hw * 0.66, cy + hh * 0.82],
+        [cx,             cy + hh],
+        [cx - hw * 0.66, cy + hh * 0.82]
+      ];
+      drawSketchShape(cavPts, fIdx + 2, pal, 1.9 * sc, '#000000', Math.max(1.6, 2.3 * sc));
+
+      // 2) Dentes estilizados básicos (triângulos limpos em pal.hi com contorno #000000)
+      const drawSimpleTooth = (bx, by, w, len, dirY, fOff) => {
+        const pts = [
+          [bx - w * 0.5, by],
+          [bx + w * 0.5, by],
+          [bx, by + dirY * len]
+        ];
+        sketchyPoly(pts, fIdx + fOff, 0.9 * sc, true);
+        ctx.fillStyle = pal.hi;
+        ctx.fill();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = Math.max(1.3, 1.8 * sc);
+        ctx.stroke();
+      };
+
+      const fangMul = isBite ? 1.45 : (isRoar ? 1.22 : 1.05);
+      // 4 dentes superiores (2 caninos laterais + 2 centrais simples)
+      [
+        [-0.58, -0.74, 11,  20 * fangMul],
+        [-0.20, -0.88, 8.5, 12],
+        [ 0.20, -0.88, 8.5, 12],
+        [ 0.58, -0.74, 11,  20 * fangMul]
+      ].forEach(([rxp, ryp, tw, tl], ti) => {
+        drawSimpleTooth(cx + hw * rxp, cy + hh * ryp, tw * sc, Math.min(hh * 1.45, tl * sc), 1, 50 + ti * 5);
+      });
+
+      // 3 dentes inferiores intercalados
+      [
+        [-0.42, 0.80, 10,  17 * fangMul],
+        [ 0.00, 0.90, 9.0, 13],
+        [ 0.42, 0.80, 10,  17 * fangMul]
+      ].forEach(([rxp, ryp, tw, tl], ti) => {
+        drawSimpleTooth(cx + hw * rxp, cy + hh * ryp, tw * sc, Math.min(hh * 1.45, tl * sc), -1, 80 + ti * 5);
+      });
+
+      // 3) Gotas de veneno nas pontas dos 2 caninos superiores (Venom Bite)
+      if (isBite && venomDrip > 0.05) {
+        [-0.58, 0.58].forEach((sx, si) => {
+          const fxTip = cx + hw * sx;
+          const fyTip = cy + hh * -0.74 + Math.min(hh * 1.45, 20 * fangMul * sc);
+          const dropY = fyTip + ((t * 44 + si * 9) % 14) * sc * venomDrip;
+          const dr = 4.0 * sc * venomDrip;
+          const drop = [[fxTip, dropY - dr * 1.3], [fxTip + dr * 0.85, dropY], [fxTip, dropY + dr], [fxTip - dr * 0.85, dropY]];
+          drawSketchShape(drop, fIdx + 120 + si * 7, pal, 0.8 * sc, pal.accent, Math.max(1.2, 1.4 * sc));
+        });
+      }
+
+      // 4) Risco smear de impacto ao fechar a mordida
+      if (smear > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = smear;
+        [-0.58, 0.58].forEach((sx, si) => {
+          const bx = cx + hw * sx;
+          drawSketchLine([[bx, cy - 32 * sc], [bx, cy + 32 * sc]], fIdx + 140 + si * 5, pal.hi, Math.max(1.6, 2.8 * sc), 1.6 * sc);
+        });
+        ctx.restore();
+      }
+    }
+
+    // ==================== PALCO EXODUS, WARP & HUD (D-139 / D-220) ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(4, 1, 8, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(245, 245, 140, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function drawFoe(foe, inv, warpAmp, tags, dmgLabel, roleText = null, ox = 0, splitShift = 0) {
+      ctx.save();
+      const x = foe.x + ox, y = foe.y;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(x - foe.w * 0.52, y + foe.h * 0.51, foe.w * 1.04, 6);
+
+      const parts = [
+        [-foe.w * 0.24, -foe.h * 0.52, foe.w * 0.48, foe.h * 0.22],
+        [-foe.w * 0.30, -foe.h * 0.62, foe.w * 0.12, foe.h * 0.16],
+        [ foe.w * 0.18, -foe.h * 0.62, foe.w * 0.12, foe.h * 0.16],
+        [-foe.w * 0.44, -foe.h * 0.26, foe.w * 0.88, foe.h * 0.46],
+        [-foe.w * 0.56, -foe.h * 0.16, foe.w * 0.12, foe.h * 0.28],
+        [ foe.w * 0.44, -foe.h * 0.16, foe.w * 0.12, foe.h * 0.28],
+        [-foe.w * 0.18,  foe.h * 0.20, foe.w * 0.36, foe.h * 0.32]
+      ];
+      ctx.fillStyle = inv ? '#e8ddd0' : '#050208';
+      if (warpAmp > 0.3 || Math.abs(splitShift) > 0.2) {
+        for (let sy = -foe.h * 0.62; sy < foe.h * 0.54; sy += 3.5) {
+          const wx = (warpAmp > 0.3 ? (Math.sin(sy * 0.18 + t * 20) * warpAmp + Math.cos(sy * 0.09 - t * 12) * warpAmp * 0.5) : 0)
+                   + (sy < 0 ? -splitShift : splitShift);
+          const wy = sy < 0 ? -Math.abs(splitShift) * 0.42 : Math.abs(splitShift) * 0.28;
+          parts.forEach(([px, py, pw, ph]) => {
+            if (sy >= py && sy < py + ph) ctx.fillRect(x + px + wx, y + sy + wy, pw, 4);
+          });
+        }
+      } else {
+        parts.forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      }
+
+      if (roleText) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = roleText.col;
+        ctx.fillText(roleText.text, x, y - foe.h * 0.68);
+      }
+      if (tags && tags.length) {
+        ctx.textAlign = 'center';
+        tags.forEach((tg, idx) => {
+          ctx.font = 'bold 10px monospace';
+          ctx.fillStyle = tg.col;
+          ctx.fillText(tg.text, x, y + foe.h * 0.68 + idx * 12);
+        });
+      }
+      if (dmgLabel) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillStyle = '#050208';
+        ctx.fillText(dmgLabel.text, x + 1, y - 28 - dmgLabel.rise + 1);
+        ctx.fillStyle = dmgLabel.col || '#e8ddd0';
+        ctx.fillText(dmgLabel.text, x, y - 28 - dmgLabel.rise);
+      }
+      ctx.restore();
+    }
+
+    function drawSingleAllyCard(al, idx, st, isZahav) {
+      const warp = st.warp || 0;
+      const inv = !!st.inv;
+      const ox = (warp > 0.3 ? Math.sin(t * 42 + idx) * warp * 0.75 : (st.ox || 0)) + (st.cardOx || 0);
+      const oy = (warp > 0.3 ? Math.cos(t * 36 + idx) * warp * 0.40 : 0) + (st.cardOy || 0);
+      const x = al.rx + ox, y = al.ry + oy;
+
+      ctx.save();
+      ctx.fillStyle = inv ? 'rgba(232, 221, 208, 0.85)' : 'rgba(14, 10, 26, 0.94)';
+      ctx.fillRect(x, y, al.rw, al.rh);
+      ctx.strokeStyle = st.isTarget ? (isZahav ? '#ffd84a' : '#e8b954') : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+      const roleCol = st.isTarget ? '#f2c94c' : (idx === 0 ? '#7de08b' : null);
+      if (roleCol && !inv) {
+        ctx.fillStyle = roleCol;
+        ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+        ctx.fillStyle = roleCol + '1e';
+        ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+      }
+
+      const hpVal = Math.max(1, Math.min(al.maxHp, al.hp + (st.hpDelta || 0)));
+      const resVal = Math.max(0, Math.min(al.maxRes, al.res + (st.resDelta || 0)));
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+      ctx.fillText(al.name, x + 12, y + 20);
+      ctx.font = '11px monospace';
+      ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+      ctx.textAlign = 'right';
+      ctx.fillText('ACT ●●○○', x + al.rw - 10, y + 20);
+
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillStyle = inv ? '#090512' : ((st.hpDelta || 0) < 0 ? '#ff6b6b' : ((st.hpDelta || 0) > 0 ? '#7de08b' : '#f09494'));
+      ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+      ctx.fillStyle = inv ? '#090512' : ((st.resDelta || 0) < 0 ? '#f59e0b' : ((st.resDelta || 0) > 0 ? '#4e9fd1' : al.resCol));
+      ctx.fillText(`${al.resLabel} ${resVal}/${al.maxRes}`, x + 122, y + 40);
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, isZahav, allyState = {}) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172', 14, 15);
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isZahav ? '#ffd84a' : '#e8ddd0';
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log (y = 252..290)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.92)';
+      ctx.fillRect(14, 252, W - 28, 38);
+      ctx.fillStyle = isZahav ? 'rgba(255, 216, 74, 0.5)' : 'rgba(232, 221, 208, 0.26)';
+      ctx.fillRect(14, 252, W - 28, 1);
+      ctx.fillRect(14, 289, W - 28, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isZahav ? '#ffd84a' : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const sp = st.splitShift || 0;
+        if (Math.abs(sp) > 0.2) {
+          const midY = al.ry + al.rh * 0.5;
+          // Metade superior deslocada para a esquerda/cima
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 290, W, midY - 290);
+          ctx.clip();
+          drawSingleAllyCard(al, idx, { ...st, cardOx: -sp * 0.55, cardOy: -Math.abs(sp) * 0.22 }, isZahav);
+          ctx.restore();
+          // Metade inferior deslocada para a direita/baixo
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, midY, W, H - midY);
+          ctx.clip();
+          drawSingleAllyCard(al, idx, { ...st, cardOx: sp * 0.55, cardOy: Math.abs(sp) * 0.22 }, isZahav);
+          ctx.restore();
+        } else {
+          drawSingleAllyCard(al, idx, st, isZahav);
+        }
+      });
+    }
+
+    function drawAllyDmg(al, dmgLabel, oy = 0) {
+      if (!dmgLabel) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = '#050208';
+      ctx.fillText(dmgLabel.text, al.x + 1, al.ry - 6 - dmgLabel.rise * 0.24 + oy + 1);
+      ctx.fillStyle = dmgLabel.col || '#e8ddd0';
+      ctx.fillText(dmgLabel.text, al.x, al.ry - 6 - dmgLabel.rise * 0.24 + oy);
+      ctx.restore();
+    }
+
+    function drawAllyTags(al, tags) {
+      if (!tags || !tags.length) return;
+      ctx.save();
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'right';
+      tags.forEach((tg, i) => {
+        ctx.fillStyle = '#050208';
+        ctx.fillText(tg.text, al.rx + al.rw - 7, al.ry + al.rh - 5 - i * 11);
+        ctx.fillStyle = tg.col;
+        ctx.fillText(tg.text, al.rx + al.rw - 8, al.ry + al.rh - 6 - i * 11);
+      });
+      ctx.restore();
+    }
+
+    function drawAtkChevron(cx, cy, sc, fIdx, pal, k) {
+      const s = sc * k;
+      const pts = [
+        [cx - 10 * s, cy + 5 * s],
+        [cx, cy - 11 * s],
+        [cx + 10 * s, cy + 5 * s],
+        [cx + 4 * s, cy + 5 * s],
+        [cx + 4 * s, cy + 14 * s],
+        [cx - 4 * s, cy + 14 * s],
+        [cx - 4 * s, cy + 5 * s]
+      ];
+      drawSketchShape(pts, fIdx, pal, 1.5 * k, '#050208', Math.max(1.3, 1.8 * k));
+    }
+
+    // Olho grotesco 100% poligonal com suporte a abertura de pálpebra (0..1)
+    function drawGrotesqueEye(cx, cy, rx, ry, lookX, lookY, openAmt, fIdx, pal, k) {
+      const o = Math.max(0.12, Math.min(1.0, openAmt));
+      const ey = ry * o;
+      const sock = [
+        [cx - rx, cy],
+        [cx - rx * 0.5, cy - ey * 0.85],
+        [cx, cy - ey],
+        [cx + rx * 0.5, cy - ey * 0.85],
+        [cx + rx, cy],
+        [cx + rx * 0.5, cy + ey * 0.85],
+        [cx, cy + ey],
+        [cx - rx * 0.5, cy + ey * 0.85]
+      ];
+      drawSketchShape(sock, fIdx, pal, 1.3 * k, o > 0.25 ? pal.hi : pal.deep, Math.max(1.2, 1.7 * k));
+      if (o > 0.28) {
+        const px = cx + lookX * rx * 0.36, py = cy + lookY * ey * 0.34;
+        const pr = Math.max(2.2, rx * 0.30), phr = Math.max(2.6, ey * 0.65);
+        const pupil = [[px, py - phr], [px + pr, py], [px, py + phr], [px - pr, py]];
+        sketchyPoly(pupil, fIdx + 11, 0.7 * k, true);
+        ctx.fillStyle = '#050208';
+        ctx.fill();
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = Math.max(1.0, 1.2 * k);
+        ctx.stroke();
+      }
+    }
+
+    // ==================== 1. HOWL (BOCA PRETA ESTILIZADA + ANTECIPAÇÃO + STRETCH + ONDAS DIRECIONADAS) ====================
+    function renderHowl() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const burstT = 0.32;
+      const post = Math.max(0, t - burstT);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.45) : eIn(t / burstT) * 0.65;
+      const inv = post > 0 && post < 0.10;
+      const warpAmp = post > 0 ? Math.max(0, 1 - post / 0.75) * 6.5 * k : 0;
+      const shake = post > 0 && post < 0.36 ? (1 - post / 0.36) * 6.5 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+
+      // Boca com antecipação fechada -> abertura elástica eBack -> tremor no uivo -> fecha suave
+      let openP = 0;
+      if (t < 0.24) openP = 0.14 - eIO(t / 0.24) * 0.08;
+      else if (t < 0.52) openP = 0.06 + eBack((t - 0.24) / 0.28) * 1.04;
+      else if (t < 1.32) openP = 1.05 + Math.sin((t - 0.52) * 32) * 0.10;
+      else if (t < 1.68) openP = Math.max(0, 1.05 * (1 - eIn((t - 1.32) / 0.36)));
+
+      const buffLbl = post > 0.06 && post < 1.60 ? { text: '+1 ATK · TAUNT', col: pal.hi, rise: Math.min(28, post * 22) } : null;
+      const logLine = post > 0.06
+        ? (isAlly ? SKILLS.howl.logAlly[1] : SKILLS.howl.logFoe[1])
+        : (isAlly ? SKILLS.howl.logAlly[0] : SKILLS.howl.logFoe[0]);
+
+      const drawHowlFx = (cx, cy) => {
+        if (env > 0.02) {
+          drawHypnoticField(cx, cy, 98 * k, 72 * k, env, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        // Ondas sônicas partindo ao redor da boca (atrás das presas para nunca poluir a leitura da boca!)
+        for (let w = 0; w < 3; w++) {
+          const lt = post - w * 0.22;
+          if (lt <= 0 || lt > 0.90) continue;
+          const u = eOut(lt / 0.90);
+          const rx = (48 + u * 86) * k;
+          const ry = (32 + u * 54) * k;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - u);
+          drawRingPoly(cx, cy, rx, ry, 10, w * 0.3 + fIdx * 0.04, fIdx + w * 13, pal, k, 2.2, 2.2 - u * 0.9);
+          ctx.restore();
+        }
+        // Boca preta estilizada clara e centralizada
+        if (t < 1.68) {
+          const alpha = t < 0.12 ? eOut(t / 0.12) : (t > 1.45 ? 1 - (t - 1.45) / 0.23 : 1);
+          ctx.save();
+          ctx.globalAlpha = clamp01(alpha);
+          drawGrotesqueMaw(cx, cy, openP, k * 0.92, fIdx, pal, { mode: 'howl' });
+          ctx.restore();
+        }
+        // Chevrons +1 ATK e estilhaços sonoros
+        if (post > 0.16 && post < 1.62) {
+          const p = (post - 0.16) / 1.46;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(p * Math.PI);
+          drawAtkChevron(cx - 52 * k, cy - 12 * k - p * 26 * k, 0.80, fIdx + 5, pal, k);
+          drawAtkChevron(cx + 52 * k, cy - 16 * k - p * 30 * k, 0.90, fIdx + 21, pal, k);
+          fx.shards.forEach((s, idx) => {
+            if (p > 0.62) return;
+            const sx = cx + s.vx * post * 0.8 * k, sy = cy + s.vy * post * 0.8 * k;
+            const r = s.r * k;
+            drawSketchShape([[sx - r, sy], [sx + r, sy - r * 0.6], [sx, sy + r]], fIdx + idx, pal, 1.3 * k, '#050208', Math.max(1.1, 1.4 * k));
+          });
+          ctx.restore();
+        }
+      };
+
+      if (!isAlly) {
+        drawExodusBg(t, t < 1.9 ? 0.20 : 0);
+        FOES.forEach((f, idx) => {
+          const isCaster = idx === 1;
+          const tags = isCaster && post > 0.25 ? [{ text: '+1 ATK', col: pal.hi }, { text: 'TAUNT', col: '#f59e0b' }] : null;
+          drawFoe(f, isCaster && inv, isCaster ? warpAmp : 0, tags, isCaster ? buffLbl : null,
+            isCaster ? { text: 'HOWL · MAZIK SELF', col: pal.hi } : null, isCaster ? shake : 0);
+        });
+        drawHowlFx(FOES[1].x + shake, FOES[1].y - 6);
+        drawHud(logLine, 'HOWL · MAZIK (ANIMAIS TBM)', zOn, {});
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f, false, 0, null, null));
+        const allyState = {
+          0: { isTarget: true, inv, warp: warpAmp, ox: shake, resDelta: t > 0.15 ? -4 : 0 }
+        };
+        drawHud(logLine, 'HOWL · ALLY×0.72', zOn, allyState);
+        drawHowlFx(ALLIES[0].x + shake, ALLIES[0].ry + ALLIES[0].rh * 0.5);
+        if (post > 0.25) drawAllyTags(ALLIES[0], [{ text: '+1 ATK', col: pal.hi }, { text: 'TAUNT', col: '#f59e0b' }]);
+        drawAllyDmg(ALLIES[0], buffLbl);
+      }
+    }
+
+    // ==================== 2. PRIMAL ROAR [ZAHAV] (BOCA PRETA ZAHAV + PROPAGAÇÃO +2 ATK TEAM + TAUNT) ====================
+    function renderPrimalRoar() {
+      const pal = GROT_PALS.primal_roar;
+      const zOn = true; // ZAHAV inato!
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const roarT = 0.38;
+      const post = Math.max(0, t - roarT);
+      const waveT = Math.max(0, t - 0.80);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.75) : eIn(t / roarT) * 0.78;
+      const invCaster = post > 0 && post < 0.14;
+      const invTeam = waveT > 0 && waveT < 0.12;
+      const warpCaster = post > 0 ? Math.max(0, 1 - post / 0.85) * 9.5 * k : 0;
+      const warpTeam = waveT > 0 ? Math.max(0, 1 - waveT / 0.70) * 6.5 * k : 0;
+      const shake = post > 0 && post < 0.45 ? (1 - post / 0.45) * 9.0 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+
+      let openP = 0;
+      if (t < 0.28) openP = 0.16 - eIO(t / 0.28) * 0.10;
+      else if (t < 0.58) openP = 0.06 + eBack((t - 0.28) / 0.30) * 1.18;
+      else if (t < 1.55) openP = 1.18 + Math.sin((t - 0.58) * 34) * 0.12;
+      else if (t < 1.92) openP = Math.max(0, 1.18 * (1 - eIn((t - 1.55) / 0.37)));
+
+      const casterLbl = post > 0.05 && post < 1.65 ? { text: '+2 ATK · TAUNT', col: pal.hi, rise: Math.min(30, post * 22) } : null;
+      const teamLbl = waveT > 0.05 && waveT < 1.55 ? { text: '+2 ATK TEAM!', col: pal.hi, rise: Math.min(26, waveT * 20) } : null;
+      const logLine = post > 0.05
+        ? (isAlly ? SKILLS.primal_roar.logAlly[1] : SKILLS.primal_roar.logFoe[1])
+        : (isAlly ? SKILLS.primal_roar.logAlly[0] : SKILLS.primal_roar.logFoe[0]);
+
+      const drawPrimalWave = (cx, cy, isMain, units) => {
+        if (env > 0.02) {
+          drawHypnoticField(cx, cy, (isMain ? 128 : 80) * k, (isMain ? 92 : 60) * k, isMain ? env : Math.max(0, env - 0.25), t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        if (isMain) {
+          for (let w = 0; w < 4; w++) {
+            const lt = post - w * 0.17;
+            if (lt <= 0 || lt > 1.05) continue;
+            const u = eOut(lt / 1.05);
+            const rx = (52 + u * 270) * k;
+            const ry = (34 + u * (isAlly ? 44 : 96)) * k;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - u);
+            drawRingPoly(cx, cy, rx, ry, 14, w * 0.25 + fIdx * 0.04, fIdx + w * 11, pal, k, 2.8, 2.6 - u * 0.8);
+            ctx.restore();
+          }
+          if (post > 0.12 && post < 1.32) {
+            units.forEach((uItem, ui) => {
+              if (uItem.x === cx) return;
+              const midX = (cx + uItem.x) * 0.5;
+              const uY = isAlly ? (uItem.ry + uItem.rh * 0.5) : uItem.y;
+              ctx.save();
+              ctx.globalAlpha = Math.sin(((post - 0.12) / 1.20) * Math.PI);
+              drawSketchLine([[cx, cy], [midX, (cy + uY) * 0.5 + (ui === 0 ? -20 : 20) * k], [uItem.x, uY]], fIdx + ui * 9, pal.hi, Math.max(1.5, 2.5 * k), 2.4 * k);
+              ctx.restore();
+            });
+          }
+          if (t < 1.92) {
+            const alpha = t < 0.12 ? eOut(t / 0.12) : (t > 1.65 ? 1 - (t - 1.65) / 0.27 : 1);
+            ctx.save();
+            ctx.globalAlpha = clamp01(alpha);
+            drawGrotesqueMaw(cx, cy, openP, k * 1.04, fIdx, pal, { mode: 'roar' });
+            ctx.restore();
+          }
+        }
+        if (waveT > 0 && waveT < 1.5) {
+          const p = waveT / 1.5;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(p * Math.PI);
+          drawAtkChevron(cx - 28 * k, cy - 8 * k - p * 28 * k, 0.84, fIdx + 5, pal, k);
+          drawAtkChevron(cx + 28 * k, cy - 14 * k - p * 34 * k, 0.96, fIdx + 17, pal, k);
+          drawRingPoly(cx, cy, (24 + p * 44) * k, (16 + p * 32) * k, 8, p * 2, fIdx + 29, pal, k, 2.0, 2.0);
+          ctx.restore();
+        }
+      };
+
+      if (!isAlly) {
+        drawExodusBg(t, t < 2.2 ? 0.25 : 0);
+        FOES.forEach((f, idx) => {
+          const isCaster = idx === 1;
+          const tags = (isCaster && post > 0.25) || (!isCaster && waveT > 0.2)
+            ? (isCaster ? [{ text: '+2 ATK', col: pal.hi }, { text: 'TAUNT', col: pal.hi }] : [{ text: '+2 ATK', col: pal.hi }])
+            : null;
+          drawFoe(f, isCaster ? invCaster : invTeam, isCaster ? warpCaster : warpTeam, tags,
+            isCaster ? casterLbl : teamLbl,
+            { text: isCaster ? 'ZAHAV CASTER · TAUNT' : '+2 ATK TEAMMATE', col: pal.hi }, isCaster ? shake : shake * 0.4);
+        });
+        FOES.forEach((f, idx) => drawPrimalWave(f.x + (idx === 1 ? shake : 0), f.y - 4, idx === 1, FOES));
+        drawHud(logLine, 'PRIMAL ROAR · ZAHAV DE HOWL', zOn, {});
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f, false, 0, null, null));
+        const allyState = {};
+        ALLIES.forEach((_, idx) => {
+          const isCaster = idx === 0;
+          allyState[idx] = {
+            isTarget: true,
+            inv: isCaster ? invCaster : invTeam,
+            warp: isCaster ? warpCaster : warpTeam,
+            ox: isCaster ? shake : shake * 0.4,
+            resDelta: isCaster && t > 0.15 ? -12 : 0
+          };
+        });
+        drawHud(logLine, 'PRIMAL ROAR · ALLY×0.72', zOn, allyState);
+        ALLIES.forEach((al, idx) => {
+          drawPrimalWave(al.x + (idx === 0 ? shake : 0), al.ry + al.rh * 0.5, idx === 0, ALLIES);
+          if ((idx === 0 && post > 0.25) || (idx > 0 && waveT > 0.2)) {
+            drawAllyTags(al, idx === 0 ? [{ text: '+2 ATK', col: pal.hi }, { text: 'TAUNT', col: pal.hi }] : [{ text: '+2 ATK', col: pal.hi }]);
+          }
+          drawAllyDmg(al, idx === 0 ? casterLbl : teamLbl);
+        });
+      }
+    }
+
+    // ==================== 3. MEND (INIMIGOS IDÊNTICO v1 · ALIADOS FULL-CARD 256×52 PREENCHENDO O CARTÃO INTEIRO) ====================
+    function renderMend() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const cleanseT = 0.72;
+      const post = Math.max(0, t - cleanseT);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.35) : Math.min(1, t / cleanseT) * 0.82;
+      const inv = post > 0 && post < 0.11;
+      const warpAmp = t < cleanseT ? (t / cleanseT) * 4.5 * k : Math.max(0, 1 - post / 0.5) * 4.0 * k;
+      const cleansed = post > 0.05;
+
+      const healLbl = post > 0.05 && post < 1.55 ? { text: '+8 HP · CLEANSE!', col: '#7de08b', rise: Math.min(28, post * 22) } : null;
+      const logLine = cleansed
+        ? (isAlly ? SKILLS.mend.logAlly[1] : SKILLS.mend.logFoe[1])
+        : (isAlly ? SKILLS.mend.logAlly[0] : SKILLS.mend.logFoe[0]);
+
+      const drawMendFoeFx = (cx, cy) => {
+        if (env > 0.02) {
+          drawHypnoticField(cx, cy, 86 * k, 66 * k, env, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        if (t < 1.15) {
+          const p = Math.min(1, t / 0.65);
+          const w = 44 * k, h = 32 * k;
+          for (let i = -2; i <= 2; i++) {
+            const yy = cy + i * (h * 0.42);
+            const prog = Math.max(0, Math.min(1, (p - Math.abs(i) * 0.08) * 1.4));
+            if (prog <= 0) continue;
+            const span = w * (1 - prog * 0.18);
+            drawSketchLine([[cx - span, yy - 7 * k], [cx, yy + (i % 2 === 0 ? 5 : -5) * k], [cx + span, yy + 7 * k]], fIdx + i * 7, pal.hi, Math.max(1.4, 2.0 * k), 1.8 * k);
+            if (prog > 0.7) {
+              drawSketchShape([[cx - 4 * k, yy], [cx, yy - 4 * k], [cx + 4 * k, yy], [cx, yy + 4 * k]], fIdx + i * 11, pal, 1.0 * k, '#050208', Math.max(1.2, 1.5 * k));
+            }
+          }
+        }
+        if (post > 0 && post < 0.72) {
+          fx.shards.forEach((s, idx) => {
+            const sx = cx + s.vx * post * k, sy = cy + s.vy * post * k + 120 * post * post * k;
+            const r = s.r * k;
+            const shardPal = s.burn ? { hi: '#ff9234', accent: '#c94816' } : { hi: '#efe6d5', accent: '#a81c2e' };
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - post / 0.72);
+            drawSketchShape([[sx - r, sy], [sx + r, sy - r * 0.8], [sx + r * 0.3, sy + r]], fIdx + idx * 5, shardPal, 1.5 * k, '#050208', Math.max(1.2, 1.5 * k));
+            ctx.restore();
+          });
+        }
+        if (post > 0.08 && post < 1.5) {
+          const p = (post - 0.08) / 1.42;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(p * Math.PI);
+          for (let c = 0; c < 3; c++) {
+            const ox = (c - 1) * 26 * k;
+            const oy = cy - (c % 2) * 10 * k - p * (34 + c * 8) * k;
+            const r = (c === 1 ? 8 : 6) * k;
+            const cross = [
+              [cx + ox - r * 0.35, oy - r], [cx + ox + r * 0.35, oy - r],
+              [cx + ox + r * 0.35, oy - r * 0.35], [cx + ox + r, oy - r * 0.35],
+              [cx + ox + r, oy + r * 0.35], [cx + ox + r * 0.35, oy + r * 0.35],
+              [cx + ox + r * 0.35, oy + r], [cx + ox - r * 0.35, oy + r],
+              [cx + ox - r * 0.35, oy + r * 0.35], [cx + ox - r, oy + r * 0.35],
+              [cx + ox - r, oy - r * 0.35], [cx + ox - r * 0.35, oy - r * 0.35]
+            ];
+            drawSketchShape(cross, fIdx + c * 9, pal, 1.2 * k, '#091f14', Math.max(1.3, 1.7 * k));
+          }
+          ctx.restore();
+        }
+      };
+
+      const drawMendAllyFullCard = (al) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(al.rx, al.ry, al.rw, al.rh);
+        ctx.clip();
+
+        // 1) Banho Moiré 5×5 preenchendo os 256×52 inteiros do cartão
+        if (env > 0.02) {
+          drawHypnoticField(al.x, al.ry + al.rh * 0.5, al.rw * 0.58, al.rh * 0.85, env * 0.92, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+
+        // 2) Moldura dupla rabisco envolvendo todo o cartão
+        const pad = 2.5;
+        const borderEnv = t < 2.15 ? Math.sin((t / 2.15) * Math.PI) : 0;
+        if (borderEnv > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = borderEnv * 0.85;
+          drawSketchShape([
+            [al.rx + pad, al.ry + pad], [al.rx + al.rw - pad, al.ry + pad],
+            [al.rx + al.rw - pad, al.ry + al.rh - pad], [al.rx + pad, al.ry + al.rh - pad]
+          ], fIdx + 4, pal, 1.3, null, 2.0);
+          ctx.restore();
+        }
+
+        // 3) Fenda horizontal atravessando toda a largura (256 px) fechada por 10 pontos cirúrgicos da esquerda p/ direita
+        if (t < 1.20) {
+          const midY = al.ry + al.rh * 0.52;
+          const xStart = al.rx + 6, xEnd = al.rx + al.rw - 6;
+          const zipP = eOut(t / 0.72);
+          const fadeOut = t > 0.82 ? Math.max(0, 1 - (t - 0.82) / 0.38) : 1;
+          ctx.save();
+          ctx.globalAlpha = fadeOut;
+          // Linha de ferida inteira
+          drawSketchLine([[xStart, midY], [al.x - 45, midY - 3], [al.x + 35, midY + 3], [xEnd, midY]], fIdx + 7, pal.accent, 2.2, 1.6);
+          // 10 suturas cruzadas distribuídas ao longo dos 256 px
+          const stitches = 10;
+          for (let i = 0; i < stitches; i++) {
+            const u = i / (stitches - 1);
+            if (zipP < u * 0.85) break;
+            const locP = eBack(clamp01((zipP - u * 0.85) / 0.18));
+            const sx = xStart + u * (xEnd - xStart);
+            const spread = 14 * Math.min(1.15, locP);
+            drawSketchLine([[sx - 8, midY - spread], [sx + 8, midY + spread]], fIdx + i * 5, pal.hi, 1.8, 1.1);
+            drawSketchLine([[sx - 8, midY + spread], [sx + 8, midY - spread]], fIdx + i * 5 + 3, pal.hi, 1.8, 1.1);
+            drawSketchShape([[sx - 3, midY], [sx, midY - 3.5], [sx + 3, midY], [sx, midY + 3.5]], fIdx + i * 11, pal, 0.7, '#050208', 1.3);
+          }
+          ctx.restore();
+        }
+
+        // 4) Varredura luminosa vertical cruzando todo o cartão (Cleanse Sweep)
+        if (t > 0.68 && t < 1.25) {
+          const swU = eIO((t - 0.68) / 0.52);
+          const swX = al.rx - 14 + swU * (al.rw + 28);
+          const band = [
+            [swX - 10, al.ry + 1], [swX + 12, al.ry + 1],
+            [swX + 4, al.ry + al.rh - 1], [swX - 18, al.ry + al.rh - 1]
+          ];
+          drawSketchShape(band, fIdx + 19, pal, 1.4, pal.hi, 1.8);
+        }
+
+        // 5) 5 Cruzes de cura espalhadas pela largura inteira do cartão
+        if (post > 0.06 && post < 1.55) {
+          const p = (post - 0.06) / 1.49;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(p * Math.PI);
+          for (let c = 0; c < 5; c++) {
+            const cx = al.rx + 26 + c * 51;
+            const cy = al.ry + al.rh * 0.76 - p * (28 + (c % 2) * 8);
+            const r = (c === 2 ? 7.5 : 5.8);
+            const cross = [
+              [cx - r * 0.35, cy - r], [cx + r * 0.35, cy - r],
+              [cx + r * 0.35, cy - r * 0.35], [cx + r, cy - r * 0.35],
+              [cx + r, cy + r * 0.35], [cx + r * 0.35, cy + r * 0.35],
+              [cx + r * 0.35, cy + r], [cx - r * 0.35, cy + r],
+              [cx - r * 0.35, cy + r * 0.35], [cx - r, cy + r * 0.35],
+              [cx - r, cy - r * 0.35], [cx - r * 0.35, cy - r * 0.35]
+            ];
+            drawSketchShape(cross, fIdx + c * 13, pal, 1.0, '#091f14', 1.4);
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Estilhaços de BURN & BLEED expulsos por toda a largura do cartão
+        if (post > 0 && post < 0.72) {
+          fx.shards.forEach((s, idx) => {
+            const sx = al.x + s.ox * 0.9 + s.vx * post * 0.55;
+            const sy = al.ry + al.rh * 0.5 + s.vy * post * 0.65 + 90 * post * post;
+            if (sy < 291) return; // nunca entra no Battle Log!
+            const r = s.r * k;
+            const shardPal = s.burn ? { hi: '#ff9234', accent: '#c94816' } : { hi: '#efe6d5', accent: '#a81c2e' };
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - post / 0.72);
+            drawSketchShape([[sx - r, sy], [sx + r, sy - r * 0.8], [sx + r * 0.3, sy + r]], fIdx + idx * 5, shardPal, 1.2 * k, '#050208', 1.3);
+            ctx.restore();
+          });
+        }
+      };
+
+      if (!isAlly) {
+        drawExodusBg(t, t < 1.95 ? 0.16 : 0);
+        FOES.forEach((f, idx) => {
+          const isCaster = idx === 1;
+          const tags = isCaster && !cleansed
+            ? [{ text: 'BURN', col: '#ff9234' }, { text: 'BLEED', col: '#ef4444' }]
+            : (isCaster && cleansed ? [{ text: 'CLEANSED', col: '#7de08b' }] : null);
+          drawFoe(f, isCaster && inv, isCaster ? warpAmp : 0, tags, isCaster ? healLbl : null,
+            isCaster ? { text: 'MEND · +8 HP SELF', col: pal.hi } : null);
+        });
+        drawMendFoeFx(FOES[1].x, FOES[1].y);
+        drawHud(logLine, 'MEND · +8 HP + CLEANSE', zOn, {});
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f, false, 0, null, null));
+        const allyState = {
+          0: { isTarget: true, inv, warp: warpAmp, hpDelta: cleansed ? 8 : 0, resDelta: t > 0.15 ? -4 : 0 }
+        };
+        drawHud(logLine, 'MEND · FULL-CARD 256×52', zOn, allyState);
+        drawMendAllyFullCard(ALLIES[0]);
+        drawAllyTags(ALLIES[0], !cleansed
+          ? [{ text: 'BURN', col: '#ff9234' }, { text: 'BLEED', col: '#ef4444' }]
+          : [{ text: 'CLEANSED', col: '#7de08b' }]);
+        drawAllyDmg(ALLIES[0], healLbl);
+      }
+    }
+
+    // ==================== 4. UMBRAL SYPHON (PRINCÍPIOS DE ANIMAÇÃO COMPLETOS) ====================
+    function renderUmbralSyphon() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      // Timeline com princípios de animação:
+      // 0.00-0.45s: Antecipação & Staging (escurece arena, poça nos pés squash&stretch, tentáculos)
+      // 0.32-0.90s: Follow-through / Overlapping action da haste em S + 6 olhos abrindo em cascata
+      // 0.90-1.18s: Wind-up atrás + apex hold congelado (tensão máxima antes do corte!)
+      // 1.18-1.34s: Golpe em arco ultra-rápido (eInExpo) + 3-frame smear + Hit-Stop (1.24-1.33s)
+      // 1.34-2.10s: Corte ao meio físico (Foe & Ally Card) + faíscas tangenciais + overshoot/recoil da foice
+      // 2.10-2.85s: Recuo suave para dentro da poça de sombras nos pés
+      const hitT = 1.24;
+      const postCut = Math.max(0, t - hitT);
+      const env = postCut > 0 ? Math.max(0, 1 - postCut / 1.35) : eOut(t / 0.45) * 0.85;
+      const inv = t >= 1.24 && t <= 1.35; // Hit-stop invertido
+      const warpAmp = postCut > 0 ? Math.max(0, 1 - postCut / 0.82) * 10.5 * k : 0;
+      const splitShift = postCut > 0.04 && postCut < 1.05 ? Math.sin(clamp01((postCut - 0.04) / 1.01) * Math.PI) * 17 * k : 0;
+      const shake = postCut > 0 && postCut < 0.32 ? (1 - postCut / 0.32) * 10 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+
+      const dmgObj = postCut > 0.05 && postCut < 1.50 ? { text: '-33 PHYS (25+⌈DEF/2⌉)', col: pal.hi, rise: Math.min(30, postCut * 22) } : null;
+      const logLine = postCut > 0.05
+        ? (isAlly ? SKILLS.umbral_syphon.logAlly[1] : SKILLS.umbral_syphon.logFoe[1])
+        : (isAlly ? SKILLS.umbral_syphon.logAlly[0] : SKILLS.umbral_syphon.logFoe[0]);
+
+      const drawUmbralScythe = (tx, ty, feetY) => {
+        if (env > 0.02) {
+          drawHypnoticField(tx, ty + 10 * k, 102 * k, 74 * k, env, t, pal, true, isAlly, isAlly ? 290 : 22);
+        }
+
+        // 1) Poça sombria nos pés com Squash & Stretch (antecipação -> retração)
+        let poolScale = 0;
+        if (t < 0.45) poolScale = eBack(t / 0.45);
+        else if (t < 2.15) poolScale = 1 + Math.sin(t * 14) * 0.04;
+        else poolScale = Math.max(0, 1 - eIn((t - 2.15) / 0.65));
+
+        if (poolScale > 0.04) {
+          const pw = 56 * poolScale * k;
+          const ph = (isAlly ? 9 : 13) * (1.25 - 0.25 * poolScale) * poolScale * k;
+          const poolPts = [
+            [tx - pw, feetY], [tx - pw * 0.72, feetY - ph], [tx - pw * 0.2, feetY - ph * 0.6],
+            [tx + pw * 0.25, feetY - ph * 1.1], [tx + pw * 0.78, feetY - ph * 0.85], [tx + pw, feetY + ph * 0.25],
+            [tx + pw * 0.48, feetY + ph], [tx - pw * 0.5, feetY + ph * 0.9]
+          ];
+          drawSketchShape(poolPts, fIdx + 2, pal, 2.0 * k, '#050208', Math.max(1.3, 1.9 * k));
+        }
+
+        // 2) Emergência, Wind-Up, Golpe em Arco & Recuo da Foice
+        if (t > 0.28 && t < 2.45) {
+          let vis = 1;
+          if (t < 0.88) vis = eOutExpo((t - 0.28) / 0.60);
+          else if (t > 1.98) vis = Math.max(0, 1 - eIn((t - 1.98) / 0.47));
+
+          // Ângulo da foice em graus:
+          // emerge em 15° -> wind-up puxa pra +68° (direita/trás) -> apex freeze -> strike até -95° (esquerda) -> recoil -68°
+          let deg = 15;
+          if (t < 0.88) {
+            deg = 15 + eIO((t - 0.28) / 0.60) * 18;
+          } else if (t < 1.12) {
+            deg = 33 + eBack((t - 0.88) / 0.24) * 40; // wind-up atrás!
+          } else if (t < 1.18) {
+            deg = 73 + Math.sin(t * 95) * 1.5; // apex freeze vibrante!
+          } else if (t < 1.28) {
+            deg = 73 - eInExpo((t - 1.18) / 0.10) * 168; // ataque explosivo!
+          } else if (t < 1.36) {
+            deg = -95; // hit-stop travado no impacto!
+          } else {
+            const rt = clamp01((t - 1.36) / 0.55);
+            deg = -95 + Math.sin(rt * Math.PI * 2.5) * Math.exp(-rt * 3.5) * 26 + rt * 18; // overshoot & follow-through!
+          }
+
+          if (vis > 0.05) {
+            const rad = (deg * Math.PI) / 180;
+            const totalLen = (isAlly ? 50 : 108) * k * vis;
+            const topY = feetY - Math.cos(rad * 0.5) * totalLen;
+            const topX = tx + Math.sin(rad) * (isAlly ? 44 : 88) * k * vis;
+
+            // Haste S-curve segmentada (5 nós com overlapping action)
+            const segs = 5;
+            const leftPts = [], rightPts = [];
+            for (let i = 0; i <= segs; i++) {
+              const u = i / segs;
+              const lag = Math.sin(u * Math.PI) * (rad * 22 * k) + Math.sin(t * 14 - u * 2.8) * 5 * k;
+              const px = tx + (topX - tx) * u + lag * (1 - u * 0.4);
+              const py = feetY + (topY - feetY) * u;
+              const hw = (7.2 - u * 3.0) * k;
+              leftPts.push([px - hw, py]);
+              rightPts.unshift([px + hw, py]);
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, vis * 1.25);
+            drawSketchShape(leftPts.concat(rightPts), fIdx + 5, pal, 2.0 * k, '#050208', Math.max(1.4, 2.0 * k));
+
+            // Lâmina curva acoplada suavemente ao ângulo rad da haste (zero flip brusco ao cruzar 0°)
+            const bLen = (isAlly ? 46 : 74) * k * vis;
+            const bAng = rad - 2.15;
+            const bxDir = Math.sin(bAng), byDir = -Math.cos(bAng);
+            const nxDir = -byDir, nyDir = bxDir;
+            const bladeMidX = topX + bxDir * bLen * 0.52 + nxDir * 14 * k * vis;
+            const bladeMidY = topY + byDir * bLen * 0.52 + nyDir * 14 * k * vis;
+            const bladeTipX = topX + bxDir * bLen - nxDir * 10 * k * vis;
+            const bladeTipY = topY + byDir * bLen - nyDir * 10 * k * vis;
+            const bladePts = [
+              [topX + nxDir * 6 * k, topY + nyDir * 6 * k],
+              [bladeMidX, bladeMidY],
+              [bladeTipX, bladeTipY],
+              [bladeMidX - nxDir * 16 * k * vis, bladeMidY - nyDir * 16 * k * vis],
+              [topX - nxDir * 10 * k, topY - nyDir * 10 * k]
+            ];
+            drawSketchShape(bladePts, fIdx + 13, pal, 2.2 * k, '#050208', Math.max(1.6, 2.3 * k));
+
+            // 6 olhos abrindo em cascata e olhando direto para (tx, ty)!
+            const eyeSpecs = [
+              [bladeMidX - nxDir * 4 * k * vis, bladeMidY - nyDir * 4 * k * vis, 8.2 * k, 5.2 * k],
+              [bladeTipX * 0.45 + bladeMidX * 0.55, bladeTipY * 0.45 + bladeMidY * 0.55, 6.8 * k, 4.4 * k],
+              [topX, topY + 2 * k, 8.0 * k, 5.0 * k],
+              [tx + (topX - tx) * 0.65, feetY + (topY - feetY) * 0.65, 6.8 * k, 4.4 * k],
+              [tx + (topX - tx) * 0.40, feetY + (topY - feetY) * 0.40, 6.4 * k, 4.0 * k],
+              [tx + (topX - tx) * 0.18, feetY + (topY - feetY) * 0.18, 5.8 * k, 3.6 * k]
+            ];
+            eyeSpecs.forEach(([ex, ey, erx, ery], ei) => {
+              const eyeOpen = clamp01((t - (0.34 + ei * 0.08)) / 0.16);
+              const dx = tx - ex, dy = ty - ey;
+              const d = Math.hypot(dx, dy) || 1;
+              drawGrotesqueEye(ex, ey, erx, ery, dx / d, dy / d, eyeOpen, fIdx + ei * 11, pal, k);
+            });
+            ctx.restore();
+          }
+        }
+
+        // 3) Motion Smear em arco gigante durante o corte rápido (1.18s -> 1.38s)
+        if (t >= 1.18 && t <= 1.42) {
+          const sp = clamp01((t - 1.18) / 0.24);
+          const swSpan = (78 + sp * 34) * k;
+          const smearPts = [
+            [tx + swSpan, ty - 26 * k * (1 - sp * 0.5)],
+            [tx + swSpan * 0.2, ty - 10 * k],
+            [tx - swSpan, ty - 2 * k],
+            [tx - swSpan * 0.9, ty + 14 * k],
+            [tx + swSpan * 0.15, ty + 6 * k],
+            [tx + swSpan * 0.85, ty - 8 * k]
+          ];
+          ctx.save();
+          ctx.globalAlpha = Math.sin(sp * Math.PI);
+          drawSketchShape(smearPts, fIdx + 31, pal, 2.5 * k, pal.hi, Math.max(1.6, 2.5 * k));
+          ctx.restore();
+        }
+
+        // 4) Linha de corte horizontal brilhante + faíscas tangenciais ao longo da bissecção
+        if (postCut > 0 && postCut < 0.88) {
+          const cp = postCut / 0.88;
+          const span = (64 + cp * 28) * k;
+          const slashPts = [
+            [tx - span, ty - 3 * k], [tx, ty - 7 * k * (1 - cp * 0.7)], [tx + span, ty + 2 * k],
+            [tx, ty + 7 * k * (1 - cp * 0.7)]
+          ];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - cp);
+          drawSketchShape(slashPts, fIdx + 41, pal, 2.4 * k, pal.hi, Math.max(1.5, 2.2 * k));
+          fx.sparks.forEach((s, si) => {
+            const sx = tx + s.vx * postCut * k, sy = ty + s.vy * postCut * k;
+            const r = s.r * k;
+            drawSketchShape([[sx - r, sy], [sx + r, sy - r * 0.7], [sx, sy + r]], fIdx + si * 7, pal, 1.4 * k, '#050208', Math.max(1.2, 1.5 * k));
+          });
+          ctx.restore();
+        }
+      };
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        drawExodusBg(t, t < 2.35 ? 0.30 : 0);
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          drawFoe(f, hit && inv, hit ? warpAmp : 0, null, hit ? dmgObj : null,
+            hit ? { text: 'TARGET · CORTADO AO MEIO', col: pal.hi } : null, hit ? shake : 0, hit ? splitShift : 0);
+        });
+        const casterCost = t > 0.12 ? { hpDelta: -25, resDelta: -10 } : {};
+        drawHud(logLine, 'UMBRAL SYPHON · 25%HP+10EN', zOn, { 0: casterCost });
+        drawUmbralScythe(foe.x + shake, foe.y, foe.y + foe.h * 0.52);
+      } else {
+        const al = ALLIES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, false, 0, null, null, idx === 1 ? { text: 'CASTING (-25%HP,-10EN)', col: pal.hi } : null));
+        const allyState = {
+          1: { isTarget: true, inv, warp: warpAmp, ox: shake, splitShift, hpDelta: postCut > 0.05 ? -33 : 0 }
+        };
+        drawHud(logLine, 'UMBRAL SYPHON · ALLY SPLIT', zOn, allyState);
+        drawUmbralScythe(al.x + shake, al.ry + al.rh * 0.50, al.ry + al.rh - 2);
+        drawAllyDmg(al, dmgObj, -12);
+      }
+    }
+
+    // ==================== 5. VENOM BITE (BOCA PRETA + PRESAS ESTILIZADAS + +30HP / +2 VENOM SELF) ====================
+    function renderVenomBite() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const biteT = 0.36;
+      const post = Math.max(0, t - biteT);
+      const absorbT = 1.12;
+      const postAbsorb = Math.max(0, t - absorbT);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.15) : eOut(t / biteT) * 0.85;
+      const invTarget = post >= 0 && post < 0.12; // hit-stop no contato
+      const invCaster = postAbsorb > 0 && postAbsorb < 0.11;
+      const warpTarget = post > 0 ? Math.max(0, 1 - post / 0.65) * 8.5 * k : 0;
+      const shake = post > 0 && post < 0.24 ? (1 - post / 0.24) * 8.0 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+
+      // Boca de víbora: abre bem largo gotejando -> fecha violentamente com smear -> solta devagar
+      let openP = 1.05;
+      let smear = 0;
+      if (t < 0.26) openP = 0.72 + eBack(t / 0.26) * 0.45;
+      else if (t < biteT) { openP = 1.17 - eInExpo((t - 0.26) / (biteT - 0.26)) * 1.08; smear = 1; }
+      else if (t < 0.52) { openP = 0.08; smear = 1 - (t - biteT) / 0.16; }
+      else openP = 0.08 + Math.min(0.45, (t - 0.52) / 0.55) * 0.8;
+
+      const dmgObj = post > 0.02 && post < 1.35 ? { text: '-15 PHYS · -3 VENOM', col: pal.hi, rise: Math.min(28, post * 26) } : null;
+      const healObj = postAbsorb > 0.02 && postAbsorb < 1.35 ? { text: '+30 HP · +2 VENOM', col: '#a3e635', rise: Math.min(28, postAbsorb * 22) } : null;
+      const logLine = post > 0.02
+        ? (isAlly ? SKILLS.venom_bite.logAlly[1] : SKILLS.venom_bite.logFoe[1])
+        : (isAlly ? SKILLS.venom_bite.logAlly[0] : SKILLS.venom_bite.logFoe[0]);
+
+      const drawVenomJawsAndSyphon = (tx, ty, ux, uy) => {
+        if (env > 0.02) {
+          drawHypnoticField(tx, ty, 88 * k, 66 * k, env, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        // Mordida preta estilizada com presas venenosas + smear
+        if (t < 1.18) {
+          const alpha = t > 0.96 ? 1 - (t - 0.96) / 0.22 : 1;
+          ctx.save();
+          ctx.globalAlpha = clamp01(alpha);
+          drawGrotesqueMaw(tx, ty, openP, k * 0.94, fIdx, pal, {
+            mode: 'bite',
+            venomDrip: t < 0.42 ? 1 : 0.35,
+            smear
+          });
+          ctx.restore();
+        }
+        // Gotas tóxicas ao contato
+        if (post > 0 && post < 0.72) {
+          fx.droplets.forEach((d, idx) => {
+            const dx = tx + d.vx * post * k, dy = ty + d.vy * post * k + 145 * post * post * k;
+            const r = d.r * k;
+            drawSketchShape([[dx - r, dy], [dx + r, dy - r * 0.7], [dx, dy + r]], fIdx + idx * 3, pal, 1.4 * k, '#050208', Math.max(1.2, 1.5 * k));
+          });
+        }
+        // Acúmulos de veneno arrancados até o usuário (+10 HP/stack)
+        if (post > 0.08) {
+          fx.venomOrbs.forEach((st, idx) => {
+            const lt = t - st.delay;
+            if (lt < 0 || lt > st.life) return;
+            const u = lt / st.life;
+            const sx = tx + st.ox * k, sy = ty + st.oy * k;
+            const pts = [];
+            for (let s = 0; s <= 5; s++) {
+              const ku = Math.max(0, Math.min(1, u - 0.22 + (s / 5) * 0.28));
+              pts.push([sx + (ux - sx) * ku, sy + (uy - sy) * ku + Math.sin(ku * Math.PI) * st.arc * k]);
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.sin(u * Math.PI);
+            drawSketchLine(pts, fIdx + idx * 7, pal.hi, Math.max(1.5, 2.2 * k), 1.6 * k);
+            const head = pts[pts.length - 1];
+            const hr = 5.2 * k;
+            drawSketchShape([[head[0] - hr, head[1]], [head[0], head[1] - hr], [head[0] + hr, head[1]], [head[0], head[1] + hr]], fIdx + idx * 11, pal, 1.2 * k, '#0e1f06', 1.4 * k);
+            ctx.restore();
+          });
+        }
+        // Bolhas de autoveneno (+2 VENOM no usuário)
+        if (postAbsorb > 0 && postAbsorb < 1.15) {
+          const ap = postAbsorb / 1.15;
+          drawHypnoticField(ux, uy, 56 * k, 42 * k, (1 - ap) * 0.78, t, pal, false, !isAlly, isAlly ? 22 : 290);
+          ctx.save();
+          ctx.globalAlpha = Math.sin(ap * Math.PI);
+          for (let b = 0; b < 4; b++) {
+            const bx = ux + (b - 1.5) * 18 * k;
+            const by = uy - 6 * k - ap * (20 + b * 6) * k;
+            const br = 4.8 * k;
+            drawSketchShape([[bx, by - br], [bx + br, by], [bx, by + br], [bx - br, by]], fIdx + b * 13, pal, 1.3 * k, '#0e1f06', 1.4 * k);
+          }
+          ctx.restore();
+        }
+      };
+
+      if (!isAlly) {
+        const foe = FOES[1], caster = ALLIES[0];
+        drawExodusBg(t, t < 2.0 ? 0.20 : 0);
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          const tags = hit && post < 0.45 ? [{ text: 'VENOM ×3', col: pal.accent }] : (hit ? [{ text: '0 VENOM', col: '#9b93b0' }] : null);
+          drawFoe(f, hit && invTarget, hit ? warpTarget : 0, tags, hit ? dmgObj : null,
+            hit ? { text: 'QUALQUER ALVO · IMEDIATO', col: pal.hi } : null, hit ? shake : 0);
+        });
+        const allyState = {
+          0: { inv: invCaster, hpDelta: postAbsorb > 0.02 ? 30 : 0, resDelta: t > 0.12 ? -15 : 0 }
+        };
+        drawHud(logLine, 'VENOM BITE · IMEDIATO', zOn, allyState);
+        drawVenomJawsAndSyphon(foe.x + shake, foe.y, caster.x, caster.ry + caster.rh * 0.48);
+        if (postAbsorb > 0.18) drawAllyTags(caster, [{ text: 'VENOM ×2', col: pal.hi }]);
+        drawAllyDmg(caster, healObj);
+      } else {
+        const al = ALLIES[1], caster = FOES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => {
+          const isCaster = idx === 1;
+          const tags = isCaster && postAbsorb > 0.18 ? [{ text: 'VENOM ×2', col: pal.hi }] : null;
+          drawFoe(f, isCaster && invCaster, 0, tags, isCaster ? healObj : null,
+            isCaster ? { text: 'CASTER (+30HP, +2 VENOM)', col: pal.hi } : null);
+        });
+        const allyState = {
+          1: { isTarget: true, inv: invTarget, warp: warpTarget, ox: shake, hpDelta: post > 0.02 ? -15 : 0 }
+        };
+        drawHud(logLine, 'VENOM BITE · ALLY×0.72', zOn, allyState);
+        drawVenomJawsAndSyphon(al.x + shake, al.ry + al.rh * 0.50, caster.x, caster.y + 12);
+        drawAllyTags(al, post < 0.45 ? [{ text: 'VENOM ×3', col: pal.accent }] : [{ text: '0 VENOM', col: '#9b93b0' }]);
+        drawAllyDmg(al, dmgObj, -12);
+      }
+    }
+
+    // ==================== LOOP & CONTROLES ====================
+    function renderFrame() {
+      ctx.clearRect(0, 0, W, H);
+      if (activeSkill === 'howl') renderHowl();
+      else if (activeSkill === 'primal_roar') renderPrimalRoar();
+      else if (activeSkill === 'mend') renderMend();
+      else if (activeSkill === 'umbral_syphon') renderUmbralSyphon();
+      else renderVenomBite();
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        t += dt * speed;
+        const dur = SKILLS[activeSkill].duration;
+        if (t >= dur) {
+          if (loop) t = 0; else { t = dur; paused = true; updateUI(); }
+        }
+      }
+      renderFrame();
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.sk-btn').forEach(btn => {
+      btn.addEventListener('click', () => { initSkill(btn.dataset.skill); paused = false; });
+    });
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => { targetSide = btn.dataset.side; t = 0; paused = false; updateUI(); });
+    });
+    document.getElementById('btn-zahav').addEventListener('click', () => {
+      if (activeSkill === 'primal_roar') return;
+      zahavPreview = !zahavPreview; updateUI();
+    });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (paused && t >= SKILLS[activeSkill].duration) t = 0;
+      paused = !paused; updateUI();
+    });
+    document.getElementById('btn-replay').addEventListener('click', () => { t = 0; paused = false; updateUI(); });
+    document.getElementById('chk-loop').addEventListener('change', e => { loop = e.target.checked; });
+    const SPEEDS = [1.0, 0.5, 0.25];
+    let spIdx = 0;
+    document.getElementById('btn-speed').addEventListener('click', () => {
+      spIdx = (spIdx + 1) % SPEEDS.length;
+      speed = SPEEDS[spIdx];
+      document.getElementById('btn-speed').textContent = speed.toFixed(speed === 0.25 ? 2 : 1) + '×';
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === '1') { initSkill('howl'); paused = false; }
+      else if (e.key === '2') { initSkill('primal_roar'); paused = false; }
+      else if (e.key === '3') { initSkill('mend'); paused = false; }
+      else if (e.key === '4') { initSkill('umbral_syphon'); paused = false; }
+      else if (e.key === '5') { initSkill('venom_bite'); paused = false; }
+      else if (e.key === ' ') { e.preventDefault(); paused = !paused; updateUI(); }
+      else if (e.key.toLowerCase() === 'r') { t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 't') { targetSide = targetSide === 'foes' ? 'allies' : 'foes'; t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 'z') { if (activeSkill !== 'primal_roar') { zahavPreview = !zahavPreview; updateUI(); } }
+    });
+    window.addEventListener('themechange', updateUI);
+
+    initSkill('howl');
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

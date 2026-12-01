@@ -45,8 +45,18 @@ func _run() -> void:
 	await process_frame
 	_key(KEY_ENTER)
 	await create_timer(0.9).timeout
-	# D-121: run nova passa pela cutscene do Kazfiel; aqui só importa o mapa, então ela é
-	# pulada direto para a cena do mundo.
+	# D-207 / D-205 / D-121: run nova passa pelos saves, pela escolha de personagem e pela
+	# cutscene do Kazfiel; aqui só importa o mapa, então a cutscene é pulada direto para o mundo.
+	_check(current_scene != null and current_scene.scene_file_path == SurvivalSaves.SCENE,
+		"o Survival abre a tela de saves")
+	current_scene.confirm()
+	await create_timer(0.7).timeout
+	current_scene.confirm()
+	await create_timer(0.9).timeout
+	_check(current_scene != null and current_scene.scene_file_path == SurvivalSelect.SCENE,
+		"run nova abre a escolha de personagem")
+	current_scene.confirm()
+	await create_timer(0.9).timeout
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/survival/SurvivalIntro.tscn",
 		"run nova abre a cutscene do Kazfiel")
 	change_scene_to_file(SurvivalData.WORLD_SCENE)
@@ -66,18 +76,23 @@ func _run() -> void:
 		"HUD inicial acompanha o grupo da run")
 	_check(dungeon.npc_near().is_empty() and dungeon.npc_at(start + Vector2i.UP).get("id") == "sanctuary_keeper", "santuário na entrada, no bloco logo à frente (só se fala no bloco dele)")
 	var expected_enemies := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
-	_check(dungeon.enemies.entries.size() == expected_enemies and expected_enemies >= 20, "demônios, patrulhas e grupos humanos (%d)" % dungeon.enemies.entries.size())
+	# D-188: ao entrar só o guardião está no estrato; o catálogo segue valendo para o surgimento.
+	_check(dungeon.enemies.entries.size() == 1 and expected_enemies >= 20, "só o guardião no começo (%d)" % dungeon.enemies.entries.size())
 	var warden: Dictionary = dungeon.enemies.at(finish)
 	_check(warden.get("id", "") == SurvivalStrata.warden_of(1) and warden.get("warden", false),
 		"guardião do Survival no Sepulcro")
 	_check(not dungeon.viewport.transparent_bg and not dungeon.parallax.visible, "céu substitui o parallax")
 	_check(is_equal_approx(dungeon.camera.far, 5.5), "alcance da câmera")
 	_check(is_equal_approx(dungeon.camera.fov, 77.7321), "FOV da câmera")
-	_check(dungeon.viewport.find_children("*", "SpotLight3D", true, false).size() == 5, "luzes pendulares")
+	_check(dungeon.viewport.find_children("*", "SpotLight3D", true, false).size() == 55, "uma luz pendular por sala (D-190)")
 	var environment := dungeon.viewport.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment
 	var sky := environment.environment.sky.sky_material as ShaderMaterial
 	_check(sky.shader.resource_path.ends_with("/ceu_plasma.gdshader"), "céu animado ativo")
-	var meshes: Array[Node] = dungeon.viewport.find_children("*", "MeshInstance3D", true, false)
+	# Só a malha do mapa: baús, waystones e escadas também são MeshInstance3D no viewport e
+	# não fazem parte da planta (bloqueá-los nos raios acusaria conflito falso).
+	var geometry := dungeon.viewport.find_child("Geometry", true, false) as Node3D
+	_check(geometry != null, "malha do mapa presente")
+	var meshes: Array[Node] = geometry.find_children("*", "MeshInstance3D", true, false)
 	var stone := (meshes[0] as MeshInstance3D).material_override as ShaderMaterial
 	_check(is_equal_approx(stone.get_shader_parameter("azul_chumbo"), 0.88), "pedra azul de chumbo")
 	var filter := dungeon.get_node("OverworldFilter").material as ShaderMaterial
@@ -90,7 +105,10 @@ func _run() -> void:
 			rooms += 1
 	# D-143 (4.2): as 2-3 portas da run fecham células de corredor; nenhuma sala fica isolada.
 	var doors := SurvivalFortune.necropole_doors(int(SurvivalState.data().seed))
-	_check(rooms == 55 and reached.size() == 2639 - doors.size(), "55 salas e %d células alcançáveis (2639 - %d portas)" % [reached.size(), doors.size()])
+	# D-190: as paredes falsas também fecham uma casa cada até serem abertas.
+	var walls := preload("res://scripts/survival/survival_walls.gd").for_seed(int(SurvivalState.data().seed))
+	_check(rooms == 55 and reached.size() == 2639 - doors.size() - walls.size(),
+			"55 salas e %d células alcançáveis (2639 - %d portas - %d paredes falsas)" % [reached.size(), doors.size(), walls.size()])
 	var authored := SurvivalStrata.distances(MAP.rows(), start, 1)
 	_check(authored.get(finish, -1) + 1 == 314, "rota mínima de 314 células na planta autoral")
 	_check(reached.get(finish, -1) + 1 >= 314, "com as portas a rota nunca encurta (%d)" % (reached.get(finish, -1) + 1))
@@ -147,8 +165,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(SurvivalState.stratum() == 2 and not current_scene._location_title().contains("SATURNINE")
-		and current_scene.grid == SurvivalStrata.maze(int(SurvivalState.data().seed), 2),
-		"segundo estrato continua usando sua geração")
+		and current_scene.grid == SurvivalState.maze_rows(),
+		"segundo estrato usa a planta da partida")
 	print("NECROPOLE ", rooms, " salas / ", reached.size(), " células / ", checks - failures,
 		" verificações / ", failures, " falhas")
 	SurvivalState.clear()

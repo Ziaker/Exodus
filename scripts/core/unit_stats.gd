@@ -9,9 +9,18 @@ extends Resource
 @export var defense: int = 5
 @export var mef: int = 5
 @export var agi: int = 5
+## D-193: portador de Escudo Mágico (Anúbis, Guardiões, anjos). Não é um oitavo atributo.
+@export var es_bearer: bool = false
 
+## D-193: o ES é sempre o dobro do EN máximo.
+const ES_PER_EN := 2
+
+func max_es() -> int:
+	return ES_PER_EN * maxi(0, max_en) if es_bearer else 0
+
+## D-193: o ES conta no SP.
 func sp_value() -> int:
-	return max_hp + max_en + atk + mak + defense + mef + agi
+	return max_hp + max_en + atk + mak + defense + mef + agi + max_es()
 
 func highest_combat_stat() -> StringName:
 	var best: StringName = &"atk"
@@ -38,4 +47,5 @@ func duplicate_stats() -> UnitStats:
 	copy.defense = defense
 	copy.mef = mef
 	copy.agi = agi
+	copy.es_bearer = es_bearer
 	return copy

@@ -182,8 +182,17 @@ func _sturdy_persistent_and_geometry() -> void:
 			"When Mark of Sun and STURDY coexist on %s, badges separate horizontally (dx=%.1f)" % [u.display_name, absf(float(spot_co.badge.x) - float(sun.p.x))])
 		u.sun_mark_hits = 0
 		u.remove_status(&"sturdy")
-	# Enemy persistent spot stays below top HUD
+	# D-217: no inimigo, o STURDY é o contorno de pedra da própria silhueta
+	var texture: Texture2D = b.hud.silhouettes[b.hud.opponents.find(foe0) % b.hud.silhouettes.size()]
+	var outlines: Array = g.silhouette_outlines(texture)
+	var inside := not outlines.is_empty()
+	for outline: PackedVector2Array in outlines:
+		for p: Vector2 in outline:
+			inside = inside and p.x >= 0.0 and p.x <= 1.0 and p.y >= 0.0 and p.y <= 1.0
+	check(inside, "Enemy STURDY outline comes from the silhouette (%d outlines)" % outlines.size())
+	check(g.silhouette_outlines(texture) == outlines, "Enemy STURDY outline is cached per figure")
 	foe0.apply_sturdy(15, 1, true)
-	var es: Dictionary = g.sturdy_spot(foe0)
-	check(float(es.badge.y) > g.STAGE_TOP * g.DESIGN_SCALE, "Enemy STURDY badge stays below top HUD")
+	for _i in 4:
+		b.hud.queue_redraw()
+		await process_frame
 	foe0.remove_status(&"sturdy")

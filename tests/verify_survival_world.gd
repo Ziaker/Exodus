@@ -33,6 +33,7 @@ func _run() -> void:
 	SurvivalState.reset()
 	Engine.remove_meta("exodus_dungeon_return_scene")
 
+	preload("res://tests/survival_population.gd").fill() # D-188: o mapa começa só com o guardião.
 	var w: Control = load(SurvivalData.WORLD_SCENE).instantiate()
 	w.battle_scene = ""
 	root.add_child(w)
@@ -40,7 +41,12 @@ func _run() -> void:
 
 	var start := SurvivalStrata.entrance(1)
 	var far := SurvivalStrata.NECROPOLE.sepulchre()
-	_check(w.grid == SurvivalStrata.maze(int(SurvivalState.data().seed), 1), "SurvivalWorld loads the Necropolis")
+	# D-190: as paredes falsas fechadas contam como parede.
+	var planned: Array = SurvivalStrata.maze(int(SurvivalState.data().seed), 1)
+	for wall: Dictionary in preload("res://scripts/survival/survival_walls.gd").for_seed(int(SurvivalState.data().seed)):
+		var at: Vector2i = wall.cell
+		planned[at.y] = String(planned[at.y]).substr(0, at.x) + "#" + String(planned[at.y]).substr(at.x + 1)
+	_check(Array(w.grid) == planned, "SurvivalWorld loads the Necropolis")
 	# Fase 1: o estrato 1 (Necrópole, 55 salas) povoa 20 encontros distribuídos pelas 5 zonas.
 	var expected_enemies := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
 	_check(w.enemies.entries.size() == expected_enemies and expected_enemies >= 20, "SurvivalWorld spawns the %d encounters of stratum 1 (got %d)" % [expected_enemies, w.enemies.entries.size()])
@@ -50,6 +56,26 @@ func _run() -> void:
 	_check(w.enemy_sprites.size() == expected_enemies and w.viewport.find_children("*", "Sprite3D", true, false).size() == expected_enemies + expected_floaters + w.npc_sprites.size(), "Encounter, Floater Eye and NPC sprites remain in the corridor")
 	_check(w.prop_models.size() == w.all_props().size(), "Every chest, waystone and staircase has a 3D model")
 	_check(w.cell == start and w.facing == 0, "Player starts at sanctuary facing North toward healer/vendor")
+	# D-181: o que aparece na tela entra no automapa sem precisar pisar.
+	w._snap_to_state()
+	w._map_cell(w.cell)
+	_check(w.map_seen.has(start) and not w.map_seen.is_empty(),
+			"D-181 visible cells are recorded in map_seen without stepping on them")
+	w._save_state()
+	_check((SurvivalState.data().get("map_seen", []) as Array).size() == w.map_seen.size(),
+			"D-181 map_seen is persisted in the run save")
+	# D-181 / D-195: o recorte tira só o vazio em volta; o Frost Merchant é o Jack Frost inteiro.
+	var jf: Texture2D = w.cutout(String(SurvivalData.EVENT_DEFS.merchant.picture))
+	var jf_region: Rect2 = w._npc_alpha_region(jf)
+	_check(jf_region.size.y >= float(jf.get_height()) - 1.0 and jf_region.size.y > 40.0,
+			"D-195 Frost Merchant shows the whole figure (got %d of %d)" % [int(jf_region.size.y), jf.get_height()])
+	for key in w.npc_sprites.keys():
+		var npc_sprite: Sprite3D = w.npc_sprites[key]
+		if npc_sprite == null:
+			continue
+		_check(npc_sprite.region_enabled, "D-181 NPC %s sprite uses the alpha crop" % key)
+		_check(is_equal_approx(npc_sprite.region_rect.size.y * npc_sprite.pixel_size * npc_sprite.scale.y, w.NPC_HEIGHT),
+				"D-181 NPC %s drawn height is exactly NPC_HEIGHT" % key)
 	# Criador 2026-11-27: de frente só há o sprite 3D (sem zoom); a figura grande e a conversa são no bloco do NPC.
 	_check(not w.npc_picture.visible and w.npc_near().is_empty(), "Healer/vendor: no zoom and no talking from the block ahead")
 	_check(w.npc_sprites.has("sanctuary_keeper"), "Healer/vendor has a 3D sprite visible from afar")

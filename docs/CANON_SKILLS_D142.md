@@ -4,7 +4,7 @@
 **Estética:** Arte Egípcia Animada 100% 2D (`D-140`) · nomenclatura egípcia (`D-141`)
 **Referência HTML aprovada:** [`docs/vfx_refs/d142/d142_animal_magics_vfx_canon.html`](vfx_refs/d142/d142_animal_magics_vfx_canon.html)
 **Processo de validação:** [`docs/VALIDATION_LOG_D142.md`](VALIDATION_LOG_D142.md)
-**Status:** visual aprovado · mecânica definida pelo criador · **implementação Godot pendente** · 3 pontos mecânicos em aberto (§4)
+**Status:** visual aprovado · mecânica 100% fechada (2026-12-01) · **implementação Godot pendente**
 
 Estas 3 magias substituem 3 das skills mágicas não-canônicas do Survival e passam a ser **Magias Animais** por terem nome egípcio (palavras do criador: *"as 3 são magias animais agora por terem nomes egipcios"*).
 
@@ -23,8 +23,8 @@ Estas 3 magias substituem 3 das skills mágicas não-canônicas do Survival e pa
 **Texto do criador:** *"Uma lotus azul surge nos pés do alvo, girando ao redor dele, causando sonolência (o próximo ataque que receber não poderá ser reagido (aliados podem reagir ainda se não estiverem com sonolencia)) e reduzindo suas capacidades mágicas em 10 até o fim do round."*
 
 **Mecânica:**
-- **Custo:** `1 ACT`, `15 EN` e **reduz a SP do próprio lado do usuário em 20** (*"Seshen reduz a própria SP do usuário como custo"*).
-- Aplica **`SONOLÊNCIA`** no alvo: ele **não pode reagir ao próximo ataque que receber**. Aliados do alvo que **não** estejam com `SONOLÊNCIA` ainda podem reagir por ele.
+- **Custo:** `1 ACT`, `15 EN` e **reduz a SP do próprio lado do usuário em 20** (*"Seshen reduz a própria SP do usuário como custo"*). **Exige `SP >= 20` para poder conjurar** (fechado em 2026-12-01).
+- Aplica **`SONOLÊNCIA`** no alvo: ele **não pode reagir ao próximo ataque que receber**. Aliados do alvo que **não** estejam com `SONOLÊNCIA` ainda podem reagir por ele. **`SONOLÊNCIA` conta como efeito debilitante** (bloqueada por `AEGIS IRIS`/`Haganah` e por `STURDY`, quebrando `STURDY` no processo pela `D-139` — fechado em 2026-12-01).
 - `SONOLÊNCIA` é **removida ao receber 1 ataque OU no fim do round** (o que vier primeiro).
 - Reduz **`MAK` e `MEF` do alvo em 10** até o fim do round.
 
@@ -45,10 +45,10 @@ Estas 3 magias substituem 3 das skills mágicas não-canônicas do Survival e pa
 **Texto do criador:** *"Um lago ígneo de brasas e almas punidas cujas mãos seguram os alvos, queima nos pés dos mesmos, causando 30MAGI, os prendendo até o fim do round, causando 10MAGI a todos por ação que for realizada durante o mesmo. Este ataque não pode ser desviado. Só pode haver uma instância de Shesasa no combate."*
 
 **Mecânica:**
-- Causa **`30 MAGI`** a todos os alvos (`3T`).
+- Causa **`30 MAGI (+MAK)`** a todos os alvos (`3T`) no impacto inicial (**soma `MAK` apenas na primeira vez / invocação** — fechado em 2026-12-01).
 - **Não pode ser desviado.**
-- **Prende** os alvos até o fim do round.
-- Durante esse round, **cada ação realizada** causa **`10 MAGI` a todos os alvos presos**.
+- **Prende** os alvos até o fim do round (**definição confirmada pelo criador em 2026-12-01:** prender **proíbe a realização de ataques físicos** — `ATTACK` / skills `PHYS` —, **proíbe contra-ataque** / reação ofensiva, e **impede desvio** — `DEFEND` no Ponto não desvia — **e fuga** — `FLEE` no Survival; demais comandos permanecem liberados).
+- Durante esse round, **cada ação realizada** causa **`10 MAGI` base sem somar `MAK`** (mitigado por `MEF`) a todos os alvos presos.
 - **Instância única:** só pode haver **uma** Shesasa ativa no combate.
 
 **Visual aprovado — duas fases:**
@@ -69,7 +69,8 @@ Estas 3 magias substituem 3 das skills mágicas não-canônicas do Survival e pa
 **Mecânica:**
 - Cria uma nuvem ao redor dos alvos (`3T`).
 - **No início de cada round, por 3 rounds:** aplica **`+1` acúmulo de `VENO`** em cada alvo (regra de `VENO` da `D-141`: permanente até cura, acumula sem limite, `dano por ação = acúmulos`).
-- **Empilhável:** pode haver várias nuvens ao mesmo tempo.
+- **`Tahorah` / cleanse** remove **tanto os acúmulos de `VENO` quanto as nuvens ativas** (fechado em 2026-12-01).
+- **Empilhável:** pode haver várias nuvens ao mesmo tempo, com **cada nuvem contando seus `3` rounds de forma independente** (fechado em 2026-12-01).
 
 **Visual aprovado — duas fases, 100% poligonal:**
 - **Forma da nuvem:** nuvem de mural egípcio (referência ao hieróglifo de nuvem/chuva *igp*, 𓇲): **base horizontal reta** com pontas chanfradas, **5 cúpulas chanfradas a 45°** com topo plano, friso claro superior, ventre plano escuro, volutas angulares e losango de veneno central (família Metut). **Proibido** nuvem redonda de desenho animado (`ctx.arc`).
@@ -80,13 +81,13 @@ Estas 3 magias substituem 3 das skills mágicas não-canônicas do Survival e pa
 
 ---
 
-## 4. Pontos mecânicos em aberto (aguardando o criador)
+## 4. Decisões mecânicas fechadas (2026-12-01)
 
-Não foram decididos ainda. **Nenhum agente deve escolher por conta própria.**
+Todas as regras mecânicas da `D-142` estão fechadas pelo criador (zero pendência mecânica):
 
-1. **Seshen — custo de 20 SP:** é preciso ter `SP ≥ 20` para conjurar, ou pode conjurar e a SP vai até 0? `SONOLÊNCIA` conta como efeito debilitante (bloqueada por `STURDY` / `AEGIS IRIS`)?
-2. **Shesasa — "prender":** impede só fuga/troca/esquiva, ou também força `PASS` (como `Umbral Gaze`)? Os `10 MAGI` por ação somam `MAK` do conjurador ou são `10` base?
-3. **Metut iguep:** `Tahorah` / cleanse remove só os acúmulos de `VENO` ou também desfaz as nuvens? Cada nuvem conta seus 3 rounds de forma independente?
+1. **Seshen (`20 SP` e `SONOLÊNCIA`):** exige `SP >= 20` para conjurar (custo real no lado do usuário); `SONOLÊNCIA` é efeito debilitante (bloqueada por `AEGIS IRIS`/`Haganah` e por `STURDY`, quebrando `STURDY` no processo pela `D-139`).
+2. **Shesasa (`Prender` e `10 MAGI`):** **Prender** proíbe ataques físicos (`ATTACK` / `PHYS`), proíbe contra-ataque e impede desvio e fuga (mantendo magias, `DEFEND` sem desvio e `ITEM` liberados). `MAK` do conjurador soma **apenas na primeira vez** (`30 MAGI (+MAK)` inicial); o tick de `10 MAGI` por ação é `10` base sem `+MAK` (mitigado por `MEF`).
+3. **Metut iguep (`Tahorah` e empilhamento):** `Tahorah` / cleanse remove **tanto os acúmulos de `VENO` quanto as nuvens ativas**. Múltiplas nuvens empilhadas contam seus `3` rounds de forma **independente**.
 
 ## 5. Riscos conhecidos para a implementação
 - `AnimalEgyptianFX` (`D-140` §4.2) tem **1** recorte de cartão. Shesasa e Metut iguep são `3T`: precisam de **até 3 recortes simultâneos** e de uma **camada persistente** separada da animação de invocação.

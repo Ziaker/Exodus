@@ -6,7 +6,7 @@ extends SceneTree
 ## - Escadas 3D (lacre com Guardião vivo, liberação após vitória e descida)
 ## - Waystones 3D (núcleo, ativação e viagem rápida ao Santuário e entre marcos)
 ## - Mapa completo (M/TAB), correção de closed_edges no automapa, Menu ESC e Menu C em abas (Field Heal + Codex)
-## - FLEE em batalha (com stun de 3 passos e preservação do inimigo no mapa) + FIRST STRIKE / AMBUSH
+## - FLEE em batalha (com stun de 3 passos e preservação do inimigo no mapa) + sem +1 ACT por posição (D-205)
 ## - Migração de save v3 -> v4
 
 var checks := 0
@@ -82,14 +82,21 @@ func _test_layout_and_density() -> void:
 		_check(zones_hit.size() == 5, "Stratum 1 seed %d populates all 5 Necropole zones (got %d)" % [seed, zones_hit.size()])
 
 		var lay1 := SurvivalStrata.layout(seed, 1)
-		_check((lay1.chests as Array).size() == SurvivalProps.NECROPOLE_CHESTS, "Stratum 1 seed %d has 14 chests (got %d)" % [seed, (lay1.chests as Array).size()])
-		_check((lay1.waystones as Array).size() == 5, "Stratum 1 seed %d has 5 waystones (got %d)" % [seed, (lay1.waystones as Array).size()])
+		_check((lay1.chests as Array).size() == SurvivalProps.NECROPOLE_CHESTS,
+				"Stratum 1 seed %d has %d chests (got %d)" % [seed, SurvivalProps.NECROPOLE_CHESTS, (lay1.chests as Array).size()])
+		# D-183: 1 no santuário + 1 no centro de cada uma das 5 zonas.
+		_check((lay1.waystones as Array).size() == 6, "Stratum 1 seed %d has 6 waystones (got %d)" % [seed, (lay1.waystones as Array).size()])
+		_check(bool(lay1.waystones[0].get("sanctuary", false)) and SurvivalStrata.sanctuary_zone(1).has_point(lay1.waystones[0].cell),
+				"Stratum 1 seed %d has a waystone inside the sanctuary" % seed)
 		_check(not (lay1.stairs as Dictionary).is_empty(), "Stratum 1 seed %d has physical stairs" % seed)
 		_check(_connected_around_stairs(lay1, 1), "Stairs keep the Necropolis connected (seed %d)" % seed)
 		var rare_count := 0
 		for ch in lay1.chests:
 			var cc: Vector2i = ch.cell
 			_check(not seen_cells.has(cc), "Chest %s does not collide with enemies" % ch.id)
+			# D-186: na Necrópole o baú fica em sala (detalhe em verify_d149_rooms.gd).
+			_check(not preload("res://scripts/survival/survival_rooms.gd").squares_for(lay1.maze, cc, 1).is_empty(),
+					"Chest %s has its room square (seed %d)" % [ch.id, seed])
 			seen_cells[cc] = true
 			if String(ch.tier) == "rare":
 				rare_count += 1
@@ -99,14 +106,21 @@ func _test_layout_and_density() -> void:
 		_check(absi(sc.x - SurvivalStrata.NECROPOLE.sepulchre().x) + absi(sc.y - SurvivalStrata.NECROPOLE.sepulchre().y) <= 4,
 				"Stratum 1 stairs sit in the Warden's chamber near Sepulchre")
 
-	# Estratos 2..5: 12 encontros, 7 baús, 2 waystones, 1 escada, zero colisões em 40 sementes.
+	# Estratos 2..5: 12 encontros, 11 baús, 2 waystones, 1 escada, zero colisões em 40 sementes.
 	for seed in range(1, 11):
 		for st in [2, 3, 4, 5]:
 			var defs := SurvivalData.stratum_enemy_defs(seed * 97, st)
 			_check(defs.size() == 12, "Stratum %d seed %d has 12 encounters (got %d)" % [st, seed, defs.size()])
 			var lay := SurvivalStrata.layout(seed * 97, st)
-			_check((lay.chests as Array).size() == SurvivalProps.MAZE_CHESTS, "Stratum %d has 7 chests" % st)
-			_check((lay.waystones as Array).size() == 2, "Stratum %d has 2 waystones" % st)
+			_check((lay.chests as Array).size() == SurvivalProps.MAZE_CHESTS,
+					"Stratum %d has %d chests" % [st, SurvivalProps.MAZE_CHESTS])
+			for ch in lay.chests:
+				_check(SurvivalProps._open_degree(ch.cell, lay.maze, st, false) <= SurvivalProps.CHEST_MAX_DEGREE,
+						"Chest %s in stratum %d is not in an intersection" % [ch.id, st])
+			# D-183: 1 no santuário + 1 no centro de cada quadrante.
+			_check((lay.waystones as Array).size() == 5, "Stratum %d has 5 waystones" % st)
+			_check(bool(lay.waystones[0].get("sanctuary", false)) and SurvivalStrata.sanctuary_zone(st).has_point(lay.waystones[0].cell),
+					"Stratum %d has a waystone inside the sanctuary" % st)
 			_check(not (lay.stairs as Dictionary).is_empty(), "Stratum %d has stairs" % st)
 			_check(not (lay.return_stairs as Dictionary).is_empty() and _connected_around_stairs(lay, st),
 					"Both stairs leave stratum %d connected (seed %d)" % [st, seed])
@@ -154,7 +168,7 @@ func _test_bfs_pathfinding() -> void:
 
 func _test_save_v3_migration() -> void:
 	var v3 := SurvivalState.reset().duplicate(true)
-	for k in ["cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies", "encounter_instance", "encounter_advantage"]:
+	for k in ["cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies", "encounter_instance"]:
 		v3.erase(k)
 	v3.erase("stratum_history")
 	v3["macca"] = 333
@@ -212,7 +226,7 @@ func _test_world_props_and_menus() -> void:
 	await process_frame
 
 	# 1) Baús: o estado salvo restaura a tampa e saquear gira a dobradiça.
-	_check(w.chests.size() == SurvivalProps.NECROPOLE_CHESTS, "World spawns 14 chests in Necropole")
+	_check(w.chests.size() == SurvivalProps.NECROPOLE_CHESTS, "World spawns %d chests in Necropole" % SurvivalProps.NECROPOLE_CHESTS)
 	var rare_lid := _prop_part(w, rare, "Lid") as MeshInstance3D
 	_check(rare_lid != null and is_equal_approx(rare_lid.rotation_degrees.x, -75.0), "Saved rare chest starts open")
 	if rare_lid != null:
@@ -227,13 +241,31 @@ func _test_world_props_and_menus() -> void:
 	var chest: Dictionary = w.chests.filter(func(item: Dictionary) -> bool: return item.tier == "normal")[0]
 	var chest_model: Node3D = w.prop_models[String(chest.id)]
 	var glint := chest_model.get_node_or_null("ChestGlint") as MeshInstance3D
-	_check(glint != null and glint.material_override.get_shader_parameter("points") == 4,
+	_check(glint != null and int(glint.get_meta("points")) == 4,
 			"A plain chest has a four-point glint")
+	# D-192: coluna de luz só no baú fechado.
+	var beam := chest_model.get_node_or_null("ChestBeam") as Node3D
+	w._set_chest_open(chest_model, false)
+	var lit := beam != null and beam.visible
+	w._set_chest_open(chest_model, true)
+	_check(lit and not beam.visible, "A closed chest has a light column and an opened one does not")
+	_check(not glint.visible, "An opened chest has no glint")
+	# O brilho não pode depender do alfa: bordas pretas, opacas, e o miolo claro.
+	for mark: MeshInstance3D in [beam as MeshInstance3D, glint]:
+		var material := mark.material_override as StandardMaterial3D
+		var picture := material.albedo_texture.get_image()
+		var corner := picture.get_pixel(0, 0)
+		var middle := picture.get_pixel(picture.get_width() / 2, picture.get_height() * 3 / 4 if mark == beam else picture.get_height() / 2)
+		_check(corner == Color(0, 0, 0, 1) and middle.a == 1.0 and middle.r > 0.15 and material.albedo_color.a == 1.0,
+				"%s carries its shape in the colour, not in the alpha (%s, %s)" % [mark.name, str(corner), str(middle)])
+	w._set_chest_open(chest_model, false)
+	_check(glint.visible, "A closed chest shows its glint")
+	w._set_chest_open(chest_model, false)
 	var mimic_model := w.CHEST_NORMAL_MODEL.instantiate() as Node3D
 	w._add_chest_glint(mimic_model, true)
 	var mimic_glint := mimic_model.get_node("ChestGlint") as MeshInstance3D
-	_check(glint != null and mimic_glint.material_override.get_shader_parameter("points") == 8
-			and mimic_glint.material_override.get_shader_parameter("ink") == glint.material_override.get_shader_parameter("ink"),
+	_check(glint != null and int(mimic_glint.get_meta("points")) == 8
+			and (mimic_glint.material_override as StandardMaterial3D).albedo_color == (glint.material_override as StandardMaterial3D).albedo_color,
 			"Mimic glint has eight points and the same yellow")
 	mimic_model.free()
 	var lid := _prop_part(w, chest, "Lid")
@@ -285,9 +317,11 @@ func _test_world_props_and_menus() -> void:
 	w.close_stairs()
 
 	# 3) Waystones: ativar 2 waystones e viajar de volta ao Santuário.
-	var ws0: Dictionary = w.waystones[0]
+	# D-183: waystones[0] é o do santuário (sempre aceso); testa os das zonas.
+	_check(_core_lit(_prop_part(w, w.waystones[0], "Core") as MeshInstance3D), "Sanctuary waystone is always lit")
+	var ws0: Dictionary = w.waystones[1]
 	var core := _prop_part(w, ws0, "Core") as MeshInstance3D
-	var untouched_core := _prop_part(w, w.waystones[1], "Core") as MeshInstance3D
+	var untouched_core := _prop_part(w, w.waystones[2], "Core") as MeshInstance3D
 	_check(core != null and untouched_core != null and not _core_lit(core), "Waystone starts with a dormant core")
 	w.cell = ws0.cell
 	w._snap_to_state()
@@ -329,6 +363,9 @@ func _test_world_props_and_menus() -> void:
 
 	# 6) Desacoplamento instance_id vs species_id: matar pixie#2 mantém pixie vivo.
 	SurvivalState.patch({"defeated": [], "cleared_instances": []})
+	# D-188: os dois surgiram no mapa antes da vitória.
+	SurvivalState.patch({"spawned": [{"id": "pixie", "species": "pixie", "cell": [1, 1]},
+			{"id": "pixie#2", "species": "pixie", "cell": [2, 1]}]})
 	SurvivalState.record_victory("pixie", 25, "pixie#2")
 	var defs_after: Array = w._enemy_defs()
 	var has_p1 := false
@@ -410,19 +447,19 @@ func _wait_mode(b: Control, wanted: String, limit: int = 360) -> bool:
 
 
 func _test_flee_and_advantage() -> void:
-	# FIRST STRIKE dá +1 ACT ao Fallen na rodada 1; FLEE aparece em lutas normais e não contra Guardião.
+	# D-205: ninguém ganha +1 ACT pela posição no mapa; FLEE aparece em lutas normais e não contra Guardião.
 	SurvivalState.reset()
 	SurvivalState.patch({
 		"seed": 5, "encounter_id": "pixie", "encounter_instance": "pixie#2",
-		"encounter_advantage": "player",
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 30},
 	})
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
 	b.suppress_scene_change = true
 	root.add_child(b)
-	_check(await _wait_mode(b, "plan"), "Battle starts for FIRST STRIKE / FLEE test")
-	_check(b._fallen.acts_available >= 3, "FIRST STRIKE grants bonus ACT on round 1 (got %d)" % b._fallen.acts_available)
-	_check(String(SurvivalState.data().encounter_advantage) == "normal", "encounter_advantage resets after consumption")
+	_check(await _wait_mode(b, "plan"), "Battle starts for the FLEE test")
+	_check(b._fallen.acts_available == 2 and b._fallen.stored_acts == 0,
+			"No opening bonus ACT (got %d+%d)" % [b._fallen.acts_available, b._fallen.stored_acts])
+	_check(not SurvivalState.data().has("encounter_advantage"), "The advantage field is gone")
 	var cmds: Array[String] = b._commands(b._fallen)
 	_check(cmds.has("FLEE"), "Normal battle offers FLEE command")
 	# Força sucesso de FLEE (seed/chance alta por +30 AGI => 90%).

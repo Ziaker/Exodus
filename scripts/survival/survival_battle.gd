@@ -9,7 +9,9 @@ signal absorb_chosen
 
 const NECROPOLE_MAP := preload("res://scripts/survival/necropole_map.gd")
 const NECROPOLE_VISUAL := preload("res://scripts/survival/necropole_visual.gd")
+const SANCTUARY_ARENA := preload("res://scripts/survival/sanctuary_of_the_other/arena_stage.gd")
 const DUNGEON_PROTO := preload("res://prototypes/dungeon-crawler/dungeon_proto.gd")
+const GILDED_RULES := preload("res://scripts/survival/the_gilded_maw/rules.gd")
 
 var demon_def: Dictionary = {}
 ## Demônios desta luta (o tocado no mapa + reforços por tier).
@@ -36,6 +38,8 @@ var left_to_title := false
 ## D-111: aliados do grupo nesta luta (os caídos ficam fora) e o uid de cada um na run.
 var _members: Array[BattleUnit] = []
 var _member_uid: Dictionary = {}
+## D-205: atributos que cada Fallen aliado absorveu nesta luta (unit.id -> {atributo: pontos}).
+var _ally_absorbed: Dictionary = {}
 ## D-111: aliados em AUTO (unit.id -> true): a IA dos inimigos age por eles, sem barra e sem reação.
 var _auto: Dictionary = {}
 ## D-111: ficha de cada inimigo ao começar a luta (a oferta ao vencer entra "igual ao inimigo").
@@ -55,7 +59,7 @@ var loot_relic := ""
 ## PP de cada aliado que reza, salvo na run antes do bônus da ARK SHARD (uid -> PP).
 var _saved_pp: Dictionary = {}
 ## Fase 1/2: instância do encontro no mapa (para cleared_instances e stun pós-FLEE),
-## fuga tática (FLEE) e iniciativa por posicionamento no corredor (FIRST STRIKE / AMBUSH).
+## fuga tática (FLEE).
 var encounter_instance := ""
 ## D-143: lutas especiais (tesouro, mímico, sala de desafio).
 var treasure_fight := false
@@ -63,9 +67,12 @@ var mimic_fight := false
 var challenge_fight := false
 ## D-143 (3.3): a vitória desta onda abre a próxima direto (sem voltar ao mapa).
 var next_wave := false
-var encounter_advantage := "normal"
-var _advantage_announced := false
 var fled_battle := false
+var _sanctuary_twins := false
+## Boca Dourada: papel de cada inimigo, Macca roubada ainda recuperável e turnos dos ladrões.
+var _gilded_roles: Dictionary = {}
+var _gilded_stolen: Dictionary = {}
+var _gilded_turns: Dictionary = {}
 
 
 func _init() -> void:
@@ -79,8 +86,21 @@ func _init() -> void:
 
 func _build_ui() -> void:
 	super._build_ui()
+	var run := SurvivalState.data()
+	var guardian := SurvivalStrata.warden_of(2)
+	var encounter := String(run.get("encounter_instance", ""))
+	if encounter.is_empty():
+		encounter = String(run.get("encounter_id", ""))
+	_sanctuary_twins = SurvivalState.stratum() == 2 and SurvivalState.uses_authored_second() \
+			and encounter == guardian and String(run.get("duel", {}).get("candidate", "")) != guardian
 	if SurvivalState.stratum() == 1:
 		_install_necropole_stage()
+	elif _sanctuary_twins:
+		var arena := SANCTUARY_ARENA.new()
+		arena.name = "SanctuaryArena"
+		stage.add_child(arena)
+		if not arena.install(stage, SurvivalState.data()):
+			arena.queue_free()
 
 
 ## D-114 / criador 2026-11-27: palco 3D real da Necrópole Saturnina no fundo da batalha do Estrato 1.
@@ -133,21 +153,41 @@ func _install_necropole_stage() -> void:
 	stage.add_child(filter)
 
 
+func _exit_tree() -> void:
+	SkillBook.clear_survival_upgrades()
+
+
 func _create_units() -> void:
 	var s := SurvivalState.data()
+	SkillBook.set_survival_upgrades(SurvivalState.skill_upgrades())
 	var gains: Dictionary = s.get("gains", {})
 	_progress_gains = gains.duplicate(true)
 	var run_seed := int(s.get("seed", 1))
 	var omen_level := int(s.get("omen", 0))
+	_gilded_roles.clear()
+	_gilded_stolen.clear()
+	_gilded_turns.clear()
+	var gilded_active := GILDED_RULES.active(int(s.get("stratum", 1)), SurvivalState.uses_authored_second())
 
 	# Base + absorções + relíquias + pactos (D-073), os mesmos números do mapa.
-	_fallen = BattleUnit.new(&"fallen", "FALLEN", SurvivalState.fallen_stats(), true, true)
+	# D-205: "_fallen" é o principal da run (o Fallen ou o Anpu).
+	_fallen = BattleUnit.new(&"fallen", SurvivalState.hero_name(), SurvivalState.fallen_stats(), true, true)
 	_fallen.current_hp = clampi(int(s.get("fallen_hp", _fallen.stats.max_hp)), 1, _fallen.stats.max_hp)
 	_fallen.current_en = clampi(int(s.get("fallen_en", _fallen.stats.max_en)), 0, _fallen.stats.max_en)
 	var saved_skills: Array[StringName] = []
 	for sk in s.get("skills", []):
 		saved_skills.append(StringName(str(sk)))
 	_fallen.skills = saved_skills
+	_ally_absorbed.clear()
+	if SurvivalState.anpu_run():
+		# D-205: só DUAT (sem ABSORB); com ES e as almas guardadas.
+		_fallen.can_absorb = false
+		_fallen.set_meta("ally_kind", "anubis")
+		_fallen.sprite_path = SurvivalAllies.ANUBIS_PICTURE
+		_fallen.set_meta("souls", (s.get("hero_souls", []) as Array).duplicate(true))
+		_fallen.restore_sp()
+		_fallen.es_begin_battle()
+		_fallen.damaged.connect(_on_anpu_damaged.bind(_fallen))
 	_absorb_counts = (s.get("absorbs", {}) as Dictionary).duplicate(true)
 
 	# D-111: o grupo é o Fallen + até 2 aliados de pé (o caído espera o HEAL do santuário).
@@ -175,11 +215,7 @@ func _create_units() -> void:
 	encounter_instance = String(s.get("encounter_instance", ""))
 	if encounter_instance.is_empty():
 		encounter_instance = enc_id
-	encounter_advantage = String(s.get("encounter_advantage", "normal"))
-	_advantage_announced = false
 	fled_battle = false
-	if encounter_advantage != "normal":
-		SurvivalState.patch({"encounter_advantage": "normal"})
 	# Uma run tem uma semente, mas cada encontro deve sortear uma oferta diferente:
 	# deriva por id do encontro, derrotados e continues já gastos.
 	var defeated: Array = s.get("defeated", [])
@@ -189,10 +225,16 @@ func _create_units() -> void:
 	if duel:
 		# D-111: a luta-teste é só contra o candidato do encontro.
 		encounter_ids.assign([String(duel_state.get("candidate", ""))])
+	elif _sanctuary_twins:
+		encounter_ids.assign(["zaphkiel", "tzaphkiel"])
 	else:
 		encounter_ids.assign(SurvivalData.encounter_for(encounter_instance, defeated, run_seed))
 	if encounter_ids.is_empty():
 		encounter_ids.assign([String(SurvivalData.DEMONS[0].id)])
+	# D-189: tocar quem está no meio da briga abre a luta com os dois: o inimigo e o ghoul.
+	var ghoul_instance := String(s.get("encounter_ghoul", ""))
+	if not duel and not _sanctuary_twins and not ghoul_instance.is_empty():
+		encounter_ids.assign([encounter_ids[0], SurvivalData.species_of(ghoul_instance)])
 	# D-143 (7 / 3.5): o demônio tesouro e o mímico lutam sozinhos.
 	treasure_fight = not duel and SurvivalFortune.is_treasure(run_seed, encounter_instance)
 	mimic_fight = not duel and SurvivalFortune.tag_of(encounter_instance) == SurvivalFortune.MIMIC_TAG
@@ -237,6 +279,7 @@ func _create_units() -> void:
 		if def.is_empty():
 			continue
 		var is_eye := bool(def.get("floater_eye", false))
+		var is_ghoul := bool(def.get("ghoul", false))
 		var ds: Dictionary = def.stats
 		var enemy_stats := UnitStats.new()
 		enemy_stats.max_hp = int(ds.max_hp)
@@ -256,14 +299,22 @@ func _create_units() -> void:
 			if floater_total > 1:
 				label = "FLOATER EYE %s" % char(65 + floater_idx)
 			floater_idx += 1
+		elif is_ghoul:
+			enemy_stats = SurvivalData.ghoul_battle_stats(_fallen.stats.sp_value(), omen_level)
 		else:
 			# D-101: os inimigos acompanham o SP atual do Fallen (com o herói no esperado, nada muda).
-			SurvivalData.follow_hero(enemy_stats, _fallen.stats.sp_value(), SurvivalStrata.par_sp(maxi(1, SurvivalStrata.stratum_of(String(def.id)))))
+			var stats_stratum := cur_stratum if _sanctuary_twins else SurvivalStrata.stratum_of(String(def.id))
+			# D-208: na run do Anpu, só o que ele cresceu desde o início.
+			var par := SurvivalStrata.par_sp(maxi(1, stats_stratum))
+			SurvivalData.follow_hero(enemy_stats, SurvivalData.foe_reference_sp(_fallen.stats.sp_value(), par), par)
 			# D-111: na luta-teste o candidato vem "como na luta" (sem elite, guardião nem OMEN).
 			if not duel:
 				var power_id := encounter_instance if (i == 0 and not SurvivalData.is_human_id(String(def.id))) else String(def.id)
+				if _sanctuary_twins:
+					power_id = encounter_instance
 				power = SurvivalData.empower(enemy_stats, power_id, run_seed, omen_level)
-				label = SurvivalData.battle_label(power_id, run_seed, omen_level)
+				if not _sanctuary_twins:
+					label = SurvivalData.battle_label(power_id, run_seed, omen_level)
 		var is_treasure := i == 0 and treasure_fight
 		if is_treasure:
 			# D-143 (7.2): pouco HP, muita AGI e DEF.
@@ -271,13 +322,32 @@ func _create_units() -> void:
 			label = "TREASURE " + String(def.name)
 		if i == 0 and mimic_fight:
 			label = "MIMIC"
+		var disguised := i == 0 and mimic_fight
 		# D-143 (5.3 / 5.4): lua cheia +10% ATK/MAK nos inimigos, lua nova -10%.
 		var moon_mult := SurvivalFortune.foe_stat_mult(moon)
 		if moon_mult != 1.0:
 			enemy_stats.atk = maxi(1, int(round(float(enemy_stats.atk) * moon_mult)))
 			enemy_stats.mak = maxi(1, int(round(float(enemy_stats.mak) * moon_mult)))
+		# D-208 (refinamento criador 2026-12-01): elite/mímico entra com o SP base dos 7 atributos
+		# do principal (sem somar max_es()), evitando inflar ATK/MAK/AGI na run do Anpu.
+		if not _sanctuary_twins and not is_treasure and String(power.tag).begins_with("ELITE"):
+			SurvivalData.match_sp(enemy_stats, _fallen.stats.sp_value() - _fallen.stats.max_es())
+		var gilded_role := &""
+		if gilded_active and not duel and not is_eye and not is_ghoul and not is_treasure \
+				and not disguised and not _sanctuary_twins and not SurvivalStrata.is_warden(String(def.id)):
+			gilded_role = GILDED_RULES.role(run_seed, encounter_instance, i)
+			if gilded_role == &"hoarder":
+				GILDED_RULES.apply_greed(enemy_stats, int(s.get("macca", 0)))
+				label = "HOARDER " + label
+			elif gilded_role == &"thief":
+				label = "THIEF " + label
 		var enemy := BattleUnit.new(StringName("foe_%d" % i), label, enemy_stats, false)
 		enemy.kind = StringName(String(def.id))
+		if gilded_role != &"":
+			_gilded_roles[enemy.id] = gilded_role
+			enemy.set_meta("gilded_role", gilded_role)
+		if disguised:
+			enemy.set_meta("mimic", true)  # mímico (elegível ao MUT; alma RARE em D-218)
 		enemy.sprite_path = SurvivalData.MIMIC_PICTURE if (i == 0 and mimic_fight) else String(def.picture)
 		var enemy_skills: Array[StringName] = []
 		for sk in def.skills:
@@ -293,8 +363,18 @@ func _create_units() -> void:
 			enemy.start_praying(0)
 		elif is_eye:
 			enemy.race = &"floater_eye"
+		elif is_ghoul:
+			enemy.race = &"ghoul"
+			enemy.damaged.connect(_on_ghoul_damaged.bind(enemy))
 		elif is_treasure:
 			enemy.race = &"treasure"
+		elif _sanctuary_twins:
+			enemy.race = PrayerBook.ANGEL
+		# D-131: Guardiões contam como chefe (teto do Drain Claw / Vital Claws).
+		enemy.boss_class = SurvivalStrata.is_warden(String(def.id))
+		# D-193: Guardiões e anjos têm ES (somado à ficha: o SP sobe).
+		if enemy.is_boss_class():
+			enemy.enable_es()
 		state.add_unit(enemy)
 		paths.append(enemy.sprite_path)
 
@@ -304,13 +384,11 @@ func _create_units() -> void:
 	# D-143 (2.5 DREAD): no estrato amaldiçoado os inimigos agem primeiro na rodada 1.
 	if not duel and SurvivalFortune.current_rule(s) == "dread":
 		state.foes_first_round = 1
-	if not duel and not _has_warden():
-		if encounter_advantage == "player":
-			_fallen.store_acts(1)
-		elif encounter_advantage == "enemy":
-			for u in state.units:
-				if not u.is_player and u.is_alive():
-					u.store_acts(1)
+	# D-194: armadilha de posto — nesta luta os inimigos agem primeiro (gasta-se aqui).
+	if not duel and bool(s.get("foes_first_next", false)):
+		state.foes_first_round = 1
+		_post_curse = true
+		SurvivalState.patch({"foes_first_next": false})
 
 
 func _refresh_all() -> void:
@@ -326,6 +404,7 @@ func _refresh_all() -> void:
 		if not u.is_player:
 			foes.append(u)
 	hud.opponents.assign(foes)
+	hud.souls.assign(state.units.filter(func(u: BattleUnit) -> bool: return u.is_soul))
 	hud.actor = maxi(0, hud.players.find(active_actor))
 	hud.queue_redraw()
 	if state.round_number != _intent_round and state.round_number > 0:
@@ -338,7 +417,7 @@ func _refresh_all() -> void:
 					_append_log("The treasure demon escapes!")
 					_execute_flee(u)
 		if state.round_number == 1 and state.foes_first_round == 1 and not duel:
-			_append_log("DREAD: the foes move first this round.")
+			_append_log("%s: the foes move first this round." % ("TOMB CURSE" if _post_curse else "DREAD"))
 		# D-143: o nome na tela vira "FOE"; o aviso diz o que é a luta especial.
 		if state.round_number == 1 and treasure_fight:
 			_append_log("A TREASURE DEMON! It flees after round %d." % SurvivalFortune.TREASURE_FLEE_ROUND)
@@ -350,14 +429,6 @@ func _refresh_all() -> void:
 			var ch: Dictionary = SurvivalState.data().get("challenge", {})
 			_append_log("CHALLENGE: wave %d of %d. No escape." % [int(ch.get("wave", 0)) + 1, (ch.get("waves", []) as Array).size()])
 			_event("CHALLENGE %d/%d" % [int(ch.get("wave", 0)) + 1, (ch.get("waves", []) as Array).size()])
-		if state.round_number == 1 and not _advantage_announced and not duel and not _has_warden():
-			_advantage_announced = true
-			if encounter_advantage == "player":
-				_append_log("FIRST STRIKE! FALLEN opens with +1 ACT.")
-				_event("FIRST STRIKE!  +1 ACT")
-			elif encounter_advantage == "enemy":
-				_append_log("AMBUSH! Enemies caught you from behind (+1 ACT).")
-				_event("AMBUSH!  FOES +1 ACT")
 
 
 # ------------------------------------------------- D-069: temperaments & intents
@@ -407,6 +478,75 @@ func _prayer_weight(unit: BattleUnit, skill: StringName) -> float:
 	return 1.0
 
 
+# ------------------------------------------------- D-189: o ghoul é um terceiro lado
+
+## D-194: esta luta carrega a armadilha de um posto.
+var _post_curse := false
+
+## Quem deu o último golpe direto no ghoul (queimadura não tem autor).
+var _ghoul_hitter: BattleUnit = null
+var _dot_tick := false
+## Ghouls cuja morte já curou alguém.
+var _ghoul_paid := {}
+
+
+static func is_ghoul(unit: BattleUnit) -> bool:
+	return unit != null and unit.race == &"ghoul"
+
+
+func _living_ghoul() -> BattleUnit:
+	for u in state.units:
+		if is_ghoul(u) and u.is_alive():
+			return u
+	return null
+
+
+func _on_ghoul_damaged(_applied: int, ghoul: BattleUnit) -> void:
+	if not _dot_tick and action_attacker != null and action_attacker != ghoul:
+		_ghoul_hitter = action_attacker
+	if not ghoul.is_alive():
+		_reward_ghoul_kill(ghoul, _ghoul_hitter)
+
+
+## D-189: "a morte do ghoul só cura o usuário que o derrotou": 25% do HP e do EN máximos.
+func _reward_ghoul_kill(ghoul: BattleUnit, killer: BattleUnit) -> void:
+	if _ghoul_paid.has(ghoul) or killer == null or not killer.is_alive():
+		return
+	_ghoul_paid[ghoul] = true
+	var healed := killer.heal(int(ceil(float(killer.stats.max_hp) * SurvivalData.GHOUL_HEAL)))
+	var room := maxi(0, killer.effective_max_en() - killer.current_en)
+	var restored := mini(room, int(ceil(float(killer.effective_max_en()) * SurvivalData.GHOUL_HEAL)))
+	killer.current_en += restored
+	_tell_ghoul_reward.call_deferred(killer, healed, restored)
+
+
+func _tell_ghoul_reward(killer: BattleUnit, healed: int, restored: int) -> void:
+	if not is_inside_tree() or hud == null:
+		return
+	_append_log("%s devours the ghoul's strength: +%d HP, +%d EN." % [killer.display_name, healed, restored])
+	_event("%s  +%d HP  +%d EN" % [short_name(killer), healed, restored])
+	fx.play("HEAL", killer, healed)
+	_refresh_all()
+
+
+## O ghoul não é aliado de ninguém e ninguém é aliado dele.
+func _allies_of(unit: BattleUnit) -> Array[BattleUnit]:
+	var out: Array[BattleUnit] = []
+	for u in super._allies_of(unit):
+		if u == unit or (not is_ghoul(u) and not is_ghoul(unit)):
+			out.append(u)
+	return out
+
+
+## Golpes em área dos inimigos também pegam o ghoul.
+func _skill_victims(attacker: BattleUnit) -> Array:
+	var out: Array = super._skill_victims(attacker).duplicate()
+	var ghoul := _living_ghoul()
+	if not attacker.is_player and ghoul != null and ghoul != attacker:
+		out.append(ghoul)
+	return out
+
+
 func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
 	var acts := mini(budget, maxi(unit.acts_available, 0))
 	if unit.race == &"floater_eye":
@@ -419,7 +559,7 @@ func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
 		var weights: Array[float] = []
 		var total_w := 0.0
 		for skill in unit.skills:
-			if SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
+			if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
 				var w := _floater_buff_weight(host, skill)
 				buffs.append(skill)
 				weights.append(w)
@@ -434,7 +574,7 @@ func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
 		return buffs[buffs.size() - 1]
 	var choices: Array[StringName] = [&""]
 	for skill in unit.skills:
-		if SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+		if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
 			choices.append(skill)
 	var total := 0.0
 	for c in choices:
@@ -462,16 +602,25 @@ func _floater_buff_weight(host: BattleUnit, skill: StringName) -> float:
 
 ## HUNTER persegue o herói com menor % de HP; os outros seguem a regra base (mais SP).
 func temperament_target(unit: BattleUnit) -> BattleUnit:
+	# D-189: para um demônio o ghoul é mais um adversário possível, pela mesma regra de escolha.
+	var ghoul := _living_ghoul()
+	if ghoul == unit:
+		ghoul = null
+	var pool: Array = state.units.filter(func(u: BattleUnit) -> bool:
+			return u.is_alive() and (u.is_player or (u == ghoul and unit != null and not unit.is_player)))
 	if unit != null and temperament_of(unit) == "hunter":
 		var best: BattleUnit = null
-		for hero in state.units:
-			if hero.is_player and hero.is_alive():
-				if best == null or float(hero.current_hp) / float(hero.stats.max_hp) \
-						< float(best.current_hp) / float(best.stats.max_hp):
-					best = hero
+		for hero: BattleUnit in pool:
+			if best == null or float(hero.current_hp) / float(hero.stats.max_hp) \
+					< float(best.current_hp) / float(best.stats.max_hp):
+				best = hero
 		if best != null:
 			return best
-	return super._player_with_most_sp()
+	var strongest: BattleUnit = super._player_with_most_sp()
+	if ghoul != null and unit != null and not unit.is_player \
+			and (strongest == null or ghoul.current_sp > strongest.current_sp):
+		return ghoul
+	return strongest
 
 
 ## Sorteia e anuncia a primeira ação de cada inimigo vivo nesta rodada.
@@ -520,12 +669,35 @@ func _enemy_turn(unit: BattleUnit) -> void:
 	_forced_target = null
 	if intents.has(unit.id):
 		intents[unit.id].used = true
+	if unit.is_alive() and _gilded_roles.get(unit.id, &"") == &"thief":
+		_gilded_thief_after_turn(unit)
+
+
+func _gilded_thief_after_turn(unit: BattleUnit) -> void:
+	var balance := int(SurvivalState.data().get("macca", 0))
+	var result := GILDED_RULES.resolve_thief_turn(balance, int(_gilded_stolen.get(unit.id, 0)),
+			int(_gilded_turns.get(unit.id, 0)))
+	var stolen := int(result.taken)
+	_gilded_turns[unit.id] = int(result.turns)
+	_gilded_stolen[unit.id] = int(result.stolen_total)
+	if stolen > 0:
+		SurvivalState.patch({"macca": int(result.balance)})
+		_append_log("%s steals %d MACCA (%d recoverable)." % [unit.display_name, stolen, int(_gilded_stolen[unit.id])])
+		_event("-%d MACCA" % stolen)
+	if bool(result.escape) and unit.is_alive():
+		_append_log("%s escapes with %d stolen MACCA." % [unit.display_name, int(_gilded_stolen.get(unit.id, 0))])
+		_event("THIEF ESCAPES")
+		_execute_flee(unit)
 
 
 ## A primeira escolha do turno executa a intenção anunciada (se ainda der para pagar);
 ## as seguintes seguem o temperamento.
 func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 	_ai_unit = unit
+	# D-189: o ghoul só ataca, e sorteia o alvo dos dois lados a cada ação.
+	if is_ghoul(unit):
+		_forced_target = null
+		return &""
 	if unit.race == &"floater_eye" and _buff_ally_target(unit) == null:
 		return &"flee"
 	var it: Dictionary = intents.get(unit.id, {})
@@ -536,7 +708,7 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 			return &"flee" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
 		if skill == &"rest":
 			return &"rest" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
-		if skill == &"" or SkillBook.affordable(skill, mini(budget, unit.acts_available), unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+		if skill == &"" or not _silence_blocks(unit, skill) and SkillBook.affordable(skill, mini(budget, unit.acts_available), unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
 			var t: BattleUnit = it.target
 			_forced_target = t if t != null and t.is_alive() else null
 			return skill
@@ -553,6 +725,15 @@ func _player_with_most_sp() -> BattleUnit:
 	if taunter != null:
 		_forced_target = null
 		return taunter
+	if _ai_unit != null and not _ai_unit.is_player:
+		if is_ghoul(_ai_unit):
+			var prey: Array = state.units.filter(func(u: BattleUnit) -> bool: return u != _ai_unit and u.is_alive())
+			return prey[rng.randi_range(0, prey.size() - 1)] if not prey.is_empty() else null
+		# D-189: com 50% de HP ou menos o inimigo procura o ghoul para se curar.
+		var ghoul := _living_ghoul()
+		if ghoul != null and _ai_unit.current_hp * 2 <= _ai_unit.stats.max_hp:
+			_forced_target = null
+			return ghoul
 	if _forced_target != null and _forced_target.is_alive():
 		var t := _forced_target
 		_forced_target = null
@@ -584,7 +765,9 @@ func _burn_tick() -> void:
 		if SurvivalRelics.has_perk(pair[1], "burn_immune"):
 			(pair[0] as BattleUnit).burns.clear()
 			(pair[0] as BattleUnit).burn_power = 0
+	_dot_tick = true
 	await super._burn_tick()
+	_dot_tick = false
 
 
 func short_name(unit: BattleUnit) -> String:
@@ -592,6 +775,8 @@ func short_name(unit: BattleUnit) -> String:
 
 
 func _has_warden() -> bool:
+	if _sanctuary_twins:
+		return true
 	for eid in encounter_ids:
 		if SurvivalStrata.is_warden(eid):
 			return true
@@ -608,14 +793,36 @@ func flee_chance() -> int:
 	return clampi(55 + (_fallen.effective_agi() - max_agi) * 4, 25, 90)
 
 
+## D-185: a chance do FLEE aparece no log enquanto o cursor está nele.
+func plan_info(index: int) -> String:
+	if index >= 0 and index < _plan_options.size() and _plan_options[index] == "FLEE":
+		return "FLEE  %d%% to escape  (1 ACT)" % flee_chance()
+	return super.plan_info(index)
+
+
+## Na luta-teste não há absorção.
+func can_be_absorbed(foe: BattleUnit) -> bool:
+	return not duel and super.can_be_absorbed(foe)
+
+
 func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
+	if unit != null and unit.is_soul:
+		# D-204: a alma tem ataque, magias (PRAY para quem reza), PASS e REST.
+		var own: Array[String] = [FIGHT, "PASS", "REST"]
+		return prayer.commands_for(unit, own)
 	var options := super._commands(unit, reacting)
+	if SurvivalDuat.is_anpu(unit) and not reacting:
+		options.append("DUAT")
 	if SurvivalState.total_items() <= 0 and options.has("ITEM"):
 		options.erase("ITEM")
 	# D-111: a luta-teste não deixa absorver; o comando PARTY é só do turno do Fallen.
 	if duel:
 		options.erase("ABSORB")
-	if unit != null and unit.is_fallen and not reacting:
+	# D-182: FLEE e PARTY só no PRIMEIRO comando do turno do principal — a fila do plano
+	# também conta, porque os atos só são gastos no EXEC.
+	var first_act := unit != null and unit.acts_available == unit.turn_open_acts \
+			and _planned.is_empty() and not unit.turn_acted
+	if unit != null and unit.is_fallen and not reacting and first_act:
 		# D-143 (3.3): a sala de desafio tranca; não há fuga.
 		if not duel and not _has_warden() and not challenge_fight:
 			options.append("FLEE")
@@ -632,13 +839,48 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 
 # ------------------------------------------------- Survival items (BEAD / CHAKRA)
 
+## criador 2026-11-30: o ITEM da fila já sai com o item e quem o recebe.
+func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target: BattleUnit) -> bool:
+	if command != "ITEM":
+		return await super._plan_choices(unit, command, detail, target)
+	var chosen_id := await _wait_item_menu()
+	if chosen_id.is_empty():
+		return false
+	var kind := String(SurvivalData.shop_item(chosen_id).get("kind", ""))
+	var recipient: BattleUnit
+	if kind == "damage":
+		recipient = await _wait_target("enemy")
+	else:
+		recipient = await _pick_ally()
+	if recipient == null:
+		return false
+	detail["item"] = chosen_id
+	detail["recipient"] = recipient
+	return true
+
+
+## Quantos deste item sobram na bolsa descontando os já postos na fila.
+func _item_free(id: String) -> int:
+	var count := int(SurvivalState.data().get(id, 0))
+	for i in range(maxi(0, _exec_index + 1), _planned_skills.size()):
+		if String(_planned_skills[i].get("item", "")) == id:
+			count -= 1
+	return count
+
+
+func _repeat_choices(detail: Dictionary) -> bool:
+	if detail.has("item") and (_item_free(String(detail.item)) <= 0 or not (detail.recipient as BattleUnit).is_alive()):
+		return false
+	return super._repeat_choices(detail)
+
+
 func _wait_item_menu() -> String:
 	var s := SurvivalState.data()
 	var labels: Array[String] = []
 	item_ids.clear()
 	for entry in SurvivalData.SHOP_ITEMS:
 		var id := String(entry.id)
-		var count := int(s.get(id, 0))
+		var count := _item_free(id) if _exec_index < 0 else int(s.get(id, 0))
 		if count > 0:
 			labels.append("%s x%d" % [NameCase.of(String(entry.name)), count])
 			item_ids.append(id)
@@ -660,6 +902,10 @@ func _wait_item_menu() -> String:
 func item_info(index: int) -> String:
 	if index < 0 or index >= item_ids.size():
 		return ""
+	if not _duat_menu.is_empty():
+		var why: Array = _duat_menu.why
+		var reason := String(why[index]) if index < why.size() else ""
+		return String(_duat_menu.infos[index]) + (" | " + reason if reason != "" else "")
 	var def := SurvivalData.shop_item(item_ids[index])
 	if def.is_empty():
 		return ""
@@ -678,6 +924,10 @@ func item_amount(item_id: String) -> int:
 
 func submit_item(index: int) -> void:
 	if hud.mode != "item" or index < 0 or index >= item_ids.size():
+		return
+	if menu_row_disabled(index):
+		hud.press_command(index, "reject")
+		_flash_feedback(String(_duat_menu.why[index]))
 		return
 	_item_choice = index
 	hud.command_index = index
@@ -708,7 +958,7 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 			for u in state.units:
 				if not u.is_player and u.is_alive():
 					u.fled = true
-			_append_log("FALLEN fled the battle! (%d%%)" % chance)
+			_append_log("%s fled the battle! (%d%%)" % [unit.display_name, chance])
 			_event("ESCAPED!")
 			hud.feedback = "ESCAPED!"
 			_refresh_all()
@@ -720,7 +970,11 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 		return true
 	if command != "ITEM":
 		return await super._execute_command(unit, command, reacting, chain, skill, planned)
-	var chosen_id := await _wait_item_menu()
+	# criador 2026-11-30: item e alvo vêm da fila; a reação (ou item que acabou) pergunta aqui.
+	var chosen_id := String(skill.get("item", ""))
+	var queued := not chosen_id.is_empty() and int(SurvivalState.data().get(chosen_id, 0)) > 0
+	if not queued:
+		chosen_id = await _wait_item_menu()
 	if chosen_id.is_empty():
 		return false
 	var item_def := SurvivalData.shop_item(chosen_id)
@@ -729,7 +983,8 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 	phase_text = "SELECT ITEM TARGET"
 	var kind := String(item_def.kind)
 	# D-072: BLAST STONE mira um inimigo; os outros itens miram um aliado.
-	var recipient := await _wait_target("enemy" if kind == "damage" else "player")
+	var side := "enemy" if kind == "damage" else "player"
+	var recipient: BattleUnit = await _planned_or_new_target(skill.get("recipient") if queued else null, side)
 	if recipient == null:
 		return false
 	# Não gasta item nem ato num alvo já cheio: o Macca do vendedor vale.
@@ -761,10 +1016,12 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 	phase_text = "REACTION ITEM" if reacting else "ITEM"
 	var amount := item_amount(chosen_id)
 	if kind == "damage":
+		var hp_was := recipient.current_hp
 		var dealt := recipient.take_damage(amount)
 		fx.play("MAGIC", recipient, dealt, unit)
-		_append_log("%s throws %s at %s: -%d HP." % [
-			unit.display_name, String(item_def.name), recipient.display_name, dealt])
+		_append_log("%s throws %s at %s: -%d %s." % [
+			unit.display_name, String(item_def.name), recipient.display_name, dealt,
+			"ES" if dealt > 0 and recipient.current_hp == hp_was else "HP"])
 		# D-110: a queda entra na linha do resultado.
 		_event("%s %s → %s  %d%s" % [short_name(unit), NameCase.of(String(item_def.name)), short_name(recipient), dealt,
 			result_suffix(recipient, unit, not recipient.is_alive(), 0)])
@@ -783,11 +1040,11 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 			recipient.recover_en_flat(recipient.stats.max_en)
 			restored = recipient.current_en - en_before
 		fx.play("HEAL", recipient, healed_full)
-		if unit.is_fallen:
+		if unit.pays_item_sp:
 			unit.add_sp(-2)
 		_append_log("%s uses %s on %s: +%d HP, +%d %s%s." % [
 			unit.display_name, String(item_def.name), recipient.display_name, healed_full, restored,
-			"PP" if recipient.prays else "EN", " (-2 SP)" if unit.is_fallen else ""])
+			"PP" if recipient.prays else "EN", " (-2 SP)" if unit.pays_item_sp else ""])
 		_event("%s %s → %s  FULL" % [short_name(unit), NameCase.of(String(item_def.name)), short_name(recipient)])
 		hud.feedback = "%s: HP %d/%d | 1 ACT spent" % [recipient.display_name, recipient.current_hp, recipient.stats.max_hp]
 		if reacting:
@@ -797,11 +1054,11 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 	if kind == "hp":
 		var healed := recipient.heal(amount)
 		fx.play("HEAL", recipient, healed)
-		if unit.is_fallen:
+		if unit.pays_item_sp:
 			unit.add_sp(-2)
 		_append_log("%s uses %s on %s: +%d HP%s." % [
 			unit.display_name, String(item_def.name), recipient.display_name, healed,
-			" (-2 SP)" if unit.is_fallen else ""])
+			" (-2 SP)" if unit.pays_item_sp else ""])
 		_event("%s %s → %s  +%d HP" % [short_name(unit), NameCase.of(String(item_def.name)), short_name(recipient), healed])
 		hud.feedback = "%s: HP %d/%d | 1 ACT spent" % [recipient.display_name, recipient.current_hp, recipient.stats.max_hp]
 	else:
@@ -816,11 +1073,11 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 			recipient.recover_en_flat(amount)
 			var gained := recipient.current_en - before
 			fx.play("REST", recipient, gained)
-			if unit.is_fallen:
+			if unit.pays_item_sp:
 				unit.add_sp(-2)
 			_append_log("%s uses %s on %s: +%d EN%s." % [
 				unit.display_name, String(item_def.name), recipient.display_name, gained,
-				" (-2 SP)" if unit.is_fallen else ""])
+				" (-2 SP)" if unit.pays_item_sp else ""])
 			_event("%s %s → %s  +%d EN" % [short_name(unit), NameCase.of(String(item_def.name)), short_name(recipient), gained])
 			hud.feedback = "%s: EN %d/%d | 1 ACT spent" % [recipient.display_name, recipient.current_en, recipient.stats.max_en]
 	if reacting:
@@ -895,10 +1152,13 @@ func absorb_context() -> Dictionary:
 ## mesma barra de comandos; atributo sorteado vale 1..4 pontos. Nada disso
 ## escreve no ProgressStore da campanha.
 func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
-	if not unit.is_fallen or hud == null or not is_instance_valid(hud):
+	if not unit.can_absorb or hud == null or not is_instance_valid(hud):
 		return
 	hud.mode = "absorb"
 	hud.announce("ABSORB")
+	absorb_fx.reset_mash(unit)
+	# D-182: marca a tentativa ANTES do resultado — absorvido ou resistido nunca entra na oferta.
+	defender.absorb_attempted = true
 	var was_absorbed := defender.absorbed
 	_append_log("ABSORPTION: mash Z / ENTER!")
 	# D-103 (criador, 2026-11-25): os apertos só contam; o resultado (SP tirado e um
@@ -930,7 +1190,7 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 
 	var demon := SurvivalData.demon_by_id(String(defender.kind))
 	var owned: Array[StringName] = []
-	for sk in _fallen.skills:
+	for sk in unit.skills:
 		owned.append(sk)
 	var hp_share := float(unit.current_hp) / float(maxi(1, unit.stats.max_hp))
 	var options := SurvivalAbsorb.roll_options(run_rng, demon, owned, hp_share, absorb_context())
@@ -941,7 +1201,11 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 	var fallen_sp_before := _fallen.stats.sp_value()
 	var hp_before := unit.stats.max_hp
 	var en_before := unit.stats.max_en
-	SurvivalAbsorb.apply_option(unit.stats, _progress_gains, _fallen.skills, chosen)
+	# D-205: o ganho vai para quem absorveu (a run, ou a ficha do Fallen aliado no fim da luta).
+	var gains := _progress_gains
+	if unit != _fallen:
+		gains = _ally_absorbed.get_or_add(unit.id, {})
+	SurvivalAbsorb.apply_option(unit.stats, gains, unit.skills, chosen)
 	unit.add_sp(unit.sp_base() - base_before)
 	# HP/EN máximos novos chegam cheios (o ganho também entra no atual).
 	unit.current_hp += unit.stats.max_hp - hp_before
@@ -953,15 +1217,19 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 	absorb_skill_label = ""
 	if String(chosen.get("kind", "")) == "skill":
 		absorb_skill_label = "NEW SKILL: " + NameCase.of(SkillBook.display_name(StringName(chosen.get("skill", &""))))
-	var skill_names: Array[String] = []
-	for sk in _fallen.skills:
-		skill_names.append(String(sk))
-	SurvivalState.patch({
-		"gains": _progress_gains.duplicate(true),
-		"skills": skill_names,
-		"unidentified": [],
-	})
+	if unit == _fallen:
+		var skill_names: Array[String] = []
+		for sk in _fallen.skills:
+			skill_names.append(String(sk))
+		SurvivalState.patch({
+			"gains": _progress_gains.duplicate(true),
+			"skills": skill_names,
+			"unidentified": [],
+		})
 	defender.consume_by_absorption()
+	# D-189: absorver também derrota o ghoul.
+	if is_ghoul(defender):
+		_reward_ghoul_kill(defender, unit)
 	if not was_absorbed and defender.absorbed:
 		fx.play("ABSORBED", unit)
 		fx.label_override(unit, ["ABSORBED", absorb_gain_label, absorb_count_label, absorb_skill_label],
@@ -975,7 +1243,11 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 
 # ------------------------------------------------- Absorption reward panel
 
-func _wait_absorb_choice(options: Array[Dictionary]) -> int:
+var _reward_title := ""
+
+
+func _wait_absorb_choice(options: Array[Dictionary], title: String = "") -> int:
+	_reward_title = title
 	absorb_options = options.duplicate(true)
 	absorb_index = 0
 	# A mensagem de seleção de alvo ficava presa no log durante a recompensa.
@@ -1083,7 +1355,8 @@ func _draw_absorb_overlay() -> void:
 	_absorb_panel.draw_rect(bounds, Color("81e6a8"), false, 1.5)
 	var bold: Font = hud.ui_bold
 	var count := absorb_options.size()
-	_draw_centered(_absorb_panel, bold, "ABSORPTION REWARD — choose 1 of %d" % count,
+	var heading := "ABSORPTION REWARD" if _reward_title.is_empty() else _reward_title
+	_draw_centered(_absorb_panel, bold, "%s — choose 1 of %d" % [heading, count],
 			bounds.get_center().x, bounds.position.y + 20, 13, Color("81e6a8"))
 	for i in count:
 		var rect := absorb_option_rect(i)
@@ -1114,7 +1387,7 @@ func _play_death() -> void:
 		return
 	# Survival Mode: NUNCA chama ProgressStore.halve_gains() nem ProgressStore.add_death().
 	var left := int(SurvivalState.data().get("continues", 0))
-	_append_log("FALLEN FELL.")
+	_append_log("%s FELL." % _fallen.display_name)
 	phase_text = "CONTINUE" if left > 0 else "SURVIVAL OVER"
 	hud.mode = "death"
 	hud.feedback = ""
@@ -1149,6 +1422,9 @@ func _play_death() -> void:
 
 func _leave_after_death() -> void:
 	left_to_title = true
+	# D-185: a run acabou; uma batalha de outro modo não pode "voltar" para o mapa do Survival.
+	if Engine.has_meta(DUNGEON_RETURN_META):
+		Engine.remove_meta(DUNGEON_RETURN_META)
 	if suppress_scene_change:
 		return
 	super._leave_after_death()
@@ -1167,11 +1443,13 @@ func _revive_party_for_continue() -> void:
 	_fallen.burns.clear()
 	_fallen.burn_power = 0
 	_fallen.restore_sp()
+	_fallen.es_begin_battle()
 	for u in _members:
 		u.current_hp = u.stats.max_hp
 		u.burns.clear()
 		u.burn_power = 0
 		u.restore_sp()
+		u.es_begin_battle()
 	waiting_players.clear()
 	_planned.clear()
 	_planned_skills.clear()
@@ -1212,7 +1490,7 @@ func _draw_continue_overlay(continues_left: int) -> void:
 	var regular: Font = hud.ui_font
 	var cx := box.get_center().x
 	if continues_left > 0:
-		_draw_centered(_continue_panel, font, "FALLEN DEFEATED", cx, box.position.y + 34, 18, Color("ff9a92"))
+		_draw_centered(_continue_panel, font, "%s DEFEATED" % SurvivalState.hero_name(), cx, box.position.y + 34, 18, Color("ff9a92"))
 		_draw_centered(_continue_panel, font, "CONTINUE?  (%d/%d LEFT)" % [continues_left, SurvivalState.max_continues()], cx, box.position.y + 66, 15, Color("f5e08e"))
 		_draw_centered(_continue_panel, regular, "Full HP & EN restored. All stats are kept.", cx, box.position.y + 96, 11, Color("f7f3ed"))
 		_draw_centered(_continue_panel, font, "Z / Enter: CONTINUE     X / Esc: TITLE", cx, box.position.y + 136, 12, Color("81e6a8"))
@@ -1257,6 +1535,9 @@ func _show_result() -> void:
 		var elite_beaten := false
 		var warden_beaten := false
 		for i in encounter_ids.size():
+			# A dupla tem uma recompensa e um selo.
+			if _sanctuary_twins and i > 0:
+				break
 			var id := encounter_ids[i]
 			var foe_id := StringName("foe_%d" % i)
 			var foe_fled := false
@@ -1269,6 +1550,14 @@ func _show_result() -> void:
 				if i == 0 and treasure_fight:
 					SurvivalState.record_victory("", 0, encounter_instance)
 					_append_log("The treasure demon got away.")
+				elif _gilded_roles.get(foe_id, &"") == &"thief" and i == 0:
+					# O ladrão some do mapa, mas não conta no CODEX nem devolve o saque.
+					SurvivalState.record_victory("", 0, encounter_instance)
+				continue
+			# D-189: o ghoul vencido só sai do mapa (sem Macca nem CODEX).
+			if SurvivalData.is_ghoul_id(id):
+				SurvivalState.record_victory("", 0,
+						encounter_instance if i == 0 else String(s0.get("encounter_ghoul", "")))
 				continue
 			var def := SurvivalData.demon_by_id(id)
 			var gain := int(def.get("macca", 25))
@@ -1280,12 +1569,18 @@ func _show_result() -> void:
 				gain *= 2
 				warden_beaten = true
 			gain = int(round(float(gain) * macca_mult))
+			var recovered := GILDED_RULES.recovered_stolen(int(_gilded_stolen.get(foe_id, 0)), false)
+			if recovered > 0:
+				_append_log("Recovered %d stolen MACCA from %s." % [recovered, String(def.get("name", id))])
+				_event("+%d RECOVERED" % recovered)
 			reward += gain
 			# D-107: um grupo de humanos conta como uma derrota só, no id do grupo do mapa.
 			# D-129: Floater Eyes rendem Macca sem entrar em defeated/CODEX.
 			var record_id := "" if SurvivalData.is_floater_eye_id(id) else (SurvivalData.human_group_of(id) if SurvivalData.is_human_id(id) else id)
+			if _sanctuary_twins:
+				record_id = SurvivalData.SANCTUARY_TWINS
 			var inst_id := encounter_instance if i == 0 else record_id
-			SurvivalState.record_victory(record_id, gain, inst_id)
+			SurvivalState.record_victory(record_id, gain + recovered, inst_id)
 		var skill_names: Array[String] = []
 		for sk in _fallen.skills:
 			skill_names.append(String(sk))
@@ -1297,6 +1592,7 @@ func _show_result() -> void:
 			"gains": _progress_gains.duplicate(true),
 			"skills": skill_names,
 			"absorbs": _absorb_counts.duplicate(true),
+			"encounter_ghoul": "",
 			"battles": int(s0.get("battles", 0)) + 1,
 		})
 		# D-070: elite deixa 1 relíquia; guardião deixa escolher 1 entre 3 (no mapa).
@@ -1320,6 +1616,7 @@ func _show_result() -> void:
 		# D-111: aliados (HP/EN/PP, caídos) e crescimento a cada 2 lutas; depois a oferta ao vencer.
 		_store_members(bonus_heal, s0)
 		_grow_members()
+		_grow_hero()
 		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.BATTLE_SCENE if next_wave else SurvivalData.WORLD_SCENE)
 		_append_log("Earned +%d MACCA (total %dM)." % [reward, int(SurvivalState.data().macca)])
 		_event("+%d MACCA" % reward)
@@ -1371,8 +1668,7 @@ func _fortune_rewards(macca_mult: float, meta_unlocked: Array, loot_rng: RandomN
 		if wave < waves.size():
 			# 3.3: a próxima luta começa direto, sem voltar ao mapa nem recuperar HP.
 			SurvivalState.patch({"challenge": {"id": String(ch.id), "wave": wave, "waves": waves},
-				"encounter_id": String(waves[wave]), "encounter_instance": "%s@challenge%d" % [String(waves[wave]), wave],
-				"encounter_advantage": "normal"})
+				"encounter_id": String(waves[wave]), "encounter_instance": "%s@challenge%d" % [String(waves[wave]), wave]})
 			_append_log("CHALLENGE: wave %d of %d is coming." % [wave + 1, waves.size()])
 			next_wave = true
 		else:
@@ -1406,6 +1702,14 @@ func _finish_flee() -> void:
 		})
 		_store_members(0, s0)
 		SurvivalState.stun_enemy(encounter_instance, 3)
+		# D-189: o ghoul que morreu antes da fuga sai do mapa; o vivo fica atordoado junto.
+		var ghoul_instance := String(s0.get("encounter_ghoul", ""))
+		if not ghoul_instance.is_empty():
+			if _living_ghoul() == null:
+				SurvivalState.record_victory("", 0, ghoul_instance)
+			else:
+				SurvivalState.stun_enemy(ghoul_instance, 3)
+			SurvivalState.patch({"encounter_ghoul": ""})
 		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
 	super._show_result()
 	if hud != null:
@@ -1456,10 +1760,44 @@ func _unit_from_member(m: Dictionary, slot: int, s: Dictionary) -> BattleUnit:
 	u.skills = skills
 	u.current_hp = SurvivalState.member_hp(m)
 	u.restore_sp()
+	u.es_begin_battle()
+	if String(m.kind) == "fallen":
+		# D-205: o Fallen aliado absorve e, como o principal, perde SP ao usar item.
+		u.can_absorb = true
+		u.pays_item_sp = true
+	if String(m.kind) == "anubis":
+		u.set_meta("souls", (m.get("souls", []) as Array).duplicate(true))
+		u.damaged.connect(_on_anpu_damaged.bind(u))
 	return u
 
 
-## D-111: o Yoch tem sempre o mesmo SP do Fallen; quando o Fallen absorve, a ficha dele sobe junto.
+## D-205: o uid da ficha salva de quem usa o DUAT (o Anpu principal usa HERO_UID).
+func member_uid_of(unit: BattleUnit) -> String:
+	if unit == _fallen and SurvivalState.anpu_run():
+		return SurvivalState.HERO_UID
+	return String(_member_uid.get(unit.id, ""))
+
+
+## D-205: o Anpu principal cresce como os aliados (a cada 2 lutas terminadas de pé).
+func _grow_hero() -> void:
+	if not SurvivalState.anpu_run() or not _fallen.is_alive():
+		return
+	var s := SurvivalState.data()
+	var rng_hero := RandomNumberGenerator.new()
+	rng_hero.seed = absi(int(s.get("seed", 1)) + int(s.get("battles", 0)) * 1_299_709 + 7_907) % 2147483647
+	var m := SurvivalState.hero_member()
+	var g := SurvivalAllies.grow(m, rng_hero)
+	var changes := {"fights": int(m.fights)}
+	if not g.is_empty():
+		changes.merge({"stats": m.stats, "hp": int(m.hp), "en": int(m.en)})
+	SurvivalState.update_member(SurvivalState.HERO_UID, changes)
+	if not g.is_empty():
+		var toast: Array = (SurvivalState.data().get("growth_toast", []) as Array).duplicate()
+		toast.append(SurvivalAllies.growth_line(m, g))
+		SurvivalState.patch({"growth_toast": toast})
+
+
+## D-111: o Yoch tem sempre o mesmo SP do principal; quando o Fallen absorve, a ficha dele sobe junto.
 func _follow_fallen_with_yoch(fallen_sp_before: int) -> void:
 	var now := _fallen.stats.sp_value()
 	if now == fallen_sp_before:
@@ -1481,15 +1819,22 @@ func _follow_fallen_with_yoch(fallen_sp_before: int) -> void:
 func temperament_of(unit: BattleUnit) -> String:
 	if unit != null and unit.race == &"floater_eye":
 		return "support"
+	if unit != null and String(unit.get_meta("ally_kind", "")) == "fallen":
+		return SurvivalData.FALLEN_ALLY_TEMPERAMENT
 	if unit != null and unit.has_meta("ally_id"):
 		return SurvivalStrata.temperament(String(unit.get_meta("ally_id")))
-	return SurvivalStrata.temperament(String(unit.kind))
+	return SurvivalStrata.temperament(encounter_instance if _sanctuary_twins else String(unit.kind))
 
 
 # ---- AUTO: a IA dos inimigos joga pelo aliado (sem barra, sem reação)
 
 func is_auto(unit: BattleUnit) -> bool:
 	return unit != null and _auto.has(unit.id)
+
+
+## Aliado em AUTO não escolhe alvo de buff: continua valendo no próprio usuário.
+func _chooses_buff_ally(unit: BattleUnit) -> bool:
+	return super._chooses_buff_ally(unit) and not is_auto(unit)
 
 
 func _player_turn(unit: BattleUnit) -> void:
@@ -1513,7 +1858,18 @@ func _auto_turn(unit: BattleUnit) -> void:
 	var guard := 0
 	while unit.is_alive() and not state.is_over() and unit.acts_available > 0 and guard < 8:
 		guard += 1
+		if SurvivalDuat.is_anpu(unit) and await duat.auto_action(unit):
+			if not is_inside_tree():
+				return
+			await _pause_result()
+			if not is_inside_tree():
+				return
+			continue
 		var skill := temperament_pick(unit, mini(2, unit.acts_available))
+		if unit.is_soul and skill in [&"flee", &"rest"]:
+			_execute_rest(unit, false)
+			waiting_players[unit.id] = true
+			break
 		var detail := {} if skill == &"" else {"skill": skill, "extra": 0}
 		var target: BattleUnit = null
 		if skill == &"" or String(SkillBook.def(skill).get("kind", "")) == "strike":
@@ -1528,6 +1884,9 @@ func _auto_turn(unit: BattleUnit) -> void:
 		await _pause_result()
 		if not is_inside_tree():
 			return
+		if unit.is_soul:
+			waiting_players[unit.id] = true  # D-204: uma ação por round
+			break
 	_auto_actor = null
 	_refresh_all()
 
@@ -1562,10 +1921,18 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 
 
 func _attack_timing(attacker: BattleUnit, defender: BattleUnit, duration: float, auto_hit: bool = false, chain: bool = false) -> int:
+	var result: int
 	if is_auto(attacker):
 		attack_result = _ai_roll(attacker, defender)
-		return attack_result
-	return await super._attack_timing(attacker, defender, duration, auto_hit, chain)
+		result = attack_result
+	else:
+		result = await super._attack_timing(attacker, defender, duration, auto_hit, chain)
+	# D-204: o bote da alma, e o do inimigo contra ela; o dano entra no instante do corte.
+	if attacker.is_soul:
+		await egyptian_fx.wait_age(egyptian_fx.play_soul_attack(attacker, defender), DuatFX.SOUL_HIT)
+	elif defender.is_soul:
+		await egyptian_fx.wait_age(egyptian_fx.play_foe_hits_soul(attacker, defender), DuatFX.SOUL_HIT)
+	return result
 
 
 func _skill_attack_timing(attacker: BattleUnit, defender: BattleUnit, marks: Array[float], auto_hit: bool) -> Array[int]:
@@ -1636,10 +2003,132 @@ var _mode_before_panel := "busy"
 
 
 func _immediate_command(unit: BattleUnit, command: String) -> bool:
+	if command == "DUAT":
+		if unit.is_silenced():
+			_silence_fail(unit)
+			return true
+		if await duat.open(unit) and is_inside_tree():
+			await _pause_result()
+		return true
 	if command != "PARTY" or not unit.is_fallen:
 		return false
 	await open_party()
 	return true
+
+
+# ------------------------------------------------- D-204: DUAT e almas
+
+var duat := SurvivalDuat.new(self)
+## O cursor está escolhendo o alvo do MUT.
+var mut_targeting := false
+var _duat_menu := {}
+
+
+func plan_row_disabled(index: int) -> bool:
+	if hud != null and hud.mode == "plan" and index >= 0 and index < _plan_options.size() \
+			and _plan_options[index] == "DUAT" and active_actor != null and active_actor.is_silenced():
+		return true
+	return super.plan_row_disabled(index)
+
+
+## Menu do Duat (e a lista de almas) na mesma barra dos itens. Devolve a linha ou -1.
+func duat_pick(labels: Array[String], infos: Array[String], why: Array[String], souls: Array) -> int:
+	await _flush_log()
+	_duat_menu = {"infos": infos, "why": why, "souls": souls}
+	item_ids.assign(labels)
+	hud.command_options = labels
+	hud.command_index = 0
+	hud.mode = "item"
+	hud.feedback = "Z: confirm | X: back"
+	_item_choice = -2
+	_refresh_all()
+	await item_chosen
+	hud.mode = "busy"
+	var choice := _item_choice
+	_duat_menu = {}
+	return choice if choice >= 0 else -1
+
+
+func menu_row_disabled(index: int) -> bool:
+	if _duat_menu.is_empty():
+		return false
+	var why: Array = _duat_menu.why
+	return index >= 0 and index < why.size() and String(why[index]) != ""
+
+
+## Ficha da alma sob o cursor ({} fora da lista de almas).
+func duat_sheet() -> Dictionary:
+	var souls: Array = _duat_menu.get("souls", [])
+	return souls[hud.command_index] if hud.command_index >= 0 and hud.command_index < souls.size() else {}
+
+
+func mut_can_take(foe: BattleUnit) -> bool:
+	return SurvivalDuat.mut_eligible(foe)
+
+
+func _mut_refusal(foe: BattleUnit) -> void:
+	var line := "MUT needs less than 1/4 HP. %s %d/%d." % [short_name(foe), foe.current_hp, foe.stats.max_hp] \
+			if SurvivalDuat.mut_race_ok(foe) else "MUT cannot take %s." % short_name(foe)
+	_event(line)
+	_flash_feedback("MUT")
+
+
+func pick_mut_target() -> BattleUnit:
+	mut_targeting = true
+	var foe: BattleUnit = await _wait_target("enemy")
+	mut_targeting = false
+	if foe == null:
+		return null
+	if not SurvivalDuat.mut_eligible(foe):
+		_mut_refusal(foe)
+		return null
+	return foe
+
+
+func submit_target(index: int) -> void:
+	if mut_targeting and hud.mode == "target" and index >= 0 and index < hud.opponents.size() \
+			and hud.opponents[index].is_alive() and not SurvivalDuat.mut_eligible(hud.opponents[index]):
+		hud.target = index
+		_mut_refusal(hud.opponents[index])
+		return
+	super.submit_target(index)
+
+
+## Um aliado tentou mirar numa alma.
+func soul_refuses(soul: BattleUnit) -> void:
+	egyptian_fx.play_ally_tries(soul)
+	_event("Cannot target a soul.")
+
+
+## A alma entra na luta (e na ordem do round) e passa a ser vigiada.
+func join_soul(soul: BattleUnit, owner: BattleUnit) -> void:
+	state.join_now(soul)
+	if is_auto(owner):
+		_apply_auto(soul, true)
+	soul.damaged.connect(_on_soul_damaged.bind(soul))
+	_refresh_all()
+
+
+func _on_soul_damaged(_applied: int, soul: BattleUnit) -> void:
+	if not soul.is_alive():
+		egyptian_fx.play_soul_fall(soul)
+		_tell_soul_gone.call_deferred(soul)
+
+
+func _tell_soul_gone(soul: BattleUnit) -> void:
+	_append_log("%s soul falls." % soul.display_name)
+	_event("%s soul falls." % short_name(soul))
+
+
+## Se o Anpu cai, as almas em campo somem com ele.
+func _on_anpu_damaged(_applied: int, anpu: BattleUnit) -> void:
+	if anpu.is_alive():
+		return
+	for soul in duat.summons():
+		if soul.get_meta("owner", &"") == anpu.id:
+			soul.current_hp = 0
+			egyptian_fx.play_soul_fall(soul)
+			_tell_soul_gone.call_deferred(soul)
 
 
 func open_party() -> void:
@@ -1668,7 +2157,7 @@ func open_party() -> void:
 
 ## Linhas do painel: o Fallen e cada aliado do grupo (os caídos aparecem como DOWN).
 func party_rows() -> Array[Dictionary]:
-	var rows: Array[Dictionary] = [{"uid": "", "name": "FALLEN", "unit": _fallen}]
+	var rows: Array[Dictionary] = [{"uid": "", "name": SurvivalState.hero_name(), "unit": _fallen}]
 	for m in SurvivalState.party():
 		var unit: BattleUnit = null
 		for u in _members:
@@ -1683,18 +2172,26 @@ func set_member_auto(uid: String, on: bool) -> void:
 	for u in _members:
 		if String(_member_uid.get(u.id, "")) != uid:
 			continue
-		if on:
-			_auto[u.id] = true
-			if u.prays:
-				_add_auto_prayers(u, u.skills)
-		else:
-			_auto.erase(u.id)
-			if u.prays:
-				for sk in u.get_meta("auto_added", []):
-					u.skills.erase(sk)
-				u.remove_meta("auto_added")
+		_apply_auto(u, on)
+		# D-204: as almas seguem o modo do Anpu.
+		for soul in duat.summons():
+			if soul.get_meta("owner", &"") == u.id:
+				_apply_auto(soul, on)
 	if _party_panel != null:
 		_party_panel.queue_redraw()
+
+
+func _apply_auto(u: BattleUnit, on: bool) -> void:
+	if on:
+		_auto[u.id] = true
+		if u.prays and not u.has_meta("auto_added"):
+			_add_auto_prayers(u, u.skills)
+	else:
+		_auto.erase(u.id)
+		if u.prays:
+			for sk in u.get_meta("auto_added", []):
+				u.skills.erase(sk)
+			u.remove_meta("auto_added")
 
 
 func overlay_key(keycode: int) -> void:
@@ -1792,6 +2289,17 @@ func _store_members(bonus_heal: int, s0: Dictionary) -> void:
 				m["pp"] = clampi(pp, 0, PrayerBook.MAX_PP)
 			else:
 				m["en"] = clampi(u.current_en, 0, u.stats.max_en)
+			# D-205: o que o Fallen aliado absorveu nesta luta entra na ficha dele.
+			if String(m.kind) == "fallen":
+				var stats: Dictionary = (m.stats as Dictionary).duplicate()
+				var gains: Dictionary = _ally_absorbed.get(u.id, {})
+				for key: String in gains:
+					stats[key] = int(stats.get(key, 0)) + int(gains[key])
+				m["stats"] = stats
+				var learned: Array = []
+				for sk in u.skills:
+					learned.append(String(sk))
+				m["skills"] = learned
 	SurvivalState.patch({"party": p})
 
 
@@ -1829,7 +2337,9 @@ var _offer_texture: Texture2D
 func offer_pool() -> Array:
 	var pool: Array = []
 	for u in state.units:
-		if not u.is_player and not u.absorbed and not u.fled and u.race != &"floater_eye" and u.race != &"treasure" \
+		if not u.is_player and not u.absorbed and not u.absorb_attempted and not u.fled and u.race != &"floater_eye" and u.race != &"treasure" \
+				and not u.has_meta("soul_taken") \
+				and u.race != &"ghoul" and u.race != PrayerBook.ANGEL \
 				and not (mimic_fight and u.id == &"foe_0") and not SurvivalData.demon_by_id(String(u.kind)).is_empty():
 			pool.append(u)
 	return pool
@@ -1961,6 +2471,8 @@ func _finish_duel(won: bool) -> void:
 		"fallen_en": int(snap.get("fallen_en", s.get("fallen_en", 0))),
 		"party": (snap.get("party", s.get("party", [])) as Array).duplicate(true),
 		"continues": int(snap.get("continues", s.get("continues", 0))),
+		"gains": (snap.get("gains", s.get("gains", {})) as Dictionary).duplicate(true),
+		"hero_souls": (snap.get("hero_souls", s.get("hero_souls", [])) as Array).duplicate(true),
 	})
 	var done: Array = (SurvivalState.data().get("recruits_done", []) as Array).duplicate()
 	if not done.has(String(d.get("encounter", ""))):

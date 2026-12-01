@@ -29,22 +29,34 @@ func _run() -> void:
 	var title: Control = load("res://scenes/title/Title.tscn").instantiate()
 	root.add_child(title)
 	await process_frame
-	_check(title.COMMANDS == ["New Game", "Continue", "Survival", "Shutdown"], "XP command list + Survival")
+	_check(title.COMMANDS == ["New Game", "Continue", "Survival", "Options", "Shutdown"], "XP command list + Survival + Options")
 	_check(title.index == 0, "Without a save the cursor starts on New Game")
 	_check(not title.is_enabled(1), "Continue disabled without a save")
-	_check(title.is_enabled(0) and title.is_enabled(2) and title.is_enabled(3),
-			"New Game, Survival and Shutdown enabled")
+	_check(title.is_enabled(0) and title.is_enabled(2) and title.is_enabled(3) and title.is_enabled(4),
+			"New Game, Survival, Options and Shutdown enabled")
 	var w: Rect2 = title.window_rect()
 	_check(is_equal_approx(w.position.x + w.size.x / 2.0, title.size.x / 2.0), "Window centered horizontally")
 	_check(w.end.y <= title.size.y, "Window fits the viewport (%s in %s)" % [w, title.size])
-	for i in 4:
+	for i in title.COMMANDS.size():
 		_check(w.encloses(title.row_rect(i)), "Row %d inside window" % i)
 	_key(KEY_UP)
 	await process_frame
-	_check(title.index == 3, "Up from first row wraps to Shutdown")
+	_check(title.index == 4, "Up from first row wraps to Shutdown")
+	_key(KEY_UP)
+	await process_frame
+	_check(title.index == 3, "Cursor moves onto Options")
+	_key(KEY_Z)
+	await process_frame
+	_check(title.settings_overlay != null and is_instance_valid(title.settings_overlay) and not title.busy,
+			"Confirming Options opens SettingsOverlay without fading out")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(title.settings_overlay == null, "Escape closes SettingsOverlay back to Title")
 	_key(KEY_DOWN)
 	await process_frame
-	_check(title.index == 0, "Down from last row wraps to New Game")
+	_key(KEY_DOWN)
+	await process_frame
+	_check(title.index == 0, "Down from Shutdown wraps to New Game")
 	_key(KEY_DOWN)
 	await process_frame
 	_check(title.index == 1, "Cursor can rest on disabled Continue")
@@ -81,10 +93,24 @@ func _run() -> void:
 	_check(survival_title.busy, "Survival starts the mode")
 	await create_timer(survival_title.FADE_TIME + 0.3).timeout
 	await process_frame
-	# D-121: run nova abre primeiro a cutscene do Kazfiel; ela termina no mapa
+	# D-207: CONTINUE / NEW RUN e os saves; NEW RUN num save leva à escolha de personagem (D-205)
+	# e dela vem a cutscene do Kazfiel (D-121), que termina no mapa
 	# (fluxo completo em tools/capture_survival_intro_flow.gd).
+	_check(current_scene != null and current_scene.scene_file_path == SurvivalSaves.SCENE,
+			"Survival opens the saves screen (got %s)" % (current_scene.scene_file_path if current_scene else "null"))
+	_check(current_scene.index == 1 and not current_scene.is_enabled(0), "Without a save CONTINUE is off and NEW RUN is selected")
+	current_scene.confirm()
+	await create_timer(current_scene.FADE_TIME + 0.2).timeout
+	current_scene.confirm()
+	await create_timer(current_scene.FADE_TIME + 0.4).timeout
+	await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == SurvivalSelect.SCENE,
+			"New Survival run opens the character selection (got %s)" % (current_scene.scene_file_path if current_scene else "null"))
+	current_scene.confirm()
+	await create_timer(current_scene.FADE_TIME + 0.3).timeout
+	await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/survival/SurvivalIntro.tscn",
-			"New Survival run opens the Kazfiel cutscene (got %s)" % (current_scene.scene_file_path if current_scene else "null"))
+			"The chosen run opens the Kazfiel cutscene (got %s)" % (current_scene.scene_file_path if current_scene else "null"))
 	_check(int(SurvivalState.data().continues) == SurvivalData.MAX_CONTINUES, "A new run starts with 3 continues")
 	_check(int(SurvivalState.data().macca) == SurvivalData.STARTING_MACCA, "A new run resets Macca")
 	SurvivalState.clear()

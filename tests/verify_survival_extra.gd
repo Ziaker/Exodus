@@ -166,6 +166,7 @@ func _run() -> void:
 	SurvivalState.patch({"defeated": ["pixie", "jack_frost"], "enemies": []})
 	Engine.remove_meta(SurvivalState.META_KEY)
 	_check(SurvivalState.load_from_file(), "Inconsistent saved run reloads")
+	preload("res://tests/survival_population.gd").fill() # D-188
 	var restored: Control = load(SurvivalData.WORLD_SCENE).instantiate()
 	restored.battle_scene = ""
 	root.add_child(restored)
@@ -217,6 +218,19 @@ func _run() -> void:
 	_check(nr.service_pending == "new_run", "NEW RUN asks for confirmation")
 	_check(int(SurvivalState.data().macca) == 0, "First Z does not erase the run")
 	_check(nr.confirm_service_option() == "new_run", "Second Z confirms NEW RUN")
+	# D-205: o NEW RUN abre a escolha de personagem; a run só zera quando um é escolhido.
+	for _i in 30:
+		if current_scene != null and current_scene.scene_file_path == SurvivalSelect.SCENE:
+			break
+		await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == SurvivalSelect.SCENE, "NEW RUN opens the character selection")
+	_check(int(SurvivalState.data().macca) == 0, "The run is untouched until a character is chosen")
+	var pick: Control = current_scene
+	pick.confirm()
+	for _i in 120:
+		if int(SurvivalState.data().macca) != 0:
+			break
+		await process_frame
 	_check(int(SurvivalState.data().macca) == SurvivalData.STARTING_MACCA, "NEW RUN restores starting Macca")
 	_check(int(SurvivalState.data().continues) == SurvivalData.MAX_CONTINUES, "NEW RUN restores 3 continues")
 	_check(nr.service_index_of("title") >= 0, "TITLE is available in the same bar")

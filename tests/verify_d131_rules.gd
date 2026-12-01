@@ -1,6 +1,6 @@
 extends SceneTree
 ## D-131 (criador 2026-11-27), Fase 1: regras do motor — DMG (sem tipagem), EN máx. temporário (Energy Blow), COND,
-## dreno com teto de chefe (Drain Claw / Vital Claws), Weaken / Weakenen (acúmulo, teto -50%, piso 1, dispell),
+## dreno com teto de chefe (Drain Claw / Vital Claws), Weaken / Weakenen (acúmulo sem teto, piso 1, dispell),
 ## Mark of Sun (3 golpes, piso 5, expiração, dispell) e a seleção 2T. Sem VFX (Fase 3).
 const SANDBOX := preload("res://tests/progress_sandbox.gd")
 const R := BattleMath.RhythmResult
@@ -100,7 +100,7 @@ func _run() -> void:
 	_weaken()
 	await _mark_of_sun()
 	await _two_target()
-	print("VERIFY_D131_RULES_OK: %d checks; DMG ignores DEF/MEF, Energy Blow COND + max EN steal, Drain Claw/Vital Claws 80%% heal + boss cap + BLEED, Weaken/Weakenen stack -50%% floor 1 + dispell, Mark of Sun 3 hits/floor 5/expiry/dispell, 2T" % checks)
+	print("VERIFY_D131_RULES_OK: %d checks; DMG ignores DEF/MEF, Energy Blow COND + max EN steal, Drain Claw/Vital Claws 80%% heal + boss cap + BLEED, Weaken/Weakenen stack with no cap, floor 1 + dispell, Mark of Sun 3 hits/floor 5/expiry/dispell, 2T" % checks)
 	b.queue_free()
 	quit(0)
 
@@ -295,9 +295,11 @@ func _weaken() -> void:
 	check(foe.stats.mef == 40 and foe.sp_base() == sp_before, "WEAKEN never mutates stats or sp_base()")
 	check(foe.has_status(&"weaken_mef") and foe.weaken_mak_penalty == 0, "WEAKEN registers its status and leaves MAK alone")
 	h(hero, foe, &"weaken")
-	check(foe.weaken_mef_penalty == 20 and foe.effective_mef() == 20, "stacking is capped at -50%% of the base MEF (40 -> 20)")
+	check(foe.weaken_mef_penalty == 30 and foe.effective_mef() == 10, "every cast stacks: no cap (40 -> 10)")
 	h(hero, foe, &"weaken")
-	check(foe.effective_mef() == 20, "a third cast changes nothing at the cap")
+	check(foe.weaken_mef_penalty == 39 and foe.effective_mef() == 1, "a third cast takes it down to the floor of 1")
+	h(hero, foe, &"weaken")
+	check(foe.weaken_mef_penalty == 39 and foe.effective_mef() == 1, "nothing is left to take at the floor")
 	# piso 1
 	reset()
 	foe.stats.mef = 2
@@ -317,7 +319,10 @@ func _weaken() -> void:
 	h(hero, foe, &"weakenen")
 	h(hero, foe, &"weakenen")
 	h(hero, foe, &"weakenen")
-	check(foe.effective_mak() == 50.0 and foe.effective_mef() == 50, "WEAKENEN caps at -50%% of both bases (100 -> 50)")
+	check(foe.effective_mak() == 20.0 and foe.effective_mef() == 20, "WEAKENEN keeps stacking past half of both bases (100 -> 20)")
+	h(hero, foe, &"weakenen")
+	h(hero, foe, &"weakenen")
+	check(foe.effective_mak() == 1.0 and foe.effective_mef() == 1, "...down to the floor of 1")
 	# dano maior depois do Weaken (a MEF caiu)
 	reset()
 	hero.stats.mef = 40
@@ -387,7 +392,7 @@ func _mark_of_sun() -> void:
 	var no_weak := h(hero, foe, &"stone_crush")
 	reset()
 	foe.stats.mef = 18
-	h(hero, foe, &"weaken")  # MEF 18 -> cap 9 -> 9
+	h(hero, foe, &"weaken")  # MEF 18 - 15 = 3
 	foe.apply_sun_mark()
 	var with_weak := h(hero, foe, &"stone_crush")
 	check(with_weak > no_weak, "WEAKEN raises the MARK OF SUN extra (%d > %d)" % [with_weak, no_weak])

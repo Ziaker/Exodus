@@ -126,7 +126,10 @@ func _rules() -> void:
 	_check(SurvivalAllies.stats_dict(expect_stats) == stats, "Map/sanctuary stats = battle stats (follow_hero, no elite)")
 	_check(SurvivalAllies.hire_price(stats) == SurvivalAllies.sp_of(stats) * 2 and SurvivalAllies.money_price(stats) == SurvivalAllies.sp_of(stats), "Hire SP x2, money SP x1")
 	var stock := SurvivalAllies.hire_stock(9, 3)
-	_check(stock.size() == 2 and stock[0] != stock[1] and not stock.has(SurvivalStrata.warden_of(3)), "Sanctuary sells 2 demons of the stratum, no warden")
+	# D-183: 2 demônios de tier 1 por run (o estrato não muda a oferta), nunca guardião.
+	_check(stock.size() == 2 and stock[0] != stock[1] and stock == SurvivalAllies.hire_stock(9, 1)
+			and stock.all(func(id: String) -> bool: return int(SurvivalData.demon_by_id(id).tier) == 1 and not SurvivalStrata.is_warden(id)),
+			"Sanctuary sells 2 tier-1 demons fixed per run, no warden")
 	# Oferta: 25%.
 	var offers := 0
 	for i in 4000:
@@ -429,8 +432,7 @@ func _world() -> void:
 			bead_row = i
 	w.menu_index = bead_row
 	w.confirm_menu()
-	_check(w.menu_target == 0, "Menu: choosing an item asks for a target")
-	w.move_menu(1)
+	_check(w.menu_target == 1, "Menu: choosing an item starts on who needs it (D-185)")
 	w.confirm_menu()
 	_check(SurvivalState.member_hp(SurvivalState.find_member(first_uid)) == 1 + 20 or SurvivalState.member_hp(SurvivalState.find_member(first_uid)) == SurvivalState.member_max_hp(SurvivalState.find_member(first_uid)),
 			"Menu: BEAD heals the ally on the map")

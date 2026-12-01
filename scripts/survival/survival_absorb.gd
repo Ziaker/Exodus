@@ -47,6 +47,9 @@ static func roll_rarity(rng: RandomNumberGenerator, stratum: int, desperate: boo
 
 static func available_skills(demon: Dictionary, owned: Array[StringName]) -> Array[StringName]:
 	var pool: Array[StringName] = []
+	# D-189: absorver um ghoul dá só SP.
+	if bool(demon.get("ghoul", false)):
+		return pool
 	# As habilidades do demônio absorvido vêm primeiro (tema do inimigo).
 	for sk in demon.get("skills", []):
 		var id := StringName(sk)

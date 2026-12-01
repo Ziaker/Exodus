@@ -61,6 +61,8 @@ func is_busy() -> bool:
 
 
 func _rect(unit: BattleUnit) -> Rect2:
+	if unit.is_soul:
+		return hud.ally_rect(unit)
 	var i: int = hud.players.find(unit)
 	if i >= 0:
 		return hud.status_rect(i)

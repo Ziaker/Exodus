@@ -50,7 +50,8 @@ func _strata() -> void:
 	var last_power := -1
 	for s in range(1, SurvivalStrata.COUNT + 1):
 		var ids := SurvivalStrata.ids_for(s)
-		_check(ids.size() == 7, "Stratum %d has 7 demons" % s)
+		# D-193: o ANUBIS saiu do estrato 2, que fica com 6.
+		_check(ids.size() == (6 if s == 2 else 7), "Stratum %d has %d demons" % [s, ids.size()])
 		for id in ids:
 			_check(not all.has(id), "%s appears in one stratum only" % id)
 			all[id] = s
@@ -67,7 +68,7 @@ func _strata() -> void:
 			min_tier = mini(min_tier, int(SurvivalData.demon_by_id(id).tier))
 		_check(min_tier >= last_power, "Stratum %d tiers never go down (%d >= %d)" % [s, min_tier, last_power])
 		last_power = min_tier
-	_check(all.size() == SurvivalData.DEMONS.size(), "All 35 demons are distributed (got %d)" % all.size())
+	_check(all.size() == SurvivalData.DEMONS.size(), "All 34 demons are distributed (got %d)" % all.size())
 	# Encontros: escoltas do mesmo estrato, guardião com 2 escoltas, derrotados fora.
 	for demon in SurvivalData.DEMONS:
 		var id := String(demon.id)
@@ -479,7 +480,7 @@ func _save() -> void:
 	demon_two["relics"] = ["shard_of_urim", "ember_tooth"]
 	var bads: Array = [{"stratum": 9}, {"relics": ["nope"]}, {"omen": 7}, {"medicine": -1},
 		{"party": [demon_two]}, {"party": [{"uid": "x"}]}, {"fallen_relics": ["shard_of_urim", "ember_tooth"]},
-		{"party": [yoch, yoch]}, {"reserve": [demon_two]}]
+		{"party": [yoch, yoch]}, {"reserve": [{"uid": "x"}]}]
 	for bad in bads:
 		var copy: Dictionary = s.duplicate(true)
 		for k in bad.keys():

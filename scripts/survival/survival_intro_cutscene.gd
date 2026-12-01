@@ -7,6 +7,7 @@ extends "res://prototypes/survival-intro/survival_intro.gd"
 
 ## Marca lida pelo mundo do Survival para tocar a piscada ao abrir.
 const WAKE_META := "exodus_survival_wake_blink"
+const SKIP_CARD := preload("res://scripts/survival/survival_skip_card.gd")
 
 var _leaving := false
 
@@ -16,6 +17,9 @@ func _ready() -> void:
 	option = "d"
 	show_label = false
 	restart()
+	var card := SKIP_CARD.new()
+	card.pressed.connect(skip_cutscene)
+	add_child(card)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -23,6 +27,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.keycode in [KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		skip_text()
 		get_viewport().set_input_as_handled()
+
+
+## SKIP: direto para o mapa, sem a piscada de quem acorda.
+func skip_cutscene() -> void:
+	if _leaving: return
+	_leaving = true
+	get_tree().change_scene_to_file(SurvivalData.WORLD_SCENE)
 
 
 func _process(delta: float) -> void:

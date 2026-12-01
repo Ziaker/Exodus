@@ -153,8 +153,14 @@ func _run() -> void:
 	_pump_mash(battle)
 	battle.submit_plan(cmds.find("ABSORB"))
 	battle.exec_plan()
-	_check(await _wait_mode(battle, "target", 400), "ABSORB asks for a demon target")
-	battle.submit_target(0)
+	# D-182: um único demônio vivo é alvo automático; com escolta, o menu de alvo abre.
+	for _i in 400:
+		if battle.hud.mode in ["target", "absorb", "absorb_choice"]:
+			break
+		await process_frame
+	_check(battle.hud.mode in ["target", "absorb", "absorb_choice"], "ABSORB selects a demon target")
+	if battle.hud.mode == "target":
+		battle.submit_target(0)
 	_check(await _wait_mode(battle, "absorb_choice", 600), "Absorption opens the 3-option reward panel")
 	_check(battle.absorb_options.size() == 3, "Three reward rows on screen (%s)" % str(battle.absorb_options))
 	var snapshot: Dictionary = SurvivalState.data().duplicate(true)

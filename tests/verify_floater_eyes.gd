@@ -48,10 +48,12 @@ func _find_seed(id: String, wanted_count: int) -> int:
 
 func _battle(encounter: String, run_seed: int, stratum: int = 1, fallen_agi: int = 30) -> Control:
 	SurvivalState.reset()
+	var entrance := SurvivalStrata.entrance(stratum)
 	SurvivalState.patch({
 		"seed": run_seed,
 		"encounter_id": encounter,
 		"stratum": stratum,
+		"cell": [entrance.x, entrance.y],
 		"party": [SurvivalAllies.yoch_member("test_yoch")],
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": fallen_agi},
 	})
@@ -140,7 +142,13 @@ func _verify_spawn_rate_and_formations() -> void:
 	var spawned := 0
 	var one_eye := 0
 	var two_eyes := 0
-	var sample_ids: Array[String] = ["pixie", "jack_frost", "cerberus", "ganesha", "vritra", "mara", "leviathan", "izanami", "humans_s1", "humans_s3"]
+	# D-181: olhos só no Estrato 2 — a amostra usa apenas ids do estrato 2.
+	var sample_ids: Array[String] = []
+	for id in SurvivalStrata.ids_for(2):
+		# Guardião e tesouro nunca trazem olhos (D-129 / D-143 7).
+		if not SurvivalStrata.is_warden(id):
+			sample_ids.append(id)
+	sample_ids.append(SurvivalData.human_group_id(2))
 	for seed in range(100, 300):
 		for id in sample_ids:
 			total += 1
@@ -156,6 +164,15 @@ func _verify_spawn_rate_and_formations() -> void:
 	var share_one := float(one_eye) / float(maxi(1, spawned))
 	check(rate >= 0.31 and rate <= 0.39, "Spawn frequency ~35%% over %d rolls (got %.1f%%)" % [total, rate * 100.0])
 	check(share_one >= 0.43 and share_one <= 0.57, "1 vs 2 eye split ~50/50 (1-eye=%.1f%%)" % (share_one * 100.0))
+
+	# D-181: nenhum id do Estrato 1 (nem humano, nem demônio) traz olhos.
+	for id in SurvivalStrata.ids_for(1):
+		for seed in range(1, 80):
+			check(SurvivalData.floater_eye_count(seed, id) == 0,
+					"D-181 stratum 1 id %s never gets Floater Eyes (seed %d)" % [id, seed])
+	for seed in range(1, 80):
+		check(SurvivalData.floater_eye_count(seed, SurvivalData.human_group_id(1)) == 0,
+				"D-181 stratum 1 humans never get Floater Eyes (seed %d)" % seed)
 
 	# Guardiões nunca trazem Floater Eyes.
 	for st in range(1, SurvivalStrata.COUNT + 1):
@@ -194,57 +211,60 @@ func _verify_spawn_rate_and_formations() -> void:
 
 
 func _verify_dungeon_world_3d() -> void:
-	# Encontra uma semente onde tanto humans_s1 quanto pelo menos um Mazik do estrato 1 têm Floater Eyes.
+	# D-181: encontra semente no Estrato 2 (único com olhos) com humano e Mazik acompanhados.
 	var picked_seed := -1
 	var picked_mazik := ""
+	var human_id := SurvivalData.human_group_id(2)
 	for seed in range(1, 500):
-		if SurvivalData.floater_eye_count(seed, "humans_s1") <= 0:
+		if SurvivalData.floater_eye_count(seed, human_id) <= 0:
 			continue
-		for id in SurvivalStrata.ids_for(1):
+		for id in SurvivalStrata.ids_for(2):
 			if not SurvivalStrata.is_warden(id) and SurvivalData.floater_eye_count(seed, id) > 0:
 				picked_seed = seed
 				picked_mazik = id
 				break
 		if picked_seed >= 0:
 			break
-	check(picked_seed > 0, "Found stratum 1 seed with Floater Eyes on both human and Mazik (seed=%d, mazik=%s)" % [picked_seed, picked_mazik])
+	check(picked_seed > 0, "Found stratum 2 seed with Floater Eyes on both human and Mazik (seed=%d, mazik=%s)" % [picked_seed, picked_mazik])
 
 	SurvivalState.reset()
-	SurvivalState.patch({"seed": picked_seed, "stratum": 1})
+	SurvivalState.patch({"seed": picked_seed, "stratum": 2})
+	preload("res://tests/survival_population.gd").fill() # D-188
 	var world: Control = load(SurvivalData.WORLD_SCENE).instantiate()
 	world.battle_scene = ""
 	root.add_child(world)
 	await process_frame
 	await process_frame
 
-	var expected_human_eyes := SurvivalData.floater_eye_count(picked_seed, "humans_s1")
+	var expected_human_eyes := SurvivalData.floater_eye_count(picked_seed, human_id)
 	var expected_mazik_eyes := SurvivalData.floater_eye_count(picked_seed, picked_mazik)
-	check(world.floater_sprites.has("humans_s1") and (world.floater_sprites["humans_s1"] as Array).size() == expected_human_eyes,
-			"Dungeon 3D spawns %d Floater Eye sprite(s) flying with humans_s1" % expected_human_eyes)
+	check(world.floater_sprites.has(human_id) and (world.floater_sprites[human_id] as Array).size() == expected_human_eyes,
+			"Dungeon 3D spawns %d Floater Eye sprite(s) flying with %s" % [expected_human_eyes, human_id])
 	check(world.floater_sprites.has(picked_mazik) and (world.floater_sprites[picked_mazik] as Array).size() == expected_mazik_eyes,
 			"Dungeon 3D spawns %d Floater Eye sprite(s) flying with %s" % [expected_mazik_eyes, picked_mazik])
-	check(not world.floater_sprites.has(SurvivalStrata.warden_of(1)), "Dungeon 3D spawns no Floater Eyes on Warden")
+	check(not world.floater_sprites.has(SurvivalStrata.warden_of(2)), "Dungeon 3D spawns no Floater Eyes on Warden")
 
 	# Confere posição flutuante e cor verde no corredor 3D
-	var host_sprite: Sprite3D = world.enemy_sprites["humans_s1"]
-	var eye_sprite: Sprite3D = (world.floater_sprites["humans_s1"] as Array)[0]
+	var host_sprite: Sprite3D = world.enemy_sprites[human_id]
+	var eye_sprite: Sprite3D = (world.floater_sprites[human_id] as Array)[0]
 	check(eye_sprite.position.y > host_sprite.position.y, "Floater Eye hovers above host center in corridor")
 	check(eye_sprite.modulate == world.FLOATER_EYE_INK, "Floater Eye 3D billboard uses pure green tint")
 
 	# Iniciar batalha remove os sprites dos Floater Eyes junto com o inimigo
 	for e in world.enemies.entries:
-		if String(e.id) == "humans_s1":
+		if String(e.id) == human_id:
 			world._begin_battle(e)
 			break
-	check(not world.floater_sprites.has("humans_s1"), "Starting battle clears accompanying Floater Eye sprites")
+	check(not world.floater_sprites.has(human_id), "Starting battle clears accompanying Floater Eye sprites")
 	world.queue_free()
 	await process_frame
 
 
 func _verify_human_example_battle() -> void:
-	var h_seed := _find_seed("humans_s1", 2)
-	check(h_seed > 0, "Found real seed with 2 Floater Eyes on humans_s1 (seed=%d)" % h_seed)
-	var b := await _battle("humans_s1", h_seed, 1, 30)
+	var human_id := SurvivalData.human_group_id(2)
+	var h_seed := _find_seed(human_id, 2)
+	check(h_seed > 0, "Found real seed with 2 Floater Eyes on %s (seed=%d)" % [human_id, h_seed])
+	var b := await _battle(human_id, h_seed, 2, 30)
 	var foes: Array = b.hud.opponents
 	check(foes.size() == 3, "Human + 2 Floater Eyes battle has 3 foes (got %d)" % foes.size())
 	var human: BattleUnit = foes[0]
@@ -253,12 +273,12 @@ func _verify_human_example_battle() -> void:
 	check(human.race == &"human" and human.display_name == "HUMAN A", "Slot 0 is single HUMAN A (got %s / %s)" % [human.display_name, human.race])
 	check(eye_a.race == &"floater_eye" and eye_a.display_name == "FLOATER EYE A", "Slot 1 is FLOATER EYE A (got %s)" % eye_a.display_name)
 	check(eye_b.race == &"floater_eye" and eye_b.display_name == "FLOATER EYE B", "Slot 2 is FLOATER EYE B (got %s)" % eye_b.display_name)
-	check(eye_a.stats.max_hp == 8 and eye_a.stats.max_en == 24 and eye_a.current_en == 24,
-			"Floater Eye A starts with HP 8 / EN 24")
+	check(eye_a.stats.max_hp == 9 and eye_a.stats.max_en == 28 and eye_a.current_en == 28,
+			"Stratum 2 Floater Eye A starts with HP 9 / EN 28 (+1 HP / +4 EN per stratum above 1)")
 
-	# Palco 3D da Necrópole Saturnina no Estrato 1, sem IntentLayer morto e sem nomes inimigos na faixa superior
-	check(b.stage.material == null and b.stage.get_node_or_null("NecropoleViewport") != null,
-			"Stratum 1 SurvivalBattle installs the Saturnine Necropolis 3D stage")
+	# D-181: olhos só no Estrato 2; o palco da Necrópole fica só no Estrato 1.
+	check(b.stage.material != null and b.stage.get_node_or_null("NecropoleViewport") == null,
+			"Stratum 2 SurvivalBattle keeps the shader stage (no Necropolis 3D stage)")
 	check(b.get_node_or_null("IntentLayer") == null, "Unused IntentLayer node is removed")
 	for entry in b.hud.turn_strip_entries():
 		if not (entry.unit as BattleUnit).is_player:
@@ -352,16 +372,26 @@ func _verify_human_example_battle() -> void:
 
 
 func _verify_mazik_example_battle() -> void:
-	# Tier-5 Mazik (normalmente trio!) acompanhado por 2 Floater Eyes -> 1 Mazik + 2 olhos
-	var m_seed := _find_seed("izanami", 2)
-	check(m_seed > 0, "Found real seed with 2 Floater Eyes on tier-5 Mazik izanami (seed=%d)" % m_seed)
-	var b := await _battle("izanami", m_seed, 5, 40)
+	# D-181: olhos só no Estrato 2. Escolhe um Mazik do estrato 2 com 2 olhos na semente.
+	var mazik_id := ""
+	var m_seed := -1
+	for id in SurvivalStrata.ids_for(2):
+		if SurvivalStrata.is_warden(id):
+			continue
+		var found := _find_seed(id, 2)
+		if found > 0:
+			mazik_id = id
+			m_seed = found
+			break
+	check(not mazik_id.is_empty() and m_seed > 0,
+			"Found stratum 2 Mazik with 2 Floater Eyes (%s, seed=%d)" % [mazik_id, m_seed])
+	var b := await _battle(mazik_id, m_seed, 2, 40)
 	var foes: Array = b.hud.opponents
-	check(foes.size() == 3, "Tier-5 Mazik + 2 Floater Eyes has 3 foes (got %d)" % foes.size())
+	check(foes.size() == 3, "Stratum 2 Mazik + 2 Floater Eyes has 3 foes (got %d)" % foes.size())
 	var mazik: BattleUnit = foes[0]
 	var eye_a: BattleUnit = foes[1]
 	var eye_b: BattleUnit = foes[2]
-	check(String(mazik.kind) == "izanami" and mazik.race != &"floater_eye", "Slot 0 is single Mazik IZANAMI")
+	check(String(mazik.kind) == mazik_id and mazik.race != &"floater_eye", "Slot 0 is single Mazik %s" % mazik_id)
 	check(eye_a.race == &"floater_eye" and eye_b.race == &"floater_eye", "Slots 1 & 2 are Floater Eyes (no duo/trio of Maziks)")
 	check(not b._enemy_counter_roll(eye_a), "Floater Eyes never counter-attack")
 
@@ -375,7 +405,7 @@ func _verify_mazik_example_battle() -> void:
 
 	# Quando o Mazik principal morre, Floater Eyes NUNCA buffam a si mesmos e FOGEM automaticamente
 	mazik.current_hp = 0
-	eye_b.current_en = 24
+	eye_b.current_en = 28
 	eye_b.acts_available = 2
 	check(b._buff_ally_target(eye_b) == null, "No valid buff target when accompanied Mazik is down")
 	check(b.temperament_pick(eye_b, 2) == &"flee", "Orphan Floater Eye chooses FLEE when main ally is down")
@@ -395,32 +425,33 @@ func _verify_mazik_example_battle() -> void:
 			"Battle ends in victory once all orphan Floater Eyes have fled")
 	var flee_macca_before := int(SurvivalState.data().macca)
 	b._show_result()
-	var iz_macca := int(SurvivalData.demon_by_id("izanami").macca)
-	if SurvivalData.is_elite(m_seed, "izanami", 0):
-		iz_macca *= 2
-	check(int(SurvivalState.data().macca) == flee_macca_before + iz_macca,
-			"Fled Floater Eyes yield 0 Macca (earned %d, expected %d for host only)" % [int(SurvivalState.data().macca) - flee_macca_before, iz_macca])
+	var host_macca := int(SurvivalData.demon_by_id(mazik_id).macca)
+	if SurvivalData.is_elite(m_seed, mazik_id, 0):
+		host_macca *= 2
+	check(int(SurvivalState.data().macca) == flee_macca_before + host_macca,
+			"Fled Floater Eyes yield 0 Macca (earned %d, expected %d for host only)" % [int(SurvivalState.data().macca) - flee_macca_before, host_macca])
 
-	# Baixa durabilidade: Fallen no Estrato 1 derruba Floater Eye em 1 golpe normal
+	# Baixa durabilidade: no Estrato 2 o olho tem HP 9 (8 + 1 por estrato) e cai num golpe normal.
 	b.queue_free()
 	await process_frame
-	var s1_seed := _find_seed("jack_frost", 1)
-	var b1 := await _battle("jack_frost", s1_seed, 1, 0)
+	var b1 := await _battle(mazik_id, m_seed, 2, 0)
 	var jf_eye: BattleUnit = b1.hud.opponents[1]
-	check(jf_eye.race == &"floater_eye" and jf_eye.current_hp == 8, "Stratum 1 Floater Eye has 8 HP")
+	check(jf_eye.race == &"floater_eye" and jf_eye.current_hp == 9, "Stratum 2 Floater Eye has 9 HP")
 	b1._apply_strike(b1._fallen, jf_eye, b1.basic_power, false, R.POINT, R.MISS, false)
-	check(not jf_eye.is_alive(), "Fallen base kills Stratum 1 Floater Eye in 1 normal hit (HP=%d)" % jf_eye.current_hp)
+	check(not jf_eye.is_alive(), "Fallen base kills Stratum 2 Floater Eye in 1 normal hit (HP=%d)" % jf_eye.current_hp)
 
 	# Vitória: Floater Eye nunca entra em offer_pool nem em defeated, mas dá Macca
-	b1.hud.opponents[0].current_hp = 0
+	# Dois olhos acompanham o Mazik nesta semente: todos os inimigos precisam cair.
+	for foe in b1.hud.opponents:
+		foe.current_hp = 0
 	var pool: Array = b1.offer_pool()
 	for u in pool:
 		check((u as BattleUnit).race != &"floater_eye", "Floater Eye never appears in recruitment offer_pool")
 	var macca_before := int(SurvivalState.data().macca)
 	b1._show_result()
 	var defeated: Array = SurvivalState.data().defeated
-	check(defeated.has("jack_frost") and not defeated.has(SurvivalData.FLOATER_EYE_ID),
-			"Victory records jack_frost in defeated, never floater_eye")
+	check(defeated.has(mazik_id) and not defeated.has(SurvivalData.FLOATER_EYE_ID),
+			"Victory records %s in defeated, never floater_eye" % mazik_id)
 	check(int(SurvivalState.data().macca) >= macca_before + 25 + SurvivalData.FLOATER_EYE_MACCA,
 			"Victory awards Macca for host + Floater Eye")
 	check(SurvivalState._valid_state(SurvivalState.data()), "Save state remains valid after Floater Eye battle")

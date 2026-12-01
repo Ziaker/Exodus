@@ -1371,6 +1371,23 @@ D-039 organiza Fase 1 temporal antes da Fase 2 especial, Fase 3 de dano e Fase 4
 - **Movimento do shake:** horizontal, alternando esquerda/direita a cada ~2 quadros (30 Hz).
 - **Implementação (2026-11-22):** IMPLEMENTADO no `BattlePlayable` (`counter_rhythm_bar.gd`, `playable_controller.gd`, `playable_hud.gd`, `BattleMath.resolve_counter`), coberto por `tests/verify_playable_counter.gd` e pelos testes GUT de `test_battle_math.gd`. A perfeita encerra a troca na hora do aperto (o ponteiro do outro congela), por isso o flash e o shake saem no instante do aperto. **PENDENTE de confirmação:** quando a vítima tem menos SP que o valor do roubo, o código rouba só o que ela tem (nunca negativo).
 
+### D-223 — Revamp das linhas de ritmo, largura dinâmica de BLAST/PONTEIRO e 5 alavancas de contra-ataque — **IMPLEMENTADO NO GODOT (visual aguardando o criador)**
+- **3 estilos visuais compartilhados (`RhythmVisuals`, persistidos em `GameSettings` / `user://exodus_settings.json`):**
+  1. `"scribble"` (**Principal / padrão**): Tinta & Rabisco em **10 FPS** (`#1b1512`, giz `#f7f3ed`, `BLAST` hachurado `#d0aa64`, `POINT` verde `#81e6a8`).
+  2. `"duat"` (fluido contínuo per `D-221`): fita em entalhe duplo, placas `BLAST`, cartucho `POINT` e lâmina obelisco.
+  3. `"topographic"`: perfil em degraus de relevo (côncavo no Bloqueio e contraposto no Contra-Ataque) com pinça `[ ]`.
+- **Relevância mecânica de `BLAST` e largura do ponteiro (`BattleMath` + `SkillBook`):**
+  - A espessura física `ptr_px` do ponteiro (`BattleMath.pointer_half_width`) soma metade da sua fração ao alcance de `POINT` e `BLAST` (`rhythm_zone_at`).
+  - `unit_blast_half()` e `unit_pointer_px()` escalam dinamicamente com `Zohar` (alarga), `Blind` (estreita), margem defensiva `DEF - ATK` / `MEF - MAK` (no Bloqueio), vantagem de `SP >= 8` e hooks futuros de skill (`SkillBook.blast_mult` / `pointer_px_bonus`).
+  - `clamp_blast_for_marks()` impede sobreposição de `BLAST` entre marcas adjacentes no `2× Lunge` (`0.35` e `0.65`).
+- **5 alavancas configuráveis para facilitar Interrupções no Contra-Ataque (todas ligadas por padrão, com toggle individual em Configurações):**
+  1. `counter_wide_clash`: janela de encontro usa `max(0.06, white_ptr_half + red_ptr_half)` (vs `0.02` legado quando desligado).
+  2. `counter_cross_marker`: exibe diamante no ponto exato `x_cross = T_r / (T_w + T_r)` e ponte luminosa de Clash ao alinhar.
+  3. `counter_slow_mo`: reduz cadência para `0.55×` enquanto ambos se movem com `|w - r| <= 0.11`.
+  4. `counter_ai_waits`: 85% das pressões da IA aguardam após `t_cross + 0.08s` (15% finta antecipada; uniforme `[0, red_seconds]` quando desligado).
+  5. `counter_sp_tiebreak`: empates em `POINT` (sem perfeita) são decididos por maior `SP` (ou maior `AGI`), roubando `4 SP` (empate legado quando desligado).
+- **Menus:** acessíveis por Tela Título (`Options`), Pausa do Survival (`SETTINGS`) e Pausa do Modo Principal (`ESC` → `SETTINGS`), com arena interativa real a `1.0s` (`SettingsOverlay`).
+
 ## Prólogo — primeiro combate (D-050); ROTEIRO, NÃO IMPLEMENTADO
 - Fonte: `docs/PROLOGUE_SCRIPT.md` (texto do criador). Dois inimigos-sombra com nomes
   hebraicos na HUD:
@@ -1416,8 +1433,11 @@ D-039 organiza Fase 1 temporal antes da Fase 2 especial, Fase 3 de dano e Fase 4
   inimigo tem), transferido ao Fallen; chance = base + 1% por SP tirado; **um único sorteio**;
   SP do inimigo zerado = absorção garantida. Com 0 apertos não há sorteio (falha). As letras
   verdes da D-052 continuam saindo **a cada aperto** (resposta do criador), mas a barra de SP
-  só muda no resultado. Cobertura: `tests/verify_absorb_result.gd`, `tests/test_battle_math.gd`,
-  `tests/test_battle_combat.gd`.
+  só muda no resultado. **D-182 (2026-11-28, decisão do criador):** acrescenta uma **projeção
+  visual** verde na barra durante o mash (2 SP por aperto, limitada ao SP do alvo), sem alterar
+  o SP real — que continua mudando só no resultado, como acima. Cobertura:
+  `tests/verify_absorb_result.gd`, `tests/test_battle_math.gd`, `tests/test_battle_combat.gd`,
+  `tests/verify_d145_fixes.gd`.
 - **Falha:** se o mash acaba sem sucesso, a absorção falha, o ato é gasto e o **SP perdido pelo inimigo não volta**.
 - **Atributos elegíveis:** ATK, MAK, DEF, MEF e AGI (sem HP e EN) cujo valor é múltiplo de 8. Com **dois ou mais**, **o jogador escolhe** entre +2 em um ou +1/+1 em dois; com **um**, +2 nele; com **nenhum**, o ganho vem do **maior** desses atributos.
 - **HP/EN:** a absorção continua dando **+HP e +EN** do mesmo valor do ganho de atributo (como no código anterior).
@@ -1693,8 +1713,64 @@ Especificação completa das 5 skills canônicas (+ 2 evoluções `ZAHAV`: `Ston
 - **Tipos de dano:** `PHYS` (físico, mitigado por `DEF`), `MAGI` (mágico, mitigado por `MEF`) e `DMG` (dano sem tipagem — ignora `DEF` e `MEF`, mantendo barra de ritmo, bloqueio/desvio, vantagem de SP e variação ±10%).
 - **Notação de alvos:** `1T`, `2T` e `3T` (`T` = target).
 - **Alvo Vulnerável (unificado com `Vuln Pierce` D-124 — IMPLEMENTADO em `BattleUnit.is_vulnerable`):** combatente que está realizando uma **ação não-ofensiva** ou que está sob um **efeito que força o `PASS`** (paralisação, aprisionamento ou sono).
-- **Regras fechadas do Lote 2:** `Energy Blow` rouba metade do EN máx. **até o fim da batalha**; `Drain Claw`/`Vital Claws` curam **80% do HP drenado** com teto na parcela percentual contra chefes/Guardiões/Anjos (`40`/`60 HP`); `Weaken`/`Weakenen` **acumulam até −50% do atributo base** (piso efetivo `1`) até o fim do combate e sofrem dispell (`Tahorah`); `Mark of Sun` dispara `+20 MAGI` **por golpe** (mitigado por `MEF`, piso mínimo `5`), **desaparecendo no 3º golpe recebido** ou ao fim do próximo round (também dissipável).
+- **Regras fechadas do Lote 2:** `Energy Blow` rouba metade do EN máx. **até o fim da batalha**; `Drain Claw`/`Vital Claws` curam **80% do HP drenado** com teto na parcela percentual contra chefes/Guardiões/Anjos (`40`/`60 HP`); `Weaken`/`Weakenen` **acumulam sem teto** (D-209, revoga o −50%; piso efetivo `1`) até o fim do combate e sofrem dispell (`Tahorah`); `Mark of Sun` dispara `+20 MAGI` **por golpe** (mitigado por `MEF`, piso mínimo `5`), **desaparecendo no 3º golpe recebido** ou ao fim do próximo round (também dissipável).
 
 ## Escopo fora deste protótipo
 Equipamentos, magia/elementos (AQUA/IGNI/AERO/ROCK/MANA/LUZI), itens abençoados da
 Reza (D-048), progressão narrativa e absorção de longo prazo.
+
+## Escudo Mágico (ES) — D-193 (criador, 2026-11-29; IMPLEMENTADO, visual do HUD aguardando o criador)
+
+Completa o design D-184 (`origin/main`). Código: `BattleUnit` (bloco D-193), `UnitStats.es_bearer`.
+
+- **Portadores:** Anúbis, Guardiões de estrato do Survival e anjos. Yoch, Fallen e demais não têm.
+- **Máximo:** 2× o EN máximo da luta (acompanha `ENERGY BLOW`); conta no SP.
+- **Dano:** ataques e magias gastam o ES antes do HP. No golpe que o quebra, o excedente e os
+  acréscimos do mesmo golpe (Marca do Sol, parte percentual do `Drain Claw`, detonação) se dissipam.
+- **Dano contínuo:** queimadura e a mordida do `Esh Ochelet` vão direto ao HP.
+- **Quebra:** o portador perde metade da EN atual (para baixo); o próximo ataque causa +50%.
+- **Retorno:** cheio no primeiro início de rodada com EN > 70% (70% exatos não bastam).
+- **Regeneração (de pé):** 25% no fim da rodada ou 40% no REST (nessa rodada, só os 40%), com
+  EN > 70% conferida depois da recuperação de EN.
+- **Começo da luta:** cheio com EN > 70%; senão começa quebrado.
+- **Dano causado:** o absorvido pelo ES conta (Marca do Sol, roubo de vida, Mishpat).
+- **Cor dos números (criador, 2026-11-29):** dano no ES em azul; queimadura em laranja (direto no
+  HP); veneno em roxo (direto no HP) — o dano de veneno ainda não existe no jogo.
+- **Arredondamento:** para baixo.
+
+## D-202 — SEGER (silêncio) e MEKHAT (Anpu)
+
+| Magia | Ficha | Efeito |
+|---|---|---|
+| `SEGER` | `2 ACT / 10 EN / STAT / 1T` | Barra de ataque e de defesa como o `WEAKEN` (esquiva evita). Sem dano. Aplica **silêncio** até o fim do round. |
+| `MEKHAT` | `3 ACT / 0 EN / STAT / 1T` (aliado, pode ser o próprio) | O maior valor entre `ATK`, `MAK`, `DEF` e `MEF` (com os buffs do momento) passa a valer nos dois atributos do lado mais fraco, até o fim do **próximo** round. |
+
+- **Silêncio:** proíbe dano mágico, STAT, cura, apoio e prece (inclusive `PRAY`). Seguem ATTACK e golpes físicos.
+  Magia/prece já declarada ou na fila é cancelada e o custo se perde (o `SEGER` pode ser usado como reação).
+  É status negativo: `Tahorah` limpa; `STURDY` e Haganah bloqueiam pelas regras gerais já existentes.
+- **MEKHAT:** o acréscimo é fixo no instante do lançamento (buff posterior no outro lado não é acompanhado); não
+  altera os atributos-base nem o SP; vale também para as fórmulas de prece. Um dispel positivo o remove.
+  Quando os dois lados têm o mesmo maior valor, nada muda e o custo é gasto (comportamento do protótipo).
+
+## D-204 — AK, VENO e o DUAT (Anpu)
+
+| Ação | Custo | Efeito |
+|---|---|---|
+| `AK` (magia) | `2 ACT / 15 EN / STAT / 1T` | Acerta direto (sem barra, sem defesa, sem contra-ataque). `SLOW` até o fim do round (o alvo vai para o fim da ordem já neste round) e **3 stacks de `VENO`**. Sem dano. |
+| `MUT` | `2 ACT` | Mata um alvo com **menos de 1/4 do HP** e guarda a alma. Vale: demônios comuns (Floater Eye incluso), humanos e ghoul. Não vale: Guardiões, tesouro, mímico, anjos. Não erra nem pode ser reagido. Sem bônus de abate na hora (SP, cura do ghoul); Macca e CODEX do fim da luta continuam. O morto não aparece na oferta de recrutamento. |
+| `HETEM SEK` | `1 ACT` | Destrói uma alma: escolha de status como no absorb (nunca habilidade), **+15 HP e +10 EN**. Fora de combate: linha `DUAT` abaixo do Anpu nos status (tecla `C`). |
+| `IMIUT` | `1 ACT / 15 EN` | Invoca a alma com a ficha de antes da morte e **1 HP**. |
+
+- **VENO (regra D-141):** permanente; limpeza (`Tahorah`) remove; novas fontes somam; **a cada ação de qualquer
+  lutador** o envenenado perde `stacks` de HP, direto na vida (ignora o ES). A própria conjuração do `AK` já morde.
+- **Almas guardadas:** máximo **4**, salvas na ficha do Anpu; HUD abaixo do cartão dele. Com 4, o `MUT` consome a
+  alma nova na hora (**só** +15 HP e +10 EN).
+- **Almas invocadas:** máximo **2** (inferior direito, depois superior direito). Entram na ordem do round pela
+  `AGI` (se a vez já passou, agem no fim). ACT como os demais (2 por round, guardados com `PASS`/`REST`), mas **uma
+  única ação por round**. Menu: ataque, magias (`PRAY` para quem reza), `PASS`, `REST`; sem `ITEM`. Miram como um
+  herói (podem apoiar aliados e a si mesmas); **aliados não as miram nem afetam**; inimigos podem atacá-las.
+  **Não reagem** nem se defendem. Somem ao cair, no fim da luta e quando o Anpu cai.
+- **DUAT:** só no turno do Anpu (nunca reação); silêncio bloqueia.
+- **Anpu em AUTO:** 1º `MUT` (alvo válido de maior SP); 2º `HETEM SEK` se HP ou EN abaixo da metade (alma de menor
+  SP; o jogador escolhe o status); 3º `IMIUT` se houver vaga (alma de maior SP); senão ataca ou usa magia. As almas
+  seguem o modo do Anpu.

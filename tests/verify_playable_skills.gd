@@ -192,6 +192,9 @@ func _run() -> void:
 	fallen.current_hp = 14
 	battle.submit_plan(0)
 	battle.submit_skill(1)
+	# D-183: com aliado, BLEEDBUFF pergunta o alvo; aqui, o próprio Fallen.
+	check(battle.hud.mode == "target" and battle.target_side == "player", "D-183: Bleedbuff asks which ally when there is one")
+	battle.submit_target(battle.target_units().find(fallen))
 	check(battle.hud.mode != "plan", "Bleedbuff fills both planned acts: the plan executes at once")
 	await wait_mode(battle, "continue")
 	check(fallen.current_hp == 10 and fallen.atk_stages.size() == 1, "Bleedbuff costs 4 HP and adds one ATK stage")

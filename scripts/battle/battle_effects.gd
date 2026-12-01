@@ -143,6 +143,7 @@ func stop_cues() -> void:
 
 
 func _unit_rect(unit: BattleUnit) -> Rect2:
+	if unit.is_soul: return battle.hud.ally_rect(unit)
 	var index: int = battle.hud.players.find(unit)
 	if index >= 0: return battle.hud.status_rect(index)
 	index = battle.hud.opponents.find(unit)
@@ -165,6 +166,11 @@ const IMMEDIATE_LABELS := ["MISS", "DODGE"]
 ## Creator 2026-11-22: a number for a lethal hit is painted #ff3b3b.
 const NUMBER_INK := Color("fff3d0")
 const LETHAL_INK := Color("ff3b3b")
+## D-193 (criador 2026-11-29): dano no escudo em azul (a cor do ES); queimadura, que fere a vida,
+## em laranja. Veneno será roxo quando o dano de veneno existir no jogo.
+const ES_NUMBER_INK := Color("c4efff")
+const BURN_INK := Color("ff9a3c")
+const VENOM_INK := Color("b48cff")
 ## D-048 RAAM / RAAM_BLOCK: the approved thunder (pray_fx.gd) is the impact; only the number here.
 ## HIT_NEXT / BLOCK_NEXT (creator 2026-11-23, Lunge): a further hit of the same effect instance -
 ## no animation, only its number, shown right after the first one and a little lower.
@@ -182,6 +188,12 @@ static func number_alpha(age: float, duration: float) -> float:
 
 
 static func number_color(effect: Dictionary) -> Color:
+	if effect.kind == "BURN":
+		return BURN_INK
+	if effect.kind == "VENOM":
+		return VENOM_INK
+	if bool(effect.get("es", false)):
+		return ES_NUMBER_INK
 	var lethal: bool = effect.kind in LETHAL_KINDS and int(effect.amount) > 0 and bool(effect.get("dying", false))
 	return LETHAL_INK if lethal else NUMBER_INK
 
@@ -194,7 +206,7 @@ static func label_for(kind: String, amount: int) -> String:
 		"HEAL": return "+%d HP" % amount
 		"REST": return "+%d EN" % amount
 		"ABSORBED": return "ABSORBED"
-		"BURN", "RAAM", "MAGIC", "HIT_NEXT": return "-%d" % amount
+		"BURN", "VENOM", "RAAM", "MAGIC", "HIT_NEXT": return "-%d" % amount
 		"RAAM_BLOCK", "MAGIC_BLOCK", "BLOCK_NEXT": return "BLOCK -%d" % amount
 		"BUFF": return "ATK UP"
 	return ""
@@ -216,7 +228,7 @@ func play(kind: String, unit: BattleUnit, amount: int = 0, source: BattleUnit = 
 		"ABSORB": profile_name = "absorb"
 		"HEAL", "REST", "ABSORBED", "BUFF": profile_name = "heal_flash"
 	var profile: Dictionary = library.profiles[profile_name]
-	if kind in ["MISS", "DODGE", "WHITEN", "BURN", "RAAM", "RAAM_BLOCK", "MAGIC", "MAGIC_BLOCK", "HIT_NEXT", "BLOCK_NEXT"]:
+	if kind in ["MISS", "DODGE", "WHITEN", "BURN", "VENOM", "RAAM", "RAAM_BLOCK", "MAGIC", "MAGIC_BLOCK", "HIT_NEXT", "BLOCK_NEXT"]:
 		# No impact cells, hurt flashes or hit sounds for a non-contact result.
 		profile = {"frames": [[], [], [], [], [], [], [], [], []], "sheets": ["", ""], "timings": []}
 	var target_rect := _unit_rect(unit)
@@ -258,7 +270,8 @@ func play(kind: String, unit: BattleUnit, amount: int = 0, source: BattleUnit = 
 		ghost.material = material
 		container.add_child(ghost)
 		container.move_child(ghost, 0)
-	var effect := {"kind": kind, "unit": unit, "amount": amount, "age": 0.0, "duration": profile.frames.size() / float(library.fps), "profile": profile, "container": container, "sprites": cell_sprites, "target_rect": target_rect, "clip_rect": clip_rect, "last_frame": -1, "flash_left": 0.0, "flash_duration": 1.0, "flash_color": Color.WHITE, "ghost": ghost, "cross": cross, "dying": not unit.is_alive(), "fit": minf(1.0, target_rect.size.y / 190.0)}
+	var effect := {"kind": kind, "unit": unit, "amount": amount, "age": 0.0, "duration": profile.frames.size() / float(library.fps), "profile": profile, "container": container, "sprites": cell_sprites, "target_rect": target_rect, "clip_rect": clip_rect, "last_frame": -1, "flash_left": 0.0, "flash_duration": 1.0, "flash_color": Color.WHITE, "ghost": ghost, "cross": cross, "dying": not unit.is_alive(), "fit": minf(1.0, target_rect.size.y / 190.0),
+		"es": kind in LETHAL_KINDS and unit.last_hit_es}
 	if kind in ["HIT_NEXT", "BLOCK_NEXT"]:
 		# Its number follows the number of the hit animation still playing on this unit.
 		var first := 0.0

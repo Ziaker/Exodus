@@ -1,8 +1,8 @@
 extends SceneTree
 ## Fluxo real da entrada do Survival (criador 2026-11-27: "é pra ter TUDO já no jogo"):
-## título -> Survival sem run salva -> cutscene do Kazfiel (Z de verdade pula as falas) ->
-## mapa real com a piscada de retorno. Também confere que com run salva o título vai direto
-## ao mapa. Salva e restaura a run e o meta do jogador.
+## título -> Survival -> NEW RUN -> save 1 -> personagem -> cutscene do Kazfiel (Z de verdade
+## pula as falas) -> mapa real com a piscada de retorno. Também confere que CONTINUE vai direto
+## ao mapa (D-207). Salva e restaura a run e o meta do jogador.
 ## Uso: Godot --path . -s tools/capture_survival_intro_flow.gd  (sem --headless)
 
 const OUT := "res://captures/survival_intro/flow_"
@@ -57,6 +57,17 @@ func _title_to_survival() -> void:
 	var title: Node = current_scene
 	title.index = title.COMMANDS.find("Survival")
 	title.confirm()
+	await _wait_scene(SurvivalSaves.SCENE)
+	await _frames(40)
+
+
+## CONTINUE / NEW RUN e depois o save 1.
+func _pick(option: int) -> void:
+	current_scene.index = option
+	current_scene.confirm()
+	await _frames(45)
+	current_scene.confirm()
+	await _frames(45)
 
 
 func _run() -> void:
@@ -66,8 +77,12 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SurvivalState.SAVE_PATH))
 	Engine.remove_meta(SurvivalState.META_KEY) if Engine.has_meta(SurvivalState.META_KEY) else null
 
-	# 1) Sem run salva: título -> cutscene.
+	# 1) Sem run salva: título -> NEW RUN -> save 1 -> personagem -> cutscene.
 	await _title_to_survival()
+	await _pick(1)
+	await _wait_scene(SurvivalSelect.SCENE)
+	await _frames(40)
+	current_scene.confirm()
 	_check(await _wait_scene("res://scenes/survival/SurvivalIntro.tscn"), "New run from the title opens the Kazfiel cutscene")
 	var intro: Node = current_scene
 	# Espera a 1ª fala e usa Z de verdade: 1º mostra inteira, 2º pula.
@@ -104,10 +119,11 @@ func _run() -> void:
 	_shot("08_map_after")
 	_check(not Engine.has_meta("exodus_survival_wake_blink"), "Wake flag is consumed")
 
-	# 2) Com run salva: título -> mapa direto, sem cutscene e sem piscada.
+	# 2) CONTINUE: mapa direto, sem cutscene e sem piscada.
 	SurvivalState.save_to_file()
 	await _title_to_survival()
-	_check(await _wait_scene("res://scenes/survival/SurvivalWorld.tscn"), "Saved run from the title goes straight to the map")
+	await _pick(0)
+	_check(await _wait_scene("res://scenes/survival/SurvivalWorld.tscn"), "CONTINUE goes straight to the map")
 	await _frames(3)
 	_check(current_scene.get_node_or_null("WakeBlink") == null, "Resumed run has no wake blink")
 

@@ -8,10 +8,20 @@ var current_hp: int
 var current_en: int
 var current_sp: int
 var acts_available: int = 0
+## D-182: atos no início do turno; serve para saber se é o primeiro comando do bloco.
+var turn_open_acts: int = 0
+## D-182: um comando já foi executado; atos devolvidos não reabrem FLEE/PARTY.
+var turn_acted: bool = false
 var stored_acts: int = 0
 var is_player: bool = false
 var is_fallen: bool = false
+## D-205: no Survival o principal pode ser o Anpu (is_fallen = "é o principal") e o Fallen pode
+## ser um aliado; por isso o ABSORB e a perda de SP ao usar item têm marcas próprias.
+var can_absorb: bool = false
+var pays_item_sp: bool = false
 var absorbed: bool = false
+## D-182: foi alvo de uma tentativa de absorção (mesmo sem sucesso) — nunca pode pedir para entrar.
+var absorb_attempted: bool = false
 ## D-129: true when an orphan Floater Eye fled the battle (yields no Macca).
 var fled: bool = false
 var sprite_path: String = ""
@@ -66,8 +76,8 @@ var paralyzed_acts: int = 0
 ## D-131 ENERGY BLOW: temporary change of the max EN until the end of the battle (never touches stats.max_en,
 ## sp_base() or the save). The thief gains what the victim loses.
 var battle_max_en_delta: int = 0
-## D-131 WEAKEN / WEAKENEN: accumulated MEF / MAK reduction until the end of the battle (capped at -50% of the base
-## attribute, effective floor 1; never touches stats or sp_base()).
+## D-131 WEAKEN / WEAKENEN: accumulated MEF / MAK reduction until the end of the battle (no cap; effective floor 1;
+## never touches stats or sp_base()).
 var weaken_mef_penalty: int = 0
 var weaken_mak_penalty: int = 0
 ## D-131 MARK OF SUN: hits left before the mark is consumed (0 = no mark) and rounds left (2 ticks, like BLIND).
@@ -80,6 +90,12 @@ var sturdy_def_bonus: int = 0
 var sturdy_zahav: bool = false
 ## D-139: per-skill cooldown remaining in rounds (skill_id -> rounds left; decremented each round tick).
 var skill_cooldowns: Dictionary = {}
+## D-141 VENO: acúmulos permanentes; cada ação de qualquer lutador causa `venom_stacks` direto no HP.
+var venom_stacks: int = 0
+## D-204 AK: o SLOW dele acaba no fim do round (não reordena o seguinte) e tem a marca de água.
+var slow_ends_round: bool = false
+## D-204 IMIUT: alma invocada por Anpu (figura em campo, sem cartão).
+var is_soul: bool = false
 
 func _init(unit_id: StringName, unit_name: String, unit_stats: UnitStats,
 		player_side: bool, fallen: bool = false) -> void:
@@ -89,8 +105,11 @@ func _init(unit_id: StringName, unit_name: String, unit_stats: UnitStats,
 	current_hp = stats.max_hp
 	current_en = stats.max_en
 	current_sp = stats.sp_value()
+	current_es = stats.max_es()
 	is_player = player_side
 	is_fallen = fallen
+	can_absorb = fallen
+	pays_item_sp = fallen
 
 func sp_base() -> int:
 	return stats.sp_value() + (PrayerBook.SP_PER_PP * current_pp if prays else 0)
@@ -130,9 +149,62 @@ func apply_paralysis() -> int:
 	return lost
 
 
+## D-202 MEKHAT: valor fixo somado ao lado mais fraco no instante do lançamento (chaves = nomes em `stats`).
+## Buffs posteriores não são acompanhados; nunca altera `stats` nem o SP base.
+var mekhat_add: Dictionary = {}
+
+
+func mekhat_bonus(stat: StringName) -> int:
+	return int(mekhat_add.get(stat, 0))
+
+
+## "Lado inteiro": o maior valor entre ATK, MAK, DEF e MEF (com os buffs do momento) vai para o lado cujo maior
+## valor é o menor. {"weak": [nomes em stats] ou [], "top": int, "add": {stat: int}}. Empate: nada muda.
+func mekhat_plan() -> Dictionary:
+	var now := {
+		&"atk": int(round(effective_atk())) - mekhat_bonus(&"atk"),
+		&"mak": int(round(effective_mak())) - mekhat_bonus(&"mak"),
+		&"defense": effective_def() - mekhat_bonus(&"defense"),
+		&"mef": effective_mef() - mekhat_bonus(&"mef"),
+	}
+	var offence := maxi(now[&"atk"], now[&"mak"])
+	var defence := maxi(now[&"defense"], now[&"mef"])
+	var top := maxi(offence, defence)
+	var weak: Array[StringName] = []
+	if offence != defence:
+		weak.assign([&"atk", &"mak"] if offence < defence else [&"defense", &"mef"])
+	var add := {}
+	for stat in weak:
+		add[stat] = top - int(now[stat])
+	return {"weak": weak, "top": top, "add": add}
+
+
+## Dura até o fim do próximo round (2 ticks). Falso quando os dois lados já estão iguais.
+func apply_mekhat(plan: Dictionary, rounds: int = 2) -> bool:
+	if (plan.get("weak", []) as Array).is_empty():
+		return false
+	add_status(&"mekhat", rounds, {})
+	mekhat_add = (plan.add as Dictionary).duplicate()
+	return true
+
+
+## D-202: MAK / MEF que as preces usam (base, sem estágios, mais o MEKHAT).
+func prayer_mak() -> int:
+	return stats.mak + mekhat_bonus(&"mak")
+
+
+func prayer_mef() -> int:
+	return stats.mef + mekhat_bonus(&"mef")
+
+
+## D-202 SEGER.
+func is_silenced() -> bool:
+	return has_status(&"silence")
+
+
 ## ATK with the active stages applied (+25% per stage).
 func effective_atk() -> float:
-	return float(stats.atk) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(atk_stages.size()))
+	return float(stats.atk) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(atk_stages.size())) + float(mekhat_bonus(&"atk"))
 
 
 ## MAK with the active stages applied (+25% per stage, D-129 VERDANT MIGHT) and the D-131 WEAKENEN penalty.
@@ -140,7 +212,7 @@ func effective_mak() -> float:
 	var base := stats.mak
 	if weaken_mak_penalty > 0:
 		base = maxi(1, base - weaken_mak_penalty)
-	return float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mak_stages.size()))
+	return float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mak_stages.size())) + float(mekhat_bonus(&"mak"))
 
 
 ## Physical DEF with active Magen, Verdant Shell (+25% per stage) and D-139 Stone Body (+15 while STURDY lasts).
@@ -150,7 +222,7 @@ func effective_def() -> int:
 		base = maxi(1, int(round(float(stats.defense) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(def_stages.size() + def_round_stages.size())))))
 	if has_status(&"sturdy") and sturdy_def_bonus > 0:
 		base += sturdy_def_bonus
-	return base
+	return base + mekhat_bonus(&"defense")
 
 
 ## Magic DEF (MEF) with active Verdant Shell stages applied (+25% per stage, D-129).
@@ -159,8 +231,8 @@ func effective_mef() -> int:
 	if weaken_mef_penalty > 0:
 		base = maxi(1, base - weaken_mef_penalty)
 	if mef_stages.is_empty():
-		return base
-	return maxi(1, int(round(float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mef_stages.size())))))
+		return base + mekhat_bonus(&"mef")
+	return maxi(1, int(round(float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mef_stages.size()))))) + mekhat_bonus(&"mef")
 
 
 ## D-131: max EN of this battle (stats.max_en + ENERGY BLOW delta); 0 for those who pray (Yoch has no EN).
@@ -180,6 +252,8 @@ func steal_max_en_from(target: BattleUnit) -> int:
 		return 0
 	target.battle_max_en_delta -= amount
 	target.current_en = mini(target.current_en, target.effective_max_en())
+	# D-193: o ES é o dobro do EN máximo, então o teto dele cai junto.
+	target.current_es = mini(target.current_es, target.max_es())
 	battle_max_en_delta += amount
 	current_en += amount
 	return amount
@@ -260,6 +334,10 @@ func remove_status(id: StringName) -> void:
 	if not mod.is_empty():
 		stats.set(String(mod.stat), int(stats.get(String(mod.stat))) - int(mod.delta))
 	statuses.erase(id)
+	if id == &"slow":
+		slow_ends_round = false
+	if id == &"mekhat":
+		mekhat_add = {}
 	if id == &"mark_of_sun":
 		sun_mark_hits = 0
 		sun_mark_rounds = 0
@@ -279,6 +357,7 @@ func spend_act() -> bool:
 	if acts_available <= 0:
 		return false
 	acts_available -= 1
+	turn_acted = true
 	return true
 
 ## D-005: at most 4 acts may be available at once. Positive overflow is
@@ -319,9 +398,143 @@ func consume_by_absorption() -> void:
 	current_hp = 0
 
 
-func take_damage(amount: int) -> int:
+## D-189: avisa quem acompanha quem tirou HP (o ghoul cura quem o derrota).
+signal damaged(applied: int)
+
+
+# ------------------------------------------------------------------ D-193: Escudo Mágico (ES)
+
+## Golpe depois da quebra: +50% (para baixo), uma vez.
+const ES_BREAK_BONUS := 0.5
+## Regeneração do ES de pé: 25% no fim da rodada, 40% no REST (ambos só com EN > 70%).
+const ES_ROUND_REGEN := 0.25
+const ES_REST_REGEN := 0.40
+
+var current_es: int = 0
+## Quebrado: só volta (cheio) num início de rodada com EN > 70%.
+var es_broken: bool = false
+## O próximo ataque causa +50%.
+var es_vulnerable: bool = false
+## Usou REST nesta rodada: não recebe os 25% do fim dela.
+var es_rested: bool = false
+## O último ataque quebrou o ES: os acréscimos do mesmo golpe também se dissipam.
+var es_just_broke: bool = false
+## Todo dano recebido (ES + HP); a diferença mede o dano causado por um golpe.
+var damage_total: int = 0
+## O último dano foi absorvido pelo ES (o número sai em azul).
+var last_hit_es: bool = false
+
+## ES atingido: quanto absorveu, se quebrou e quanta EN o portador perdeu.
+signal es_hit(absorbed: int, broke: bool, en_lost: int)
+
+
+## Dobro do EN máximo desta luta (ENERGY BLOW mexe no EN máximo e o ES acompanha).
+func max_es() -> int:
+	return UnitStats.ES_PER_EN * effective_max_en() if stats.es_bearer else 0
+
+
+## Liga o ES numa unidade já criada (o SP sobe junto).
+func enable_es() -> void:
+	if stats.es_bearer:
+		return
+	stats.es_bearer = true
+	add_sp(stats.max_es())
+	es_begin_battle()
+
+
+## Começo de luta: cheio com EN > 70%; senão começa quebrado.
+func es_begin_battle() -> void:
+	es_vulnerable = false
+	es_just_broke = false
+	es_rested = false
+	es_broken = false
+	current_es = 0
+	if max_es() <= 0:
+		return
+	if es_energy_ready():
+		current_es = max_es()
+	else:
+		es_broken = true
+
+
+## Mais de 70% da EN (70% exatos não bastam).
+func es_energy_ready() -> bool:
+	return current_en * 10 > effective_max_en() * 7
+
+
+## Início de rodada: o ES quebrado volta cheio quando a EN passa de 70%.
+func es_round_start() -> bool:
+	es_rested = false
+	es_just_broke = false
+	if not es_broken or not is_alive() or max_es() <= 0 or not es_energy_ready():
+		return false
+	es_broken = false
+	es_vulnerable = false
+	current_es = max_es()
+	return true
+
+
+func _es_regen(ratio: float) -> int:
+	if es_broken or not is_alive() or max_es() <= 0 or not es_energy_ready():
+		return 0
+	var before := mini(current_es, max_es())
+	current_es = mini(max_es(), before + int(floor(float(max_es()) * ratio)))
+	return current_es - before
+
+
+## Fim de rodada (depois da EN recuperada).
+func es_round_end() -> int:
+	return 0 if es_rested else _es_regen(ES_ROUND_REGEN)
+
+
+## REST (depois da EN recuperada): 40% no ato; a rodada não dá os 25%.
+func es_rest() -> int:
+	es_rested = true
+	return _es_regen(ES_REST_REGEN)
+
+
+## Ataques e magias: gastam o ES primeiro; o excedente do golpe que quebra se dissipa.
+## `same_blow`: acréscimo do mesmo golpe (Marca do Sol, parte % do Drain Claw, detonação).
+## Devolve o dano causado (no ES ou no HP).
+func take_damage(amount: int, same_blow: bool = false) -> int:
+	amount = maxi(0, amount)
+	if same_blow:
+		if es_just_broke:
+			return 0
+	else:
+		es_just_broke = false
+	if amount <= 0 or not is_alive():
+		return 0
+	if current_es > 0:
+		var absorbed := mini(current_es, amount)
+		current_es -= absorbed
+		damage_total += absorbed
+		var lost := 0
+		var broke := current_es <= 0
+		if broke:
+			es_broken = true
+			es_vulnerable = true
+			es_just_broke = true
+			# Metade da EN atual, para baixo.
+			lost = int(floor(float(current_en) / 2.0))
+			current_en -= lost
+		last_hit_es = true
+		es_hit.emit(absorbed, broke, lost)
+		return absorbed
+	if es_vulnerable:
+		es_vulnerable = false
+		amount += int(floor(float(amount) * ES_BREAK_BONUS))
+	return take_hp_damage(amount)
+
+
+## Dano contínuo (queimadura, veneno): ignora o ES e vai direto ao HP.
+func take_hp_damage(amount: int) -> int:
+	last_hit_es = false
 	var applied := mini(current_hp, maxi(0, amount))
 	current_hp -= applied
+	damage_total += applied
+	if applied > 0:
+		damaged.emit(applied)
 	return applied
 
 ## D-124: share of the healing that gets through (BLEED: -20% per stack, 4 stacks at most).

@@ -1,0 +1,307 @@
+"""Editable Blender models implementing the five spatial briefs in section 14."""
+import math
+import json
+import random
+import runpy
+import struct
+from pathlib import Path
+
+import bpy
+from mathutils import Vector, noise
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "assets/generated/survival/the_gilded_maw/landmarks"
+LIB = runpy.run_path(str(ROOT / "tools/model_gilded_open_vaults.py"))
+mesh, material, pillar = (LIB[k] for k in ("mesh", "material", "pillar"))
+NAMES = ("Broken Mint", "Fountains of Midas", "Sea of Hoards", "Lock Cathedral", "Gilded Maw")
+
+
+def slab(name, at, dimensions, angle, mat, seed):
+    rng = random.Random(seed)
+    vertices = []
+    for z in (-1, 1):
+        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            u = (x + rng.uniform(-.18, .18)) * dimensions[0] / 2
+            v = (y + rng.uniform(-.18, .18)) * dimensions[1] / 2
+            vertices.append((at[0] + u * math.cos(angle) - v * math.sin(angle),
+                             at[1] + u * math.sin(angle) + v * math.cos(angle),
+                             at[2] + (z + rng.uniform(-.24, .24)) * dimensions[2] / 2))
+    return mesh(name, vertices, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4),
+                                  (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
+
+
+def tube(name, points, radius, mat, sides=8):
+    verts, faces = [], []
+    for i, (point, width) in enumerate(zip(points, radius)):
+        tangent = (Vector(points[(i + 1) % len(points)]) - Vector(points[i - 1])).normalized()
+        axis = tangent.cross(Vector((0, 1, 0))).normalized()
+        if axis.length < .01:
+            axis = tangent.cross(Vector((1, 0, 0))).normalized()
+        other = tangent.cross(axis)
+        for j in range(sides):
+            theta = math.tau * j / sides
+            verts.append(Vector(point) + width * (axis * math.cos(theta) + other * math.sin(theta)))
+        if i:
+            for j in range(sides):
+                a = (i - 1) * sides
+                k = (j + 1) % sides
+                faces.append((a + j, a + k, a + sides + k, a + sides + j))
+    faces.extend((tuple(reversed(range(sides))), tuple(range(len(verts) - sides, len(verts)))))
+    return mesh(name, verts, faces, mat)
+
+
+def wheel(name, x, y, z, radius, width, mat, wobble):
+    points = [(x + radius * math.cos(a), y + wobble * math.sin(a * 2), z + radius * math.sin(a))
+              for a in (math.tau * k / 16 for k in range(17))]
+    return tube(name, points, [width] * len(points), mat, 5)
+
+
+def fractured_light(name, x, y, height, m):
+    pillar("Stone footing " + name, x, y, [(0, .25, 0, .08), (.21, .20, -.03, .2),
+           (height, .13, .14, .49)], m["stone"])
+    pillar("GoldCore" + name, x * .94, y * .92, [(.06, .08, 0, .2), (.32, .12, -.04, .6),
+           (height * .7, .08, .03, .82), (height, .035, .12, .9)], m["light"])
+
+
+def crust(mat):
+    """Bake discoloration into a repeatable Blender texture for the exported GLB."""
+    shader = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    color = tuple(shader.inputs["Base Color"].default_value[:3])
+    size = 96
+    pixels = []
+    for y in range(size):
+        b = math.tau * y / size
+        for x in range(size):
+            a = math.tau * x / size
+            p = Vector((math.cos(a) * (2 + .7 * math.cos(b)),
+                        math.sin(a) * (2 + .7 * math.cos(b)), math.sin(b) * .95))
+            n = noise.fractal(p, 1.0, 2.0, 4)
+            seams = math.sin(b * 8 + n * 3.1 + math.sin(a * 2))
+            scale = max(.54, 1.16 + n * .47 + .13 * seams)
+            pixels.extend(tuple(channel * scale for channel in color) + (1.0,))
+    img = bpy.data.images.new(mat.name + " weathering", size, size)
+    img.colorspace_settings.name = "Linear Rec.709"
+    img.pixels.foreach_set(pixels)
+    img.pack()
+    image = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    image.image = img
+    mat.node_tree.links.new(image.outputs["Color"], shader.inputs["Base Color"])
+
+
+def surface_uv(scene):
+    for obj in scene.objects:
+        if obj.type != "MESH":
+            continue
+        uv = obj.data.uv_layers.new(name="Mineral projection")
+        for face in obj.data.polygons:
+            dominant = max(range(3), key=lambda axis: abs(face.normal[axis]))
+            axes = [axis for axis in range(3) if axis != dominant]
+            for loop in face.loop_indices:
+                v = obj.data.vertices[obj.data.loops[loop].vertex_index].co
+                uv.data[loop].uv = (v[axes[0]] * .9, v[axes[1]] * 1.14)
+
+
+def swell(name, path, mat):
+    verts, faces = [], []
+    for i, (x, y, z) in enumerate(path):
+        width = min(1.0, .10 + min(i, len(path) - 1 - i) * .29)
+        verts.extend(((x - .38 * width, y, -.045), (x + .38 * width, y, -.045),
+                      (x + .29 * width, y, z * .41), (x + .15 * width, y, z * .92),
+                      (x - .14 * width, y, z), (x - .33 * width, y, z * .56)))
+        if i:
+            for j in range(6):
+                a = (i - 1) * 6
+                k = (j + 1) % 6
+                faces.append((a + j, a + 6 + j, a + 6 + k, a + k))
+    faces.extend((tuple(range(6)), tuple(reversed(range(len(verts) - 6, len(verts))))))
+    ob = mesh(name, verts, faces, mat)
+    if path[0][1] > path[-1][1]:
+        import bmesh
+        data = bmesh.new()
+        data.from_mesh(ob.data)
+        bmesh.ops.reverse_faces(data, faces=list(data.faces))
+        data.to_mesh(ob.data)
+        data.free()
+    return ob
+
+
+def mint(variant, m):
+    for side in (-1, 1):
+        y = side * (1.46 + variant * .12)
+        for i in range(5):
+            at = (side * (1.38 - i * .19), y + .19 * math.sin(i * 2.5), .46 + .43 * i)
+            slab(f"Dislocated ingot {side} {i}", at, (1.55 + i * .29, .95, .44),
+                 side * (.17 + .22 * i), m["gold"] if i in (1, 4) else m["stone"], i + side * 10 + variant)
+        fractured_light(str(side), side * 1.45, y, .76, m)
+    if variant != 1:
+        slab("Unsupported mint ceiling", (.44, -.47, 2.4), (3.72, .81, .42), -.56,
+             m["black"], 32)
+
+
+def fountains(variant, m):
+    for j, (x, y) in enumerate(((-1.63, 1.65), (1.63, -1.65))):
+        h = 2.37 - j * .36
+        pillar(f"Inverted reservoir {j}", x, y, [(h - .2, .87, 0, .19), (h, .81, -.05, .4),
+               (h + .55, .37, .19, .61)], m["stone"])
+        pillar(f"Catch basin {j}", x, y, [(0, .57, 0, 0), (.14, .66, 0, .18),
+               (.21, .58, 0, .11)], m["black"])
+        for k in range(2 + (variant == 2)):
+            path = [(x + .16 * k * math.sin(i * .43), y + .1 * k * math.sin(i * .68 + j),
+                     .15 + i * h / 8) for i in range(9)]
+            tube(f"Ascending money spine {j} {k}", path, [.054 + .028 * math.sin(i + k) for i in range(9)],
+                 m["light"] if k == 1 else m["gold"], 5)
+        for i in range(8 + (variant == 1)):
+            t = i / (7 + (variant == 1))
+            at = (x + .31 * math.sin(i * 2.5), y + .27 * math.cos(i * 1.9), .21 + t * h)
+            pillar(f"Caught coin {j} {i}", at[0], at[1], [(at[2], .10, 0, .3),
+                   (at[2] + .025, .10, .02, .3)], m["gold"] if i % 3 else m["copper"])
+        fractured_light(str(j), x * 1.18, y, .68, m)
+
+
+def ocean(variant, m):
+    for side in (-1, 1):
+        # Crests surround the stone causeway and roll over a drowned tower.
+        x = side * (1.71 + .08 * variant)
+        for bank in (-1, 1):
+            path = [(x + side * .39 * math.sin(i * .66), bank * (.86 + i * .14),
+                     .23 + (.56 + .15 * variant) * math.sin(i * .26) ** 2) for i in range(12)]
+            swell(f"Solid monetary swell {side} {bank}", path, m["gold"])
+        for k in range(3):
+            slab(f"Submerged tower {side} {k}", (x + side * .26, side * 1.67, .41 + .49 * k),
+                 (.89 + k * .13, .86, .64), side * (.32 + .11 * k), m["stone"], k + 10 * side)
+        for i in range(12):
+            y = (-1 if i < 6 else 1) * (.72 + (i % 6) * .32)
+            at = (x + .46 * math.sin(i * 2.1), y, .12 + .43 * math.sin(i * .34) ** 2)
+            pillar(f"Coin sediment {side} {i}", at[0], y, [(at[2], .13, 0, .3), (at[2]+.035, .12, .02, .6)],
+                   (m["gold"], m["copper"], m["silver"])[i % 3])
+        fractured_light(str(side), x, side * 1.19, .72, m)
+    slab("Broken promontory over hoard", (.49, 1.36, 1.51), (2.72, .79, .42), .42, m["black"], 54)
+
+
+def ocean_horizon(m):
+    for side in (-1, 1):
+        for rank in range(3):
+            path = [(side * (22.6 + 4.8 * rank + 3 * math.sin(i * .53)), -26 + i * 5.8,
+                     -.15 + max(0, math.sin(i * .72 + rank)) * (1.1 + .39 * rank)) for i in range(10)]
+            tube(f"Far gold crest {side} {rank}", path, [1.19 + .32 * rank] * len(path),
+                 m["gold"] if rank == 1 else m["copper"], 6)
+        for tower in range(4):
+            x = side * (24 + 3.6 * (tower % 2))
+            y = -18 + 12 * tower
+            for tier in range(4 + tower % 3):
+                slab(f"Drowned horizon tower {side} {tower} {tier}",
+                     (x + side * .47 * tier, y + .29 * tier, .66 + 1.08 * tier),
+                     (2.6 + tier * .20, 2.7, 1.2), tier * .22, m["black"] if tier % 3 else m["stone"],
+                     70 + tower * 5 + tier)
+
+
+def locks(variant, m):
+    for j, x in enumerate((-1.62, 1.57)):
+        y = 1.57 if j == 0 else -1.69
+        for i in range(2 + (variant == 0)):
+            wheel(f"Concentric lock {j} {i}", x, y + i * .24, 1.34 + i * .15,
+                  .48 + i * .25, .065 + i * .014, m["gold"] if i == 1 else m["copper"], .12 * i)
+        for k in range(8):
+            a = math.tau * k / 8
+            at = (x + .85 * math.cos(a), y + .05, 1.58 + .85 * math.sin(a))
+            slab(f"Retaining cog {j} {k}", at, (.19, .35, .22), a, m["stone"], k)
+        for i in range(4):
+            slab(f"Nested vault lintel {j} {i}", (x * .54, y + i * .26, .94 + i * .21),
+                 (1.7, .26, .16), .1 * i, m["black"], i)
+        fractured_light(str(j), x, y + .38, .89, m)
+
+
+def jaw(variant, m):
+    for row in (-1, 1):
+        if row < 0:
+            points = [(i * .45, min(-.71, -1.69 + .16 * i * i / 4), .18 + .10 * abs(i))
+                      for i in range(-5, 6) if abs(i) >= 3]
+        else:
+            points = [(i * .45, -1.64 + .16 * i * i / 4, 2.07 + .09 * abs(i))
+                      for i in range(-5, 6)]
+        for i, (x, y, z) in enumerate(points):
+            lower = z - (.45 + .11 * math.sin(i * 2.48)) if row > 0 else z - .14
+            upper = z + .24 if row > 0 else z + .37
+            pillar(f"Tooth coffer {row} {i}", x, y, [(lower, .12, .07, .26),
+                   (z, .25, 0, .46), (upper, .19, -.07, .14)], m["gold"] if i % 4 else m["silver"])
+            if row > 0 and i % 2 == 0:
+                slab(f"Recessed coffer seal {row} {i}", (x, y + .22, z),
+                     (.17, .06, .17), 0, m["black"], i)
+        if row > 0:
+            tube("Fossil jawbone", points, [.31 + .06 * math.cos(k) for k in range(len(points))], m["stone"], 6)
+    for side in (-1, 1):
+        path = [(side * (2.12 - .16 * i), 2.17 - .21 * i, .045 + .015 * math.sin(i)) for i in range(8)]
+        tube(f"Money tributary {side}", path[::2], [.065 + .02 * math.sin(i) for i in range(4)], m["gold"], 6)
+        fractured_light(str(side), side * 1.85, -1.31, 1.07, m)
+    wheel("Ritual orbit over mouth", 0, -1.3, 2.63 + .13 * variant, .56, .047, m["copper"], .27)
+
+
+def presentation(scene):
+    camera_data = bpy.data.cameras.new("Exploration camera")
+    camera = bpy.data.objects.new("Exploration camera", camera_data)
+    scene.collection.objects.link(camera)
+    camera.location = (.04, 3.68, .43)
+    camera.rotation_euler = (Vector((0, -.68, .94)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.lens = 25
+    scene.camera = camera
+
+
+def export_asset(name):
+    path = OUT / (name + ".glb")
+    result = bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB",
+                                       use_active_scene=True, export_animations=False)
+    assert "FINISHED" in result, name
+    blob = path.read_bytes()
+    length = struct.unpack_from("<I", blob, 12)[0]
+    gltf = json.loads(blob[20:20 + length])
+    positions = {p["attributes"]["POSITION"] for mesh_data in gltf["meshes"]
+                 for p in mesh_data["primitives"]}
+    count = sum(gltf["accessors"][index]["count"] for index in positions)
+    assert count <= 3000, (name, count)
+    print(f"{name}: {count} GLB vertices")
+
+
+def build():
+    OUT.mkdir(parents=True, exist_ok=True)
+    previous = bpy.context.window.scene
+    m = {
+        "stone": material("Maw soot limestone", (.13, .094, .059), 0, .11),
+        "black": material("Maw black slag", (.068, .049, .027), .14, .09),
+        "gold": material("Maw tarnished gold", (.48, .265, .055), .30, .27),
+        "copper": material("Maw buried copper", (.30, .103, .033), .29, .18),
+        "silver": material("Maw weathered silver", (.36, .38, .32), .33, .18),
+        "light": material("Maw mineral light", (.60, .31, .049), .12, .58),
+    }
+    for mat in m.values():
+        crust(mat)
+    try:
+        authored = set()
+        for index, author in enumerate((mint, fountains, ocean, locks, jaw)):
+            for variant in range(3):
+                scene = bpy.data.scenes.new(f"D03 · {NAMES[index]} · {variant + 1}")
+                bpy.context.window.scene = scene
+                authored.add(scene)
+                author(variant, m)
+                surface_uv(scene)
+                count = sum(len(o.data.vertices) for o in scene.objects if o.type == "MESH")
+                assert count <= 3000, (scene.name, count)
+                filename = f"zone_{index + 1}_{variant}"
+                export_asset(filename)
+                presentation(scene)
+                print(f"{filename}: {count} vertices")
+        sea = bpy.data.scenes.new("D03 · Drowned horizon")
+        bpy.context.window.scene = sea
+        authored.add(sea)
+        ocean_horizon(m)
+        surface_uv(sea)
+        assert sum(len(o.data.vertices) for o in sea.objects if o.type == "MESH") <= 3000
+        export_asset("sea_horizon")
+        presentation(sea)
+        bpy.data.libraries.write(str(OUT.parent / "The_Gilded_Maw_Monuments.blend"), authored,
+                                 fake_user=True, compress=True)
+    finally:
+        bpy.context.window.scene = previous
+
+
+if __name__ == "__main__":
+    build()

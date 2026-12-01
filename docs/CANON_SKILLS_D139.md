@@ -87,3 +87,12 @@ Todos os 4 ataques da D-139 foram construídos integralmente sobre os **4 motore
 
 - **Validação visual do protótipo HTML (2026-11-27):** **4/4 APROVADOS DE PRIMEIRA** pelo criador (*"absolutamente perfeitos todos"*), sem necessidade de v2.
 - **Implementação e validação visual final no Godot (2026-11-28):** **CONCLUÍDAS E APROVADAS** (`3951e7c` + `d00d8cf`: `scripts/core/{battle_unit,skill_fx,skill_book}.gd`, `scripts/survival/survival_data.gd`, `scripts/battle/{playable_controller,playable_hud,status_icons,skill_grotesque_fx}.gd`; suítes `tests/verify_d139_{rules,skills,vfx}.gd` e gravador `tools/record_d139_all.gd`). Prioridade determinística implementada e autorizada pelo criador: **`AEGIS IRIS` / `Haganah` absorve primeiro** preservando `STURDY`; sem escudo de status, `STURDY` bloqueia o efeito debilitante e se consome no processo. Refinamento visual aprovado pelo criador nos quadros reais do Godot (`816×624`): **`ALLY_CARD_SCALE = 0.72` (−28%)** nos cartões do jogador.
+
+## Contorno de pedra no inimigo (D-217, criador 2026-11-30)
+
+Revoga, **só nos inimigos**, o visual persistente do `STURDY` (duas pedras laterais e o escudo). No lugar, o
+contorno da própria silhueta é desenhado em dois traços rabiscados que mudam 12 vezes por segundo (paleta
+da pedra; dourada com ZAHAV). Sem placas dentro da figura. O contorno acompanha o bote, o tremor e o
+destaque da figura, e fica sob as marcas, o SP e os menus; ciscos soltos e a sombra solta de algumas artes
+não ganham traço. Ao segurar um `COUNTER` o traço engrossa por um instante. Conjuração, impacto e quebra
+continuam como antes; o cartão do aliado não muda. Motor: `SkillGrotesqueFX.draw_stone_outline`.

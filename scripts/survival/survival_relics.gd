@@ -243,7 +243,8 @@ static func bonus(equipped: Array, stat: String) -> int:
 
 
 ## Equipa alternando; a relíquia é única e muda de dono ao ser equipada alhures.
-## `who` = "fallen" ou o uid de um aliado (grupo ou reserva). Devolve as chaves mudadas.
+## `who` = "fallen" ou o uid de um aliado do GRUPO (D-182: a reserva nunca equipa).
+## Devolve as chaves mudadas.
 static func toggle(state: Dictionary, who: String, id: String) -> Dictionary:
 	var fallen: Array = (state.get("fallen_relics", []) as Array).duplicate()
 	var party: Array = (state.get("party", []) as Array).duplicate(true)
@@ -251,7 +252,8 @@ static func toggle(state: Dictionary, who: String, id: String) -> Dictionary:
 	var target: Array = fallen
 	var cap := MAX_PER_UNIT
 	if who != "fallen":
-		var m := _member(party, reserve, who)
+		# D-182: só os 3 do grupo principal equipam; a reserva nunca.
+		var m := _member(party, [], who)
 		if m.is_empty():
 			return {}
 		target = m.get("relics", [])

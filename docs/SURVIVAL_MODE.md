@@ -1,7 +1,7 @@
 # Survival Mode — modo à parte, "for fun"
 
 Não faz parte da lore nem da campanha. Sandbox de combate e exploração para
-testar os **35 demônios**, 27 habilidades placeholder, itens e continues. A
+testar os **34 demônios** (D-193), 27 habilidades placeholder, itens e continues. A
 entrada é o comando `Survival` do menu do título.
 
 ## Entrada, texto e tutorial (D-121 a D-123, criador 2026-11-27)
@@ -11,7 +11,7 @@ entrada é o comando `Survival` do menu do título.
   opção D). Letras hebraicas formam o Kazfiel amarelo de letras, o mostrador das 8 portas (א–ח)
   e a moldura da caixa; a fala "adormece"; as letras se espalham e o mapa real abre com a
   piscada de quem acorda (`scripts/survival/survival_wake_blink.gd`). Z mostra a fala inteira e
-  depois pula. Run retomada vai direto ao mapa. Falas placeholder.
+  depois pula. `CONTINUE` (D-207) vai direto ao mapa. Falas placeholder.
 - **Texto (D-122):** todo texto do Survival em inglês; nome do anjo em hebraico (קפציאל). O
   estrato 1 é **SATURNINE NECROPOLIS** no HUD.
 - **Tutorial do curandeiro (D-123):** a 1ª conversa com o SANCTUARY KEEPER (uma vez por perfil,
@@ -29,7 +29,9 @@ Yoch fixo são descartados e a run recomeça).
 - Aliados **demônios e humanos** (nunca anjos). Entram por:
   - **oferta ao vencer** (25% das vitórias): painel com a arte do derrotado, `Z: ACCEPT  X: REFUSE`;
     entra com a ficha que tinha na luta e HP/EN/PP cheios;
-  - **HIRE** no santuário: 2 demônios do estrato (sem guardião) por **SP × 2 M**;
+  - **HIRE** no santuário: **2 demônios de tier 1, fixos por run** (D-183; sem guardião), por
+    **SP × 2 M**; a linha mostra as habilidades; quem já foi contratado, está no grupo ou na reserva
+    nunca é oferecido de novo;
   - **encontros no mapa** (0–3 por estrato: 15/35/35/15%; 75% demônio / 25% humano), figura de
     frente como os eventos: conversa (entra), pede um consumível, pede **SP × 1 M**, ou luta-teste
     (entra só se vencer; sem absorção; HP/EN/PP/continues voltam ao fim, itens gastos não).
@@ -52,6 +54,83 @@ Yoch fixo são descartados e a run recomeça).
 
 As seções abaixo sobre a Yoch fixa no grupo (ofertas `YOCH +n`, 2 relíquias por aliado, ficha
 HP 17/SP 45) descrevem a base anterior; onde divergem, vale este bloco.
+
+## Anúbis e Escudo Mágico (D-193, criador 2026-11-29 — HUD do ES aguardando o criador)
+
+- **Anpu (Anúbis)**: 15% por estrato (sorteio independente do Yoch); aviso `ANPU IS SOMEWHERE IN THIS
+  STRATUM` (com os dois no estrato, um aviso depois do outro); figura = `Avatar Anubis.png` em cor
+  normal; entra ao falar com ele e não volta a aparecer na run. Os recrutáveis (Yoch e demônios
+  inclusive) agora também andam no mapa recortados, sem o quadrado do fundo do battler.
+- **Ficha**: SP 150 — HP 36, EN 24, ES 48, ATK 6, MAK 12, DEF 7, MEF 10, AGI 7; cresce como os
+  demais aliados (crescer EN soma o triplo no SP, porque o ES é 2× EN). Usa EN.
+- **AK e DUAT (D-204):** o Anpu ganha `AK` e o botão `DUAT` (`Mut`, `Hetem Sek`, `Imiut`); as almas guardadas
+  (máx. 4) ficam salvas com a run e o `Hetem Sek` também abre no mapa, pela linha `DUAT` do menu `C`. Ficha em
+  `docs/COMBAT_SPEC.md` (D-204).
+- **Nome e magias (D-202):** no jogo ele é **ANPU**. Habilidades: `WEAKEN`, `SEGER` e `MEKHAT` (`MEND`
+  saiu; saves antigos migram). Regras em `docs/COMBAT_SPEC.md`, visual em
+  `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md` §10.
+- **Inimigos**: o demônio ANUBIS saiu (34 demônios; o estrato 2 tem 6, com uma patrulha a mais para
+  manter o número de encontros). Guardiões continuam os mesmos e o SP esperado por estrato não muda.
+  Um ANUBIS já contratado num save antigo continua como aliado.
+- **Guardiões** agora contam como chefe no código (teto do `Drain Claw`/`Vital Claws`, D-131).
+- **ES** (regras completas em `docs/COMBAT_SPEC.md`): Anúbis, Guardiões e anjos.
+- **HUD do ES** (`scripts/battle/es_hud.gd`, escolhido em `prototypes/es-hud/es_hud_vidro_v2.html`):
+  escudo em pixels + número azul claro no cartão e sob a figura; `BROKEN` vermelho; quebra em pixels
+  sobre o cartão inteiro (sem sair dele) e em volta da figura (sem tocar o Battle Log). No cartão
+  estreito (3 heróis) a linha HP/EN/ES usa fonte menor.
+
+## CONTINUE / NEW RUN e saves (D-207, criador 2026-11-30 — visual aguardando o criador)
+
+`Survival` no título abre `scenes/survival/SurvivalSaves.tscn`
+(`scripts/survival/survival_saves.gd`): `SURVIVAL` com `CONTINUE` / `NEW RUN` (sem nenhum save, o
+`CONTINUE` fica apagado) e depois os **3 saves** (disposição B de
+`prototypes/survival-saves/survival_saves.html`): lista `SAVE 1..3` e a ficha com personagem,
+`STRATUM n/5`, `MACCA nM` e `CONTINUES n/m` (`EMPTY` no vazio). Setas ou mouse escolhem, Z/Enter/
+clique confirma, X volta.
+
+- `CONTINUE`: só os saves ocupados; abre o mapa.
+- `NEW RUN`: qualquer save; num ocupado aparece `ERASE SAVE n? Press Z again. X cancels.` Depois vem a
+  escolha de personagem; o save **só muda quando o personagem é confirmado** (X volta à lista).
+- Dentro do jogo, `NEW RUN` e `DAILY` usam o save atual. Sem continues, só o save atual é apagado.
+- Arquivos: save 1 = `user://exodus_survival_run.json` (a run que já existia), saves 2 e 3 =
+  `exodus_survival_run_2.json` / `_3.json`. Arquivo ilegível aparece como `EMPTY`.
+- O progresso entre runs (relíquias desbloqueadas, `OMEN`, `CODEX`, score) é um só.
+
+Prova: `tests/verify_d170_saves.gd`. Capturas: `tools/capture_d170_saves.gd`.
+
+## Personagem principal (D-205, criador 2026-11-29 — visual aguardando o criador)
+
+Run nova (`NEW RUN` na tela de saves, no santuário ou na tela de run vencida) abre
+`scenes/survival/SurvivalSelect.tscn` (`scripts/survival/survival_select.gd`): `SELECT CHARACTER`,
+lista à esquerda e ficha à direita (disposição B de
+`prototypes/survival-select/survival_character_select.html`; a ficha cresceu para caber o texto).
+Setas ou mouse escolhem, Z/Enter/clique confirma, X volta para onde veio sem mexer na run salva.
+Depois vem a mesma cutscene do Kazfiel. `DAILY` recomeça com o personagem da run. Os dois são
+liberados desde o início. No estado, `hero` é `"fallen"` ou `"anpu"`; `fallen_hp`, `fallen_en`,
+`gains`, `skills` e `fallen_relics` são sempre os do **principal** (saves antigos = Fallen).
+
+**Run do Anpu:**
+
+- Ficha dele (SP 150, ES), `WEAKEN`, `SEGER`, `MEKHAT`, `AK` e `DUAT`; **sem `ABSORB`**. As almas
+  ficam em `hero_souls`. Cresce a cada 2 lutas terminadas de pé, como os aliados.
+- Cair encerra a luta (`CONTINUE`, como o Fallen). `FLEE` e `PARTY` são do turno dele.
+- O Yoch segue o SP dele. Inimigos comuns, guardiões, recrutas e contratados seguem a D-208
+  (só o que ele cresceu desde o início); o elite tem o exato SP dele.
+- Usar item tira 2 SP dele e do Fallen aliado.
+- Eventos que mudam atributos e o `SECRET` do oracle valem para ele.
+- Curandeiro: `Welcome.` (sem nome); a página do `ABSORB` vira "In battle, DUAT takes weakened
+  souls: consume them to grow or raise them to fight."
+
+**Fallen recrutável** (só nessa run): 15% por estrato, no lugar que o Anpu ocupa na outra run;
+`FALLEN IS SOMEWHERE IN THIS STRATUM`, `FALLEN waits here. He will walk with you.`, `TAKE FALLEN`.
+SP 88 (HP 26, EN 12, ATK 22, MAK 7, DEF 6, MEF 6, AGI 9), sem ES, 1 relíquia, **`ABSORB`** (os
+ganhos e as habilidades entram na ficha dele ao fim da luta), cresce a cada 2 lutas, AUTO `BRUTE`
+sem `ABSORB`. Figura: `Haunt Sanni Yaka.png`.
+
+**`FIRST STRIKE` e `AMBUSH` não existem mais** (nas duas runs): a posição no mapa não dá ACT extra
+a ninguém. A armadilha de emboscada, o `DREAD` e a maldição de posto não mudam.
+
+Prova: `tests/verify_d168_hero.gd`. Capturas: `tools/capture_d168_hero.gd`.
 
 ## Primeira dungeon · Necrópole Saturnina (D-114)
 
@@ -78,13 +157,275 @@ prova em `tests/verify_survival_fortune.gd`; capturas em `captures/survival_fort
 (`tools/capture_survival_fortune.gd`). Onde as seções abaixo divergem (3 eventos por estrato,
 Necrópole idêntica em toda semente, DESCEND direto), vale a D-143.
 
+## Revisão do Estrato 1 (D-181, criador 2026-11-28 — Fase 1 implementada)
+
+Decisões completas e pendências em `docs/plans/2026-11-28-fase1-D144.md`. Implementado nesta Fase 1:
+
+- **Lua:** 8 iluminações distintas, ícone no **topo esquerdo da HUD**, **48 passos por fase** (ciclo
+  de 384) e efeitos **somente em FULL e NEW**; as outras 6 fases são visuais.
+- **Floater Eyes:** exclusivos do **Estrato 2** (a D-129 abaixo descreve a regra antiga, 1–5).
+- **Automapa:** células vistas na tela entram como `seen` (cinza) sem pisar; `visited` (branco)
+  continua marcando as pisadas. Saves antigos migram `seen` a partir de `visited`.
+- **Baús:** mímicas **35%**, **+50% de baús** (21 na Necrópole, 11 nos labirintos) e **nenhum baú
+  em intersecção** (grau ≥ 3). Nos mapas com salas, a D-186 substitui esta regra.
+
+Ainda pendente de decisão/implementação nas fases seguintes: ghouls caçadores do VX com cura de
+25%, paredes falsas, salas 2/3/4/6/8/10, locais fechados 3D de recompensa/armadilha, quest do
+Peregrino no santuário e kits de 2–8 habilidades nos aliados.
+
+## Waystones, transição e buffs em aliados (D-183, criador 2026-11-28 — implementado; visual aguardando o criador)
+
+- **Waystones:** 1 **dentro do santuário** (sempre aceso; a lista dele não repete o destino
+  "sanctuary") + 1 no **centro de cada zona**: Necrópole = zonas I–V (6 no total), labirintos =
+  quadrantes NW/NE/SW/SE (5 no total). A célula é a livre alcançável mais próxima do centro.
+- **Transição:** ao viajar, flash ciano + distorção radial na tela (`waystone_warp.gdshader`,
+  0,75 s), sem travar o controle.
+- **Buffs positivos em aliados:** BLEEDBUFF, HOWL, PRIMAL ROAR, ROCK BODY e STONE BODY, quando
+  lançados pelo lado do jogador com aliado no grupo, perguntam o alvo (o próprio usuário incluso);
+  o custo continua sendo do usuário. Sozinho, o alvo é o próprio usuário.
+
+## HUD da lua — "Órbita" (D-184, criador 2026-11-28 — implementada; visual no jogo aprovado pelo criador em 2026-11-28)
+
+Substitui o ícone da D-181: no topo esquerdo, as 8 fases em círculo, a atual grande no centro e um
+trilho que enche até a próxima; abaixo, `<FASE> MOON`, `N STEPS LEFT` e, só em FULL (lua vermelha) e
+NEW, `DEMONS GROW STRONGER` / `WEAKER`. A regra (48 passos por fase, NEW → FULL → NEW) não mudou.
+
+## Qualidade de vida (D-185, 2026-11-28)
+
+O criador delegou a escolha ao agente; o visual aguarda o julgamento dele.
+
+**Mapa**
+1. Cada passo é salvo; fechar a janela e o TITLE do santuário também salvam. O arquivo é gravado ao
+   lado e trocado de nome, para uma queda não deixar o save pela metade.
+2. HEAL com todos cheios não gasta a cura grátis nem Macca.
+3. Antes de descer, o aviso lista baús fechados e a cura grátis sem uso (se alguém precisa).
+4. Baú ou waystone na célula do jogador não é desenhado (tapava a vista). Ao abrir um baú estando em
+   cima, ele aparece um tile à frente com a tampa aberta até o próximo passo ou giro; de frente para
+   uma parede, a vista gira antes para um lado aberto.
+5. Item e cura de campo já miram quem mais precisa.
+6. Segurar uma seta repete nos menus e no mapa completo.
+7. O painel mostra `(N UNEQUIPPED)` quando há relíquia parada que ainda cabe em alguém do grupo.
+8. Depois de usar item ou cura, o alvo continua aberto só enquanto outra dose inteira couber nele:
+   insistir no Z não desperdiça nem pula para outra pessoa.
+9. Com o guardião caído e as escadas já vistas, o painel mostra direção e distância; o aviso encurta
+   quando não cabe na linha.
+10. O menu C reabre na aba e nas linhas onde foi fechado.
+
+**Combate** (vale para qualquer batalha; FLEE só existe no Survival)
+1. `R` com a fila vazia repõe a primeira fila do turno anterior do herói (ATTACK, skills, rezas com
+   o +1 PP, ITEM, REST, PASS). Ela espera o EXEC (cursor já nele); o item é escolhido na hora. A
+   reza passa pelas regras do submenu PRAY. Um turno que começou com FLEE não é repetível.
+2. O submenu de skills abre na última skill escolhida pelo herói.
+3. Com o cursor em ABSORB ou FLEE, o log mostra a chance.
+4. `L` abre o histórico do Battle Log (setas rolam; `L` ou `X` fecham).
+5. Segurar `Shift` acelera 2,5× animações e pausas de resultado; nunca barras de tempo, aperto do
+   ABSORB, contra-ataque, escolhas ou a cena de morte.
+
+As teclas de combate aparecem em ESC → CONTROLS.
+
+## Mapa quadriculado (D-187, criador 2026-11-28 — visual aguardando o criador)
+
+O mapa completo (M) mostra cada tile em grade, como o automapa. Os tiles do santuário (a zona onde
+nenhum demônio entra, 5x3 em volta da entrada) ficam esverdeados no mapa completo e no automapa,
+mais fortes os pisados. O criador escolheu o verde só na zona segura, não na sala inteira. Salas concluídas em azul não existem ainda: dependem da cura por sala.
+
+## Objetos só em salas (D-186, criador 2026-11-28 — mapas com salas; visual aguardando o criador)
+
+Nenhum objeto interagível fica no caminho de corredor ou intersecção: tem de haver espaço para
+contorná-lo, no meio da sala ou ao lado de uma parede. Nas palavras do criador: “com 3x3 eu quero
+dizer que tenha espaço para rodear o objeto por completo, todos blocos diagonais vertical e
+horizontais livres, como por exemplo no meio da sala ou ao lado de uma parede”.
+
+- Como está aplicado: no meio, as 8 casas em volta são livres; na parede, a parede cobre 3 casas e
+  as 5 do lado de dentro são livres. Cada objeto tem um 3x3 sem sobreposição com outro.
+- Leitura aplicada pelo agente, aguardando o criador: quinas (duas paredes) não valem; armadilhas
+  não entram no 3x3 de ninguém; inimigos não contam como objeto.
+- Vale para baús, waystones, escada de descida, eventos, sala especial, mercador, peregrino,
+  recrutáveis e Yoch, na Necrópole (estrato 1) e no Santuário do Outro (estrato 2 das runs novas).
+  O santuário (zona segura) fica de fora.
+- **Pendente:** os labirintos gerados (estratos 3 a 5 e o 2 das runs antigas) só têm corredores de
+  1 casa; ficaram sem mudança até o criador decidir.
+- Uma run em andamento passa a ver os objetos nos lugares novos; o que já foi aberto, ativado ou
+  feito continua feito.
+
+## Gêmeos do Santuário: tamanho na batalha (correção 2026-11-30 — visual aguardando o criador)
+
+Zaphkiel e Tzaphkiel aparecem a **1,5×** (antes o código procurava o nome deles e o aumento nunca valia na
+luta). Com esse tamanho, o indicador de SP, o `!` e os textos de ganho/custo das magias do Anpu param logo
+abaixo da fila de turnos.
+
+## Inimigos surgem no tempo (D-188, criador 2026-11-29 — visual aguardando o criador)
+
+- Ao entrar no estrato só o **guardião** está lá. **A cada 18 segundos** de exploração (**8** na lua
+  FULL) surge um inimigo novo num lugar aleatório do mundo, fora do santuário e de casas ocupadas.
+- Espécie (demônios do estrato, menos o guardião, ou o grupo de humanos) e lugar saem da semente e
+  da ordem do surgimento; os surgidos, a contagem e o relógio ficam no save, por estrato.
+- Leitura aplicada pelo agente, a confirmar: o relógio para em menus, conversas, mapa completo e
+  combate; não há limite de inimigos.
+- Em aberto: o QUIET PATH prometia 30% menos demônios cortando as patrulhas iniciais, que não
+  existem mais. Onde as seções abaixo falam em encontros já posicionados, vale a D-188.
+- Run em andamento: as patrulhas antigas saem do mapa; o que foi derrotado continua derrotado.
+- Prova: `tests/verify_d151_spawn.gd`; telas em `captures/d151/` (`tools/capture_d151.gd`).
+
+## Ghouls caçadores da Necrópole (D-189, criador 2026-11-29 — visual aguardando o criador)
+
+Só no estrato 1. Todas as linhas abaixo foram decididas pelo criador.
+
+- Um ghoul a cada 18 s de exploração (8 na lua FULL), junto com o inimigo comum; sem limite.
+- Haunt Ghoul ou Undead Zombie (pela semente), silhueta azul escura; só ataque comum; ficha 40%
+  menor que a de um demônio comum.
+- No mapa anda 1 casa a cada 2 passos do jogador, até o alvo mais próximo a pé (jogador ou inimigo
+  surgido), em qualquer distância.
+- Alcançando um inimigo, o inimigo para de caçar o jogador e os dois brigam: ondas no automapa e no
+  mapa completo (sem som); 4 s depois o ghoul morre.
+- Tocar um dos dois antes disso abre a luta com os dois. O ghoul ataca os dois lados; o inimigo,
+  com 50% do HP ou menos, passa a procurá-lo.
+- A morte do ghoul cura 25% do HP e do EN máximos **só de quem o derrotou** (herói ou inimigo).
+- Só pode ser absorvido (dá atributos/SP, nenhuma habilidade); nunca entra na equipe.
+
+Leitura aplicada pelo agente, a confirmar:
+- "Demônio comum" = média dos demônios do estrato 1 fora o guardião; não rende Macca nem CODEX.
+- Na luta dupla entra só o inimigo tocado (sem escoltas) e o ghoul; acima de 50% o inimigo pode
+  escolher o ghoul só pela regra normal de alvo dele.
+- Queimadura que mata o ghoul conta para quem deu o último golpe direto; absorver conta como derrotar.
+- "Encostar" = casas vizinhas; o relógio da briga para em menus, mapa completo e combate.
+- O guardião não é caçado. No automapa a onda aparece quando a briga está dentro da janela dele.
+- Cores: silhueta e marcador azul-escuros com contorno azul claro.
+
+Prova: `tests/verify_d152_ghouls.gd`; telas em `captures/d152/` (`tools/capture_d152.gd`).
+
+## Postos da Necrópole (D-194, criador 2026-11-29 — visual aguardando o criador)
+
+Os 17 túmulos de dois pilares e vão escuro da maquete (7 na zona I, vistos por fora; 10 na zona IV,
+com o vão em que se entra). Detalha o item 8 da D-181.
+
+- **Z de frente.** Cada posto só uma vez por run.
+- 50% recompensa, em partes iguais: curar 20 HP e 20 EN de todos de pé; 50M; uma relíquia.
+- 50% armadilha, em partes iguais: um demônio comum ataca na hora; os inimigos agem primeiro na
+  próxima luta; 10% do HP máximo de todos de dano.
+- Aparecem no automapa e no mapa completo depois de vistos (arco; usado: marca da D-216).
+- Leitura aplicada pelo agente, a confirmar: aliado caído não é curado; o dano não derruba; sem
+  relíquia disponível vem Macca; a casa do vão e a da frente ficam sem baú, evento ou recrutável;
+  nomes em jogo "TOMB".
+- Prova: `tests/verify_d157_posts.gd`; telas em `captures/d157/` (`tools/capture_d157.gd`).
+
+## NPCs sempre de figura inteira (D-195, regra permanente do criador)
+
+- **Nunca** usar busto, meio-corpo ou só a cabeça: todo NPC aparece com a figura inteira. Abra a
+  imagem e confira antes de usar.
+- NPC humano que não é inimigo parece cultista ou ser antigo: `SurvivalData.CULTIST_FILES` (as 24
+  figuras que o criador escolheu), sorteadas pela semente. O curandeiro já usa uma delas.
+- O FROST MERCHANT usa o Jack Frost de corpo inteiro.
+- Figura nova precisa entrar nas listas conferidas, senão `tests/verify_d158_npcs.gd` falha.
+- Leitura aplicada pelo agente, a confirmar: espíritos, a criatura do altar, o sarcófago, o Yoch,
+  o Anúbis e os demônios não são "humanos" e continuam com as próprias figuras; aliado já salvo
+  numa run antiga mantém a figura com que entrou.
+
+## Paredes falsas da Necrópole (D-190, criador 2026-11-29 — visual aguardando o criador)
+
+- 3 por run. Por sorteio, cada uma é um **nicho** encostado na parede de uma sala, com um **baú
+  dourado**, ou um bloco numa passagem que, aberto, vira **atalho**.
+- Revelam-se: batendo **3 vezes**; pela **luz pendular** quando passa nela com o jogador a até 3
+  casas; ou pelo **NPC de pista** dela, se o jogador já passou ao lado. Revelada, aparece rachada e
+  nos mapas; **Z** de frente abre.
+- A **luz pendular** existe agora em **todas as 55 salas**.
+- 3 NPCs de pista (STRANGER), um por parede, cada um marca só a sua.
+- Leitura aplicada pelo agente, a confirmar: as batidas se somam entre visitas; “a até 3 casas” =
+  soma das distâncias na grade; a marca do NPC já revela; “passar” = pisar numa das 8 casas em
+  volta; as 3 ficam em salas diferentes, ao alcance de um pêndulo; um atalho poupa 20 passos ou mais;
+  metade das paredes é nicho, metade atalho; falas e rachadura laranja são provisórias.
+- Prova: `tests/verify_d153_walls.gd`; telas em `captures/d153/` (`tools/capture_d153.gd`).
+
+## Confessionário (D-196, criador 2026-11-29 — visual aguardando o criador)
+
+- Um **confessor** por zona da Necrópole (5 por run), em sala; cada um atende **uma vez**. Figura
+  nº 55 da lista de cultistas.
+- Três falas e a escolha: **+1** num de 3 atributos sorteados entre os 7. A perda de **1** em outro é
+  sorteada e **avisada antes**. Vale pela run.
+- Leitura aplicada pelo agente, a confirmar: afeta o Fallen; a perda sai dos 4 atributos não
+  oferecidos; quem atendeu vai embora; sair sem escolher não gasta; nome e falas são provisórios.
+- Prova: `tests/verify_d159_confession.gd`; telas em `captures/d159/` (`tools/capture_d159.gd`).
+
+## Sino do Sétimo Peso (D-197, criador 2026-11-29 — visual aguardando o criador)
+
+- Um sino por zona da Necrópole, em sala. Z de frente (ou em cima) começa a tocar.
+- **3 batidas** seguidas na barra de ritmo, contando **só o centro**; errando, recomeça na hora.
+- Acertando, **a zona inteira** (salas e passagens) é desenhada no mapa; o sino fica mudo.
+- Leitura aplicada pelo agente, a confirmar: a barra usa a velocidade e a faixa padrão da batalha
+  (sem o AGI do Fallen); deixar o marcador passar conta como erro; X larga o sino sem gastar; o
+  relógio dos inimigos para enquanto toca; o modelo do sino é provisório.
+- Prova: `tests/verify_d160_bell.gd`; telas em `captures/d160/` (`tools/capture_d160.gd`).
+
+## Caderno, Espelho, Sarcófagos e Sacerdote (D-198 a D-201, criador 2026-11-29 — visual aguardando o criador)
+
+As decisões de cada sala estão no índice (`docs/DECISIONS.md`).
+
+- **Caderno do Peregrino:** o OLD PILGRIM do santuário diz a ordem uma vez; os 4 glifos (círculo,
+  triângulo, quadrado, cruz) ficam em paredes de 4 zonas; Z de frente examina.
+- **Espelho de Cinzas:** responder “I” ou “YOU” troca 1 ponto entre ATK e outro atributo.
+- Os 16 sarcófagos usam o sarcófago **com tampa** da maquete da Necrópole (criador 2026-11-29).
+  Leitura aplicada pelo agente, a confirmar: comprimento 2,82 unidades da maquete (0,71 casa).
+- **Sarcófagos Sussurrantes:** Z acorda o conjunto; a luz vai primeiro ao verdadeiro; 5 s para
+  escolher com Z.
+- **Sacerdote Silencioso:** na lua nova ou após 100 passos sem lutar; ensina uma reza ou entrega o
+  PAPYRUS OF X, usado na aba de itens do menu C.
+
+Leitura aplicada pelo agente, a confirmar: nomes e falas em inglês (“Papiro de X” virou PAPYRUS OF X
+pela regra do texto em inglês); sem relíquia disponível vem 50M; o atributo do espelho só é mostrado
+depois; a luz percorre os 8 em 0,55 s cada; a tentativa do conjunto é gasta ao começar; o elite é um
+demônio comum do estrato com o reforço de elite; aliado aprende até o máximo de 8 habilidades; o
+papiro não é usado em batalha; glifos e sarcófagos não têm marcador no mapa.
+
+Prova: `tests/verify_d161_rooms.gd`; telas em `captures/d161/` (`tools/capture_d161.gd`).
+
+## Peças das salas pela maquete (D-203, criador 2026-11-29 — visual aguardando o criador)
+
+O criador mandou seguir o documento da [Necrópole](NECROPOLE_SATURNINA.md). Sarcófago, sino, lápides
+e parede falsa saem dos geradores da própria maquete, em
+`assets/generated/survival/props_source/pecas_maquete.py`, todos abaixo de 2000 triângulos
+(limite do criador): sarcófago do percurso, com tampa; sino rachado da câmara V-G; estela fendida
+da câmara I-C com o símbolo em dourado morto aplicado sobre a face; bloco de rocha sedimentar que, revelado,
+mostra uma fenda como a da Ruptura.
+
+Leituras aplicadas pelo agente, a confirmar:
+- o sino fica no tamanho da maquete (passa um pouco da casa) e sem o altar que o acompanha;
+- o símbolo e o interior da fenda têm brilho próprio para serem lidos no escuro.
+
+## Terceira dungeon · The Gilded Maw (D-212 a D-215, implementada; visual aguardando o criador)
+
+- **Mapa autoral:** grade 41×197, cinco zonas, 10 salas 5×5 por zona e 50 salas no total. Cada zona contém seis salas da espinha principal e dois circuitos laterais de duas salas; todos os circuitos retornam ao eixo. A entrada fica em I-P1 e a arena em V-P6.
+- **Compatibilidade:** runs modernas usam o mapa autoral no Estrato 3; saves legados continuam no labirinto gerado antigo. O marcador já existente do conteúdo autoral seleciona o Santuário no Estrato 2 e a Boca Dourada no 3.
+- **Economia exclusiva:** baús comuns têm 25% de Mimic. Acumuladores recebem 0% / 10% / 20% / 30% em ATK, MAK, DEF e MEF conforme o grupo carrega 0–99 / 100–249 / 250–499 / 500+ Macca. Ladrões retiram 10% do saldo atual por turno, com mínimo possível de 5 e máximo de 40; o valor acumulado volta se o ladrão for derrotado e desaparece se ele fugir após o terceiro turno.
+- **Visual:** o arquivo `The_Gilded_Maw_Monuments.blend` reúne três variações de cada família do briefing: lingotes suspensos, fontes ascendentes com reservatórios invertidos, ondas monetárias, fechaduras concêntricas e mandíbula com dentes-cofre. A Zona III também tem um horizonte de ondas e torres soterradas em malha. Os corredores são cobertos. As aberturas das salas deixam ver o céu dourado animado, e pilares fendidos iluminam o piso com ouro, cobre e prata. O filtro misto e a altura fixa do retrato 2D são preservados. As fechaduras e fontes dos modelos são cenográficas nesta revisão.
+- **Limite de arte:** cada malha do cenário jogável respeita o teto de 3.000 vértices. O teste de cena valida o orçamento por malha.
+- **Guardião:** Ophaniel permanece planejado, mas sua arte e mecânicas não foram inventadas; o briefing exige autorização específica para alterá-las. A dungeon usa temporariamente a seleção atual de guardião do Survival.
+
+Testes: `verify_survival_gilded_maw.gd` valida planta, salas, conectividade, integração moderna/legada, Mimics e limites econômicos. `verify_survival_gilded_maw_world.gd` instancia a cena real e verifica as malhas, a iluminação por sala, o orçamento de vértices e o fallback legado.
+
+## Marca de "já usado" nos mapas (D-216, criador 2026-11-30 — visual aprovado pelo criador)
+
+- Vale no automapa e no mapa completo, para todos os locais interagíveis: ícone **45% mais escuro** +
+  **✓ verde** (o ✓ não escurece). Substitui o "cinza quando usado" da D-194 e do sino.
+- Baú aberto, túmulo, sino, pedra-guia ativada, sala especial concluída, parede falsa aberta, NPCs
+  resolvidos, sarcófagos e marcas de parede.
+- Parede falsa aberta e NPCs resolvidos continuam no mapa.
+- Ícones novos, na cor osso do túmulo: **caixão de seis lados** (um em cada sarcófago; acionar um marca o
+  conjunto) e **olho** (marcas de parede do caderno). Aparecem depois de vistos.
+- Escadas, curandeiro e NPCs de pista: marca depois da primeira interação (`map_touched` no save).
+- Leitura aplicada pelo agente, a confirmar: um ícone por sarcófago; as escadas marcam mesmo com `LEAVE`;
+  evento ou recrutável aberto e não resolvido fica sem marca; pedra-guia ativada segue ciano; interações
+  com reutilizáveis e companheiros recrutados antes desta mudança não ganham marca.
+- Prova: `tests/verify_used_marks.gd`; telas em `captures/used_marks/` (`tools/capture_used_marks.gd`).
+
 ## Roguelike (2026-11-25, D-066 a D-076)
 
 Plano e referências (Slay the Spire, Hades, Darkest Dungeon, SMT/Persona, Inscryption,
 Balatro, Risk of Rain, FTL): `docs/plans/2026-11-25-survival-roguelike.md`.
 
 - **5 estratos** (`survival_strata.gd`): os 35 demônios ordenados por tier/SP em grupos de 7.
-  Estrato 1 = Necrópole Saturnina; 2–5 = labirinto gerado pela semente. O **GUARDIÃO**
+  Runs modernas usam Estrato 1 = Necrópole Saturnina, Estrato 2 = Santuário do Outro,
+  Estrato 3 = The Gilded Maw e Estratos 4–5 gerados pela semente; saves legados preservam
+  os mapas gerados anteriores. O **GUARDIÃO**
   (o mais forte do grupo) espera na célula mais funda, não persegue, tem moldura dourada no
   automapa, HP ×1,5 e 2 escoltas. Derrotá-lo libera `DESCEND`; o 5º encerra a run.
   Guardiões: SUCCUBUS, INCUBUS, LAKSHMI, PAZUZU, BEELZEBUB.
@@ -118,7 +459,7 @@ As seções abaixo descrevem a base anterior; onde divergem, vale o bloco acima.
   `scripts/survival/survival_world.gd`): labirinto 25×21 com santuário central
   (zona segura, x 10..14 / y 9..11) e quatro alas. Começo em (12,10) olhando
   para o norte, de frente para o atendente.
-- **35 demônios SMT** (`scripts/survival/survival_data.gd`) espalhados pelo mapa.
+- **34 demônios SMT** (D-193) (`scripts/survival/survival_data.gd`) espalhados pelo mapa.
   Cada um tem sprite real de `assets/graphics/battlers/`, 7 atributos próprios,
   2–3 habilidades placeholder distintas (`SkillBook.DEFS`, sem mexer no
   `KIND_SKILLS` da campanha), e recompensa em Macca (25–95M).
@@ -133,10 +474,10 @@ As seções abaixo descrevem a base anterior; onde divergem, vale o bloco acima.
   (eixo maior primeiro) e nunca entram no santuário. Contato inicia a batalha.
 - **Curandeiro + Vendedor** são o mesmo NPC (`SANCTUARY KEEPER`, sprite SMT
   `P99_メシア01.png`) com uma barra de opções única: `HEAL` restaura HP/EN de todo o grupo (grátis 1× por estrato, D-068); `BEAD +20HP (20M)` e `CHAKRA +10EN (20M)` compram
-  itens; `NEW RUN` zera a run (pede um segundo Z para confirmar; X cancela);
+  itens; `NEW RUN` (pede um segundo Z; X cancela) abre a escolha de personagem e zera a run (D-205);
   `TITLE` volta ao menu e salva a run; `LEAVE` fecha. Setas/Left-Right
   selecionam, Z confirma, X sai/cancela.
-- **Navegação**: o painel `SURVIVAL` mostra `DEMONS n/35` e `NEXT: D n`, a
+- **Navegação**: o painel `SURVIVAL` mostra `DEMONS n/34` e `NEXT: D n`, a
   direção (N/E/S/W) e a distância até o demônio vivo mais próximo.
 - **Itens na batalha**: o comando `ITEM` abre o submenu com o que está na bolsa
   (some quando vazia). BEAD cura 20 HP; CHAKRA devolve 10 EN (ou 2 PP para
@@ -178,9 +519,9 @@ As seções abaixo descrevem a base anterior; onde divergem, vale o bloco acima.
 - **Meta-progresso** (`survival_meta.gd`): score = derrotados×100 + Macca +
   continues×50, salvo em `user://exodus_survival_meta.json`, separado da run;
   melhor score e relíquias desbloqueadas aparecem na tela de clear.
-- **Persistência da run**: `SurvivalState` salva em `user://exodus_survival_run.json`
-  (versão 1) a cada mudança. Entrar pelo título retoma a run salva; `NEW RUN`
-  no santuário começa do zero.
+- **Persistência da run**: `SurvivalState` salva no save em uso (D-207: 3 saves; o 1º é
+  `user://exodus_survival_run.json`) a cada mudança. Entrar pelo título leva à tela de saves; `NEW RUN`
+  no santuário passa pela escolha de personagem e começa do zero (D-205).
 
 ## Isolamento
 
@@ -201,7 +542,16 @@ sete atributos, então a ficha antiga (Fallen HP 140 / EN 32, SP 205, contra ini
 MAK 7, DEF 6, MEF 6, AGI 9; SP 73) e a Yoch com HP 17, ATK 8, DEF 6, AGI 8 (sem EN, SP 45). Ao
 começar cada batalha, cada inimigo recebe (ou perde) a diferença entre o SP atual do Fallen e o SP
 esperado no estrato (`SurvivalStrata.par_sp`), repartida pelos atributos (`SurvivalData.follow_hero`),
-antes de guardião, elite e OMEN. Simulação de 5 estratos com absorções reais (poder básico 10):
+antes de guardião, elite e OMEN.
+
+**D-208 (criador 2026-11-30) — SP dos inimigos.** Na run do **Anpu** o "SP do principal" dessa conta é
+o esperado do estrato mais só o que ele cresceu desde os 150 do início (`SurvivalData.foe_reference_sp`):
+o comum fica perto da ficha da tabela; o guardião usa o mesmo e depois ganha o bônus e o ES; recrutas do
+mapa e contratados do santuário também. A run do Fallen continua como na D-101. Nas **duas** runs o
+**elite** (mímico e sarcófago inclusos; nunca o tesouro) entra com o **exato SP do personagem principal**,
+repartido na proporção da ficha dele (`SurvivalData.match_sp`). Prova: `tests/verify_d171_foes.gd`.
+
+Simulação de 5 estratos com absorções reais (poder básico 10):
 antes da D-108, quem sempre pegava a maior oferta matava em 3 a 6 golpes e aguentava 3 a 8, com até
 8% dos golpes inimigos dando 0 (e até 83% dos golpes do Fallen contra os inimigos de mais SP/DEF).
 

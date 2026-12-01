@@ -30,9 +30,12 @@
    - **Proibido** qualquer efeito 3D, perspectiva forçada, gradiente radial/linear, brilho neon, bloom plástico, sombra volumétrica ou desfoque (blur).
    - Toda forma usa **preenchimento plano sólido** (`flat_poly`), dividido no máximo em 2 facetas planas de cor mineral (ex.: face clara e face escura em dentes/lanças de gelo) separadas por aresta seca.
    - A Lei da Frontalidade egípcia prevalece: animais e objetos em **perfil chapado** (peixes, ânforas, cobras Uraeus) com **olho frontal plano** (`draw_egyptian_eye`), ou **vista superior simétrica chapada** (escorpião de Serqet, selos geométricos).
-2. **Contorno de Tinta e Cadência de Mural (10 FPS):**
+2. **Contorno de Tinta e Cadência de Mural (10 FPS *(REVOGADA POR D-221)*):**
    - Toda forma principal recebe contorno firme em tinta negra **`#0a0608`** (`1.5–2.2 px` reais em `816×624`, `antialiased = false`, `lineJoin = miter` / cantos vivos).
    - O tempo da animação é quantizado em **10 FPS** (`qt = floor(t * 10.0) / 10.0`), com estilhaços ou folhas-lança velozes em até **12 FPS**. Movimentos ocorrem em poses secas (snap poses de 2–3 quadros, ex.: bote das Uraeus, estalo da sarça, trinca do gelo), nunca interpolação mole estilo flash-tween.
+
+> [!IMPORTANT]
+> **Atualização permanente (`D-221`, 2026-12-01):** o criador **revogou globalmente a trava de 10 FPS** (tanto na `D-140` quanto na `D-204`). Todas as magias egípcias 2D (protótipos HTML e implementações em `AnimalEgyptianFX` / `DuatFX`) devem usar **animação fluida contínua** (tempo `t` sem quantização `floor(t * 10)`), mantendo intactas todas as demais regras do estilo 100% 2D chapado (contorno `#0a0608`, zero 3D/profundidade, zero gradientes, zero hebraico, `#ffd84a` apenas em `ZAHAV` e recorte estrito ao cartão).
 3. **Lei do Outline Dourado (`ZAHAV` exclusivo — D-125):**
    - O dourado vivo **`#ffd84a`** é **exclusivo** de versões `ZAHAV`.
    - Magias normais **NUNCA** usam `#ffd84a`; tons claros de papiro/areia usam ocre/calcário fosco (`#d4c198`, `#c9d7cf`, `#cfd696`).
@@ -143,7 +146,6 @@ Todas as 4 magias genéricas base seguem o padrão enxuto de EXODUS (**1 efeito 
 ### 5.1 Regras Canônicas dos Status Atualizados (`D-141`)
 - **`VENO` (Veneno):** permanente até ser dissipado/curado (**removido normalmente por `Tahorah`/`cleanse_all`** e limpezas de status negativos; `Permavenom` permanece exceção narrativa futura); outras fontes novas de veneno acumulam no mesmo contador (`venom_stacks`); dispara em **todo tipo de ação** (compasso global de ações) causando **`1` de dano base + `1` por acúmulo adicional** (`dano = venom_stacks`).
   - **D-147 — fonte especial:** depois de receber **`Tzara Esh`** de Gabriel, **Yoch aplica +1 acúmulo de `VENO` em todo alvo afetado por seus ataques e magias, inclusive as curas e auxílios dirigidos a aliados**. **Yoch não recebe novos acúmulos de `VENO`**, mas a infecção **Tzaraat** permanece indefinidamente. **Tzaraat é antecedente de Permavenom, e não o próprio contador `VENO`**. Esta nota não muda a duração, a fórmula ou a limpeza geral de `VENO` (D-141), não cria magia egípcia nem muda o VFX. **D-148 define a exceção de `Tahorah` conjurada por Yoch infectado:** limpar primeiro **todos os `VENO` anteriores**, e aplicar **`+1 VENO` por último**. Assim, o alvo normalmente atingido termina com **exatamente 1 VENO** (`0→1`, `1→1`, `5→1`). A resolução de outros efeitos de limpeza/cura e disparos por multi-impacto permanece pendente e não implementada.
-
 - **`CHILL` (Geada):** reduz **`2 AGI` por acúmulo**, acumulável infinitamente (piso efetivo de `AGI >= 1` no motor para preservar a fórmula de velocidade da barra `D-049`), com duração de **`1 round`** (substitui o antigo `−25%` de dano por 2 rodadas).
 - **`SLOW` (`Seret`):** realiza ação por último na fila de turnos, independente da `AGI` (regra já implementada em `BattleState` pela `D-106`, aplicada por `Seret` com **45% de chance**).
 - **`Hapi` (Remoção de buff):** remove `1` buff positivo do alvo — escolhendo **o maior** (maior magnitude/estágio) **ou o último aplicado**.
@@ -223,3 +225,65 @@ Uma nova magia da família dos Animais só é considerada entregue após cumprir
 2. **Elementos naturais em forma de mural egípcio:** polígonos chapados, base reta, chanfros, frisos e tinta `#0a0608`. Proibido forma redonda de desenho animado (`ctx.arc` / `draw_circle` para formas de efeito).
 3. **O elemento tem de ser reconhecível** apesar da estilização.
 4. O protótipo HTML deve ter **controle de fase** (`Completa` / `Só Campo`) além do seletor Inimigos ↔ Cartão.
+
+## 10. D-202 — SEGER e MEKHAT (Anpu)
+
+**HTML aprovado pelo criador:** `prototypes/anubis-magics/anpu_seger_mekhat.html` · **Motor:**
+`scripts/battle/animal_egyptian_fx.gd` · **Teste/captura:** `tests/verify_d165_anpu.gd`, `tools/capture_d165_anpu.gd`.
+
+- `SEGER` é magia **DARK**: preto, roxo (`#361c52`, `#9b8ab0`, `#6b3a9e`) e branco; **nada dourado**. Três
+  cabeças de chacal saem das laterais, nos cantos; ondas simples; marca persistente = etiqueta com balão e X na
+  fileira de status (D-210), a partir do instante em que o alvo é silenciado.
+- `MEKHAT`: balança de Maat, ânfora com a água do Nilo e pena. No cartão (D-206, criador 2026-11-29) a balança fica a
+  **55% de opacidade** (do conjunto, `CanvasGroup`) e o ganho aparece **dentro** dele, amarelo `#ffd84a` em ATK, AGI e
+  DEF e azul `#9cc2ff` em MAK e MEF.
+- **Sem ZAHAV** nestas duas magias e **sem piscar nem chacoalhar** o alvo (não causam dano).
+
+
+## 11. D-204 — AK e DUAT (Anpu)
+
+**HTML aprovado pelo criador:** `prototypes/anubis-magics/anpu_ak_duat.html` · **Motor:**
+`scripts/battle/duat_fx.gd` (estende `animal_egyptian_fx.gd`) · **Teste/captura:** `tests/verify_d167_duat.gd`,
+`tools/capture_d167_duat.gd`.
+
+- Cadência do jogo (10 FPS) e **sem ZAHAV** (decisões do criador sobre o HTML).
+- `AK`: água, juncos, três gotas de veneno e contagem; **o alvo não treme, não achata e não pisca**. No cartão, o
+  efeito fica recortado ao cartão e o quadro da arte permanece até o fim (no HTML ele sumia atrás do cartão).
+- `Mut`: faixas cor de linho (`#d9cba6` / `#a8976c` / `#efe6c9`) saem dos cantos do quadro da arte; o alvo treme e
+  **pisca em branco** a cada faixa; casulo, esfera e voo até o HUD de almas.
+- `Hetem Sek`: a esfera é esmagada **dentro da janela do Anpu** (recorte). Os ganhos aparecem **dentro** da janela,
+  no mapa e na batalha (D-206, criador 2026-11-29: acima dela cobriam o nome da zona e o Battle Log), e o quadro da
+  arte só fecha quando eles saem.
+- `Imiut` e almas: figura enfaixada pequena; figuras largas encostam na borda sem cortar.
+
+### Marcas persistentes (D-210, criador 2026-11-30)
+
+Todas as marcas moram na **fileira de status** do HUD (`StatusIcons`), nas figuras e nos cartões; nenhuma
+magia desenha ícone ou texto solto ali. `SILENCE`, `VENOM×n`, `SLOW` (ondas no do AK; ampulheta nos outros)
+e `MEKHAT` são etiquetas; a do MEKHAT e as do AK entram quando a animação chega a elas. A água do `SLOW`
+fica atrás da fileira; no cartão do Anpu a fileira deixa o canto das almas livre; o valor do ES do inimigo
+fica numa linha abaixo. A animação do AK não desenha água depois de 3,1 s (a que fica assume). O contador de gotas voa até a etiqueta
+`VENOM` (criador 2026-11-30): o lugar é guardado vazio a partir de 2,4 s, ele chega inteiro e vira a etiqueta; no
+cartão ele é desenhado sem o recorte do cartão.
+Antes de acrescentar uma marca nova: capturar **todas ligadas ao mesmo tempo** e conferir que nada se cobre.
+
+### Marcas em volta dos inimigos (D-211, criador 2026-11-30)
+
+Revoga, **só nos inimigos**, a fileira embaixo da D-210 (nos cartões ela continua). Disposição C: positivas
+numa coluna à **direita** da figura, negativas numa coluna à **esquerda**; embaixo ficam só a água do `SLOW`
+e o valor do ES. O indicador de SP (`↑` / `↓` / `=` e `SP`) fica **sempre à direita**, com a seta 7 px menor
+em altura e largura (13 × 5,5 px lógicos); na borda da tela só a folga até a figura diminui.
+
+Regras de espaço (implementação): cada coluna é um bloco só, começa o mais perto possível de y 146 e desvia
+do indicador de SP, do SP do vizinho largo e da janela de comandos; enquanto o `!` do anúncio aparece
+(0,75 s) a coluna esquerda daquele inimigo sai de baixo dele. O que não couber vira `+N`.
+
+---
+
+## 12. D-220 e D-221 — `Kha Heka` (Opção 3) + Revogação Global dos 10 FPS (Fluida)
+
+- **Especificação canônica completa:** [`docs/CANON_SKILLS_D220.md`](CANON_SKILLS_D220.md)
+- **Referência HTML canônica (`Kha Heka` Opção 3 · Fluida):** [`docs/vfx_refs/d220/kha_heka_vfx_canon.html`](vfx_refs/d220/kha_heka_vfx_canon.html)
+- **`Kha Heka`** *(substitui `MIND DRAIN` · `2 ACT / 8 EN / MAGI / 1T`)*: `8 MAGI (+MAK)` em 1 alvo e roubo de `8 + 50% MAK` de `EN` para o usuário.
+  - Visual 100% 2D chapado (zero elipse `rx != ry` e zero profundidade), **100% fluido (`D-221`, sem 10 FPS)** em `1.55 s` totais: esfera mandala concêntrica azul surge nos pés do alvo, 3 ecos azuis da silhueta descascam para ela com 12 gotas poligonais (cascas retangulares + 8 gotas dentro de `withCardClip` no cartão `256×52`), impacto em `0.62 s` e rajada tripla veloz (`0.66–1.14 s`) até o usuário respeitando o Battle Log (`0 px`).
+- **Mudança transversal (`D-221`):** a partir de 2026-12-01, toda animação da família egípcia 2D (`AnimalEgyptianFX` e `DuatFX`) deve rodar em **fluidez contínua**, sem `q_time` / `floor(t * 10)` (implementação Godot pendente).

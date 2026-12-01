@@ -28,9 +28,20 @@ const POINT_SP_STEP: int = 5
 const POINT_SP_MAX_STEPS: int = 2
 const POINT_MIN_HALF_WIDTH: float = 0.04
 const POINT_MAX_HALF_WIDTH: float = 0.08
+const DEFAULT_POINTER_PX: int = 6
+const MIN_POINTER_PX: int = 2
+const MAX_POINTER_PX: int = 18
+const BLAST_MIN_HALF_WIDTH: float = 0.08
+const BLAST_MAX_HALF_WIDTH: float = 0.24
+const BLIND_BLAST_MULT: float = 0.72
+const ZOHAR_BLAST_MULT: float = 1.25
 ## D-049: counter-attack exchange on two rails (creator, 2026-11-22).
-## Perfect interruption: a press while both moving pointers are within 2% of the bar.
+## Perfect interruption: a press while both moving pointers are within 2% of the bar (legacy),
+## or widened physical clash gap when counter_wide_clash is enabled (D-222).
 const PERFECT_INTERRUPT_GAP: float = 0.02
+const WIDE_INTERRUPT_GAP: float = 0.06
+const COUNTER_SLOWMO_RANGE: float = 0.11
+const COUNTER_SLOWMO_SCALE: float = 0.55
 const INTERRUPT_SP_PERFECT: int = 16
 const INTERRUPT_SP_NORMAL: int = 4
 ## An attacked enemy with a reaction act counter-attacks 33% of the time.
@@ -149,15 +160,90 @@ static func unit_point_half(own: BattleUnit, rival: BattleUnit) -> float:
 	return half
 
 
+## Half-width in bar fraction for a pointer `ptr_px` wide on a rail `rail_px` wide.
+static func pointer_half_width(ptr_px: float, rail_px: float) -> float:
+	return (maxf(0.0, ptr_px) * 0.5) / maxf(1.0, rail_px)
+
+
+## Clamps BLAST half-width when multiple marks coexist on one pass (e.g. Lunge 0.35 / 0.65)
+## so adjacent BLAST zones never overlap in the middle.
+static func clamp_blast_for_marks(blast_half: float, marks: Array, point_half: float = POINT_HALF_WIDTH) -> float:
+	var out := maxf(blast_half, point_half + 0.015)
+	if marks.size() >= 2:
+		var sorted: Array[float] = []
+		for m in marks:
+			sorted.append(float(m))
+		sorted.sort()
+		var min_gap := 1.0
+		for i in range(1, sorted.size()):
+			min_gap = minf(min_gap, absf(sorted[i] - sorted[i - 1]))
+		out = minf(out, min_gap * 0.45)
+		out = maxf(out, point_half + 0.015)
+	return out
+
+
+## Dynamic BLAST half-width based on ZOHAR, BLIND, DEF/MEF defense edge, and future skill multipliers.
+static func unit_blast_half(own: BattleUnit, rival: BattleUnit,
+		is_defense: bool = false, skill_mult: float = 1.0, is_magic: bool = false) -> float:
+	if own == null or rival == null:
+		return clampf(BEAM_HALF_WIDTH * maxf(0.25, skill_mult), BLAST_MIN_HALF_WIDTH, BLAST_MAX_HALF_WIDTH)
+	var p_half := unit_point_half(own, rival)
+	var half := BEAM_HALF_WIDTH * maxf(0.25, skill_mult)
+	if own.has_status(&"blind"):
+		half *= BLIND_BLAST_MULT
+	if own.has_status(&"zohar"):
+		half *= ZOHAR_BLAST_MULT
+	if is_defense:
+		var own_def := float(own.effective_mef()) if is_magic else float(own.effective_def())
+		var rival_atk := float(rival.effective_mak()) if is_magic else float(rival.effective_atk())
+		half += clampf((own_def - rival_atk) * 0.002, -0.02, 0.03)
+	return clampf(half, maxf(BLAST_MIN_HALF_WIDTH, p_half + 0.02), BLAST_MAX_HALF_WIDTH)
+
+
+## Dynamic visual/collision width (in pixels) for the moving pointer needle.
+static func unit_pointer_px(own: BattleUnit, rival: BattleUnit, skill_bonus_px: int = 0) -> int:
+	var px := DEFAULT_POINTER_PX + skill_bonus_px
+	if own != null:
+		if own.has_status(&"zohar"):
+			px += 4
+		if own.has_status(&"blind"):
+			px -= 2
+		if rival != null and own.current_sp - rival.current_sp >= 8:
+			px += 2
+	return clampi(px, MIN_POINTER_PX, MAX_POINTER_PX)
+
+
 ## D-049: the opponent's red pointer moves at base speed x AGI_opponent / AGI_player,
 ## so its crossing time is the base duration x AGI_player / AGI_opponent.
 static func counter_red_duration(base_seconds: float, opponent_agi: int, player_agi: int) -> float:
 	return base_seconds * float(maxi(1, player_agi)) / float(maxi(1, opponent_agi))
 
 
+## Normalized [0..1] bar coordinate where the left->right white pointer meets the right->left red pointer.
+static func counter_crossing_fraction(white_seconds: float, red_seconds: float) -> float:
+	var w := maxf(0.001, white_seconds)
+	var r := maxf(0.001, red_seconds)
+	return clampf(r / (w + r), 0.05, 0.95)
+
+
+## Time in seconds when both counter pointers cross each other.
+static func counter_crossing_time(white_seconds: float, red_seconds: float) -> float:
+	var w := maxf(0.001, white_seconds)
+	var r := maxf(0.001, red_seconds)
+	return (w * r) / (w + r)
+
+
+## Effective alignment tolerance combining pointer physical widths (or 2% legacy when disabled).
+static func counter_clash_gap(white_ptr_half: float = 0.0, red_ptr_half: float = 0.0, wide_enabled: bool = true) -> float:
+	if not wide_enabled:
+		return PERFECT_INTERRUPT_GAP
+	return maxf(WIDE_INTERRUPT_GAP, maxf(0.0, white_ptr_half) + maxf(0.0, red_ptr_half))
+
+
 ## D-049: only two moving pointers can align (the crossing); a stopped one never counts.
-static func pointers_aligned(white_position: float, red_position: float) -> bool:
-	return absf(white_position - red_position) <= PERFECT_INTERRUPT_GAP + 0.000001
+static func pointers_aligned(white_position: float, red_position: float,
+		gap: float = PERFECT_INTERRUPT_GAP) -> bool:
+	return absf(white_position - red_position) <= gap + 0.000001
 
 
 static func rhythm_rank(result: int) -> int:
@@ -167,13 +253,27 @@ static func rhythm_rank(result: int) -> int:
 	return 0
 
 
+static func counter_sp_tiebreak_winner(hero: BattleUnit, enemy: BattleUnit) -> int:
+	if hero == null or enemy == null:
+		return CounterWinner.TIE
+	if hero.current_sp != enemy.current_sp:
+		return CounterWinner.PLAYER if hero.current_sp > enemy.current_sp else CounterWinner.ENEMY
+	var h_agi := hero.effective_agi()
+	var e_agi := enemy.effective_agi()
+	if h_agi != e_agi:
+		return CounterWinner.PLAYER if h_agi > e_agi else CounterWinner.ENEMY
+	return CounterWinner.TIE
+
+
 ## D-049 exchange. A perfect press wins as POINT and steals 16 SP. Otherwise the
 ## better result (POINT > BLAST > MISS) interrupts the other and steals 4 SP. Equal
-## results (both hit or both miss) resolve both strikes and steal nothing.
+## results (both hit or both miss) resolve both strikes and steal nothing (unless tie_winner
+## breaks a POINT vs POINT tie when counter_sp_tiebreak is enabled).
 static func resolve_counter(player_result: int, enemy_result: int,
-		player_perfect: bool = false, enemy_perfect: bool = false) -> Dictionary:
+		player_perfect: bool = false, enemy_perfect: bool = false,
+		tie_winner: int = CounterWinner.TIE) -> Dictionary:
 	var outcome := {"winner": CounterWinner.TIE, "perfect": false, "steal": 0,
-		"player_timing": player_result, "enemy_timing": enemy_result}
+		"player_timing": player_result, "enemy_timing": enemy_result, "tiebreak": false}
 	if player_perfect: outcome.player_timing = RhythmResult.POINT
 	if enemy_perfect: outcome.enemy_timing = RhythmResult.POINT
 	if player_perfect != enemy_perfect:
@@ -186,21 +286,30 @@ static func resolve_counter(player_result: int, enemy_result: int,
 	if mine != theirs:
 		outcome.winner = CounterWinner.PLAYER if mine > theirs else CounterWinner.ENEMY
 		outcome.steal = INTERRUPT_SP_NORMAL
+	elif mine == 2 and tie_winner != CounterWinner.TIE:
+		outcome.winner = tie_winner
+		outcome.steal = INTERRUPT_SP_NORMAL
+		outcome["tiebreak"] = true
 	return outcome
 
 
 static func rhythm_zone(marker_position: float,
-		point_half: float = POINT_HALF_WIDTH) -> RhythmResult:
-	return rhythm_zone_at(marker_position, 0.5, point_half)
+		point_half: float = POINT_HALF_WIDTH,
+		blast_half: float = BEAM_HALF_WIDTH,
+		ptr_half: float = 0.0) -> RhythmResult:
+	return rhythm_zone_at(marker_position, 0.5, point_half, blast_half, ptr_half)
 
 
 ## Zone of a press against a hit mark centred at `center` (Lunge: 0.35 and 0.65).
 static func rhythm_zone_at(marker_position: float, center: float,
-		point_half: float = POINT_HALF_WIDTH) -> RhythmResult:
+		point_half: float = POINT_HALF_WIDTH,
+		blast_half: float = BEAM_HALF_WIDTH,
+		ptr_half: float = 0.0) -> RhythmResult:
 	var distance := absf(marker_position - center)
-	if distance <= point_half:
+	var p := maxf(0.0, ptr_half)
+	if distance <= point_half + p:
 		return RhythmResult.POINT
-	if distance <= BEAM_HALF_WIDTH:
+	if distance <= blast_half + p:
 		return RhythmResult.BEAM
 	return RhythmResult.MISS
 

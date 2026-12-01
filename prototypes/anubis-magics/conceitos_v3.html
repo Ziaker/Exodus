@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anúbis — magias (v3): natureza e água</title>
+<style>
+  :root { --bg:#121014; --card:#1c1920; --ink:#ece6da; --dim:#a79e90; --line:#37313b; --acc:#d8b36a; --warn:#e59a73; --ok:#8fc7a0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 18px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:32px 0 10px; color:var(--acc); border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:22px; color:var(--acc); }
+  h3 small { font-size:13px; color:var(--dim); font-weight:400; }
+  p { margin:0 0 8px; }
+  a { color:#9fc6e8; }
+  .dim { color:var(--dim); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .done { border-color:var(--ok); }
+  .sheet { font-weight:700; color:var(--ok); }
+  dt { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-top:10px; }
+  dd { margin:2px 0 0; }
+  .prop { border-left:3px solid var(--acc); padding-left:8px; }
+  .warn { color:var(--warn); font-size:13px; }
+  li { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Anúbis — magias (v3)</h1>
+<p class="dim">Duas magias ditadas por você. Faltam duas, agora a partir de natureza e água. As bases anteriores foram descartadas (o arquivo v2 fica só como histórico). Nada disto está no jogo.</p>
+
+<h2>Definidas por você</h2>
+<div class="grid">
+
+  <article class="card done">
+    <h3>Seger <small>sgr, “silêncio”</small></h3>
+    <p class="sheet">2 ACT · 10 EN · STAT · 1T</p>
+    <p>Silencia um alvo até o fim do round: não pode conjurar magias nem preces.</p>
+    <dl>
+      <dt>Em aberto</dt>
+      <dd class="warn">O que acontece com uma magia ou prece do alvo que já estava na fila, e com o custo dela.</dd>
+    </dl>
+  </article>
+
+  <article class="card done">
+    <h3>Mekhat <small>mḫꜣt, “balança”</small></h3>
+    <p class="sheet">3 ACT · 0 EN · STAT · 2T</p>
+    <p>Escolha 1 alvo aliado: o lado mais baixo (ofensivo ou defensivo) sobe até o lado mais alto, até o fim do próximo round. Para usar depois de um buff de estágios.</p>
+    <p class="dim">Seus exemplos: ofensivos 25 e defensivos 15 → defensivos 25. Defensivos 35 e ofensivos 15 → ofensivos 35.</p>
+    <dl>
+      <dt>Em aberto</dt>
+      <dd class="warn">“2T” (2 alvos, pela D-131) contra “1 alvo aliado”.</dd>
+      <dd class="warn">Como parear quando ATK, MAK, DEF e MEF são diferentes entre si.</dd>
+      <dd class="warn">Se um buff aplicado depois da magia também é igualado.</dd>
+    </dl>
+  </article>
+</div>
+
+<h2>Candidatas às 2 restantes: natureza e água</h2>
+<p class="dim">“O que a fonte diz” vem da fonte. Nome, elemento e direção de jogo são propostas minhas, sem custo nem número.</p>
+<div class="grid">
+
+  <article class="card">
+    <h3>11 · Kebechet <small>“água fresca”</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>Filha de Anúbis; o nome significa água fresca. Dá água aos espíritos dos mortos enquanto esperam a mumificação, fortalece o corpo contra a corrupção e é uma serpente que “refresca e purifica” o faraó.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>Água (AQUA).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Água que cura um aliado e lava veneno e queimadura.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Mesma raiz de Qebeh, magia de gelo que já existe (D-141).</dd>
+      <dt>Fonte</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Kebechet">Kebechet (Wikipedia)</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>12 · Ash <small>ꜥš, árvore conífera (cedro) e sua resina</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>No Conto dos Dois Irmãos, Bata guarda o coração no alto da flor de um cedro. Anpu (o nome de Anúbis, usado ali por um homem) o recupera, põe numa tigela de água fria e Bata revive.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>Natureza e água (LEAF + AQUA).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Guardar o coração de um aliado: se ele cair, a água o levanta.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">“Ash” se lê em inglês como “cinza”. Anpu no conto é personagem, não o deus em ação.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Tale_of_Two_Brothers">Conto dos Dois Irmãos (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/%EA%9C%A5%C5%A1">Wiktionary: ꜥš</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>13 · Mu <small>mw, “água”</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>Rito com uma tigela de bronze gravada com a figura de Anúbis, cheia de água com óleo fino por cima, onde um menino olha para ver. O rito usa ainda uma folha da “planta de Anúbis”.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>Água (AQUA).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Água que sobe da tigela, causa dano e deixa o alvo exposto.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Mu está no banco de nomes candidatos de água, ainda sem uso. O dano é invenção minha; o rito é de visão.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://www.universalfreemasonry.org/en/library/the-demotic-magical-papyrus-of-london-and-leiden/col-xiv">Papiro de Londres-Leiden, col. XIV</a> · <a href="https://en.wiktionary.org/wiki/mw">Wiktionary: mw</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>14 · Hezmen <small>ḥzmn, “natrão”</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>O natrão era colhido do leito de lagos secos e usado na mumificação porque absorve água e seca.</dd>
+      <dt>Ligação com ele</dt>
+      <dd>A fonte do natrão não cita Anúbis. A ligação passa pelo papel dele como embalsamador, e é minha.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>Água, pelo avesso: tirá-la do alvo.</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Sal que resseca: dano e perda de EN.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">A mesma escrita também vale para “bronze”, “ametista” e “menstruação”.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Natron">Natron (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/%E1%B8%A5zmn">Wiktionary: ḥzmn</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>15 · Kem <small>km, “negro”</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>O negro de Anúbis é a cor do limo fértil do Nilo e significava fertilidade e renascimento.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>Natureza (LEAF, que em Maesto posterior é água mais pedra).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Limo negro no chão: pequeno enquanto permanece, regenera aliados ou prende inimigos.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Km também é o verbo “completar”.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Anubis">Anubis (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/km">Wiktionary: km</a></dd>
+    </dl>
+  </article>
+</div>
+
+<h2>Candidatas com VODO e DARK</h2>
+<p class="dim">VODO: maldições e efeitos. DARK: dano alto e utilidade (classificação do Maesto posterior; em EXODUS não há afinidade elemental, D-138).</p>
+<div class="grid">
+
+  <article class="card">
+    <h3>16 · Nun <small>nnw, águas primordiais</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>Abismo de água que existia na criação, oceano caótico. O dicionário dá à palavra o sentido de águas primordiais infinitas, ocultas e sempre escuras.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>DARK com água.</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Água negra que sobe sobre os inimigos e causa dano em área.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">“Nun” se lê em inglês como “freira”. Já está no banco de nomes candidatos de água, sem uso. A leitura egípcia da palavra é incerta, segundo o dicionário.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Nun_(mythology)">Nun (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/nnw">Wiktionary: nnw</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>17 · Keku <small>kkw, escuridão</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>Kek é a escuridão primordial divinizada. O dicionário registra a escuridão das águas primordiais.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>DARK com água (o laço com a água vem só do dicionário).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Escuridão que cega os alvos.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Dark Breath já cega (D-124). A fonte não liga Anúbis a Kek.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Kek_(mythology)">Kek (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/kkw">Wiktionary: kkw</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>18 · Sin <small>sjn, argila</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>Textos de execração: o inimigo é escrito em figuras de argila crua ou vasos, que são quebrados, pisados, perfurados e enterrados, em geral perto de túmulos ou locais rituais.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>VODO com natureza (argila).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Boneco de barro do alvo: ele fica amaldiçoado enquanto o boneco existir; quebrar o boneco fere de uma vez.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">“Sin” se lê em inglês como “pecado” (a alternativa twt, “imagem”, dá “Tut”). A fonte não cita Anúbis; a ligação pelos túmulos é minha.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Execration_texts">Textos de execração (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/sjn">Wiktionary: sjn</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>19 · Qeded <small>qdd, dormir</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>O papiro mágico traz uma receita para fazer um homem dormir dois dias, com mandrágora, meimendro e hera.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>VODO com natureza (plantas).</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Fumaça ou seiva que adormece o alvo.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Seshen já causa sonolência (D-142). Anúbis não é citado nessa receita.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://www.universalfreemasonry.org/en/library/the-demotic-magical-papyrus-of-london-and-leiden/col-xxiv">Papiro de Londres-Leiden, col. XXIV</a> · <a href="https://en.wiktionary.org/wiki/qdd">Wiktionary: qdd</a></dd>
+    </dl>
+  </article>
+
+  <article class="card">
+    <h3>20 · Shut <small>šwt, sombra</small></h3>
+    <dl>
+      <dt>O que a fonte diz</dt>
+      <dd>A sombra está sempre presente e, para os egípcios, contém algo da pessoa que representa.</dd>
+      <dt>Elemento (proposta)</dt>
+      <dd>VODO e DARK. Sem água nem natureza.</dd>
+      <dt class="prop">Direção de jogo (proposta)</dt>
+      <dd class="prop">Ferir ou roubar um efeito do alvo através da sombra dele.</dd>
+      <dt>Ressalva</dt>
+      <dd class="warn">Fica fora do conceito de natureza e água que você pediu. “Shut” se lê em inglês como “fechar”.</dd>
+      <dt>Fontes</dt>
+      <dd><a href="https://en.wikipedia.org/wiki/Ancient_Egyptian_conception_of_the_soul">Alma no Egito antigo (Wikipedia)</a> · <a href="https://en.wiktionary.org/wiki/%C5%A1wt">Wiktionary: šwt</a></dd>
+    </dl>
+  </article>
+</div>
+
+<h2>Limites</h2>
+<ul class="dim">
+  <li>Wikipedia e Wiktionary são fontes secundárias e colaborativas; o papiro é uma transcrição hospedada por terceiros, com dúvida dos próprios tradutores sobre a expressão “água assentada”.</li>
+  <li>Nada do que li liga Anúbis a veneno. Nas fontes das candidatas 16 a 20 ele não aparece; nas colunas do papiro lidas para elas, só o vi na XXI, num rito de visão e de amor.</li>
+</ul>
+
+</main>
+</body>
+</html>

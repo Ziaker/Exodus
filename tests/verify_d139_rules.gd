@@ -60,6 +60,22 @@ func check(ok: bool, reason: String) -> void:
 	checks += 1
 
 
+
+## D-183: com aliado no grupo, ROCK BODY/STONE BODY perguntam o alvo; aqui o alvo é o próprio Fallen.
+func _cast_on_self(skill: StringName) -> void:
+	var done := [false]
+	var cast := func() -> void:
+		await b._execute_skill(hero, {"skill": skill, "extra": 0}, false)
+		done[0] = true
+	cast.call()
+	for _i in 1200:
+		if done[0]:
+			return
+		if b.hud.mode == "target" and b.target_side == "player":
+			b.submit_target(b.target_units().find(hero))
+		await process_frame
+	check(false, "%s on self never finished" % skill)
+
 func reset() -> void:
 	b.grotesque_fx.clear_all()
 	for u in [hero, ally, foe0, foe1]:
@@ -120,7 +136,7 @@ func _test_sturdy_basics_and_stone_body() -> void:
 	reset()
 	var sp_before := hero.sp_base()
 	var en_before := hero.current_en
-	await b._execute_skill(hero, {"skill": &"rock_body", "extra": 0}, false)
+	await _cast_on_self(&"rock_body")
 	check(hero.has_status(&"sturdy"), "ROCK BODY grants STURDY")
 	check(hero.current_en == en_before - 10, "ROCK BODY spends 10 EN (%d -> %d)" % [en_before, hero.current_en])
 	check(hero.acts_available == 3, "ROCK BODY spends 1 ACT (4 -> 3)")
@@ -136,7 +152,7 @@ func _test_sturdy_basics_and_stone_body() -> void:
 	# Stone Body [ZAHAV]: STURDY + 15 DEF while STURDY lasts, without mutating stats.defense or sp_base()
 	reset()
 	var def_base := hero.stats.defense
-	await b._execute_skill(hero, {"skill": &"stone_body", "extra": 0}, false)
+	await _cast_on_self(&"stone_body")
 	check(hero.has_status(&"sturdy") and hero.sturdy_zahav, "STONE BODY grants ZAHAV STURDY")
 	check(hero.current_en == 15, "STONE BODY spends 25 EN (40 -> 15)")
 	check(hero.effective_def() == def_base + 15, "STONE BODY adds +15 effective DEF (%d)" % hero.effective_def())

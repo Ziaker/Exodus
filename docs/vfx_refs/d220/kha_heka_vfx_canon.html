@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 select-none">
+    <!-- Barra 1: Referência Canônica Kha Heka (D-220 / D-221 · 100% Fluida · 100% 2D) -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded font-semibold border border-[var(--primary)] bg-[var(--primary)] text-white">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/40" style="background:#54b4f0"></span>
+          <span>☥ KHA HEKA · D-220 (FLUIDA · 100% 2D)</span>
+        </span>
+        <span class="font-mono text-[11px] text-[var(--muted-foreground)]">2ACT · 8EN · MAGI · 1T · 8+MAK &amp; ROUBA 8+50% MAK EN</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-frieze" title="Alternar cartucho/friso egípcio 2D" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">☥ Cartucho: ON</button>
+        <button id="btn-zahav" title="Pré-visualizar Lei do Outline Dourado (ZAHAV)" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+      </div>
+    </div>
+
+    <!-- Barra 2: Modo Dual Obrigatório (Inimigos vs Cartão Aliado 256×52) + Reprodução -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-0.5">Alvo:</span>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Inimigos (figuras)</button>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Aliados (cartão 256×52)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">⏸</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">↻ Replay</button>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
+        <button id="btn-speed" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono tabular-nums text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1.0×</button>
+      </div>
+    </div>
+
+    <!-- Palco EXODUS 816x360 -->
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="360" class="block w-full h-auto"></canvas>
+    </div>
+
+    <!-- Rodapé: Paleta mineral + Spec -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="pal-swatches" class="inline-flex items-center gap-1 shrink-0"></span>
+        <span id="caption-text" class="truncate">Esvaziamento do Ba (D-220 / D-221) · Ecos azuis descascam do alvo até a esfera mandala nos pés e disparam em rajada tripla fluida até o usuário.</span>
+      </div>
+      <span id="badge-text" class="font-mono text-[11px] opacity-85 shrink-0">1.55s · FLUIDA (D-221) · 100% 2D · CARTÃO RECORTADO</span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const ACTIVE_DUR = 1.55;
+    const LOOP_DUR = 1.80;
+    const LOG_RECT = { x: 14, y: 252, w: W - 28, h: 38 };
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const INK = '#0a0608';
+    const PAPYRUS = '#d4c198';
+    const PAL = {
+      dark: '#102447',
+      main: '#2568b8',
+      bright: '#54b4f0',
+      light: '#d8f1ff',
+      accent: '#a8693c',
+      stone: '#0d1526'
+    };
+
+    const FOES = [
+      { id: 'A', kind: 'jackal', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', kind: 'sobek',  x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', kind: 'ibis',   x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'FALLEN', name: '▸ FALLEN', rx: 14,  ry: 298, rw: 256, rh: 52, hp: 72, maxHp: 100, resLabel: 'EN', res: 24, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',   name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74,  resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'PIXIE',  name: 'PIXIE',    rx: 546, ry: 298, rw: 256, rh: 52, hp: 56, maxHp: 56,  resLabel: 'EN', res: 32, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let targetSide = 'foes';
+    let showCartouche = true;
+    let zahavMode = false;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const seg = (time, a, b) => clamp((time - a) / (b - a));
+    const lerp = (a, b, k) => a + (b - a) * clamp(k);
+    const eIn = k => k * k * k;
+    const eOut = k => 1 - Math.pow(1 - k, 3);
+    const eIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    const eBack = k => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+    const wobble = (time, at, amp, freq = 42, fall = 12) =>
+      time < at ? 0 : Math.sin((time - at) * freq) * amp * Math.exp(-(time - at) * fall);
+    const bez = (a, c, b, k) => [
+      (1 - k) * (1 - k) * a[0] + 2 * (1 - k) * k * c[0] + k * k * b[0],
+      (1 - k) * (1 - k) * a[1] + 2 * (1 - k) * k * c[1] + k * k * b[1]
+    ];
+    const strokeHi = () => (zahavMode ? '#ffd84a' : PAL.light);
+
+    function ngon(cx, cy, r, n, rot = 0) {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rot;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      return pts;
+    }
+
+    function flatPoly(pts, fill, stroke = INK, lw = 1.8) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke && lw > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+    }
+
+    function flatLine(pts, stroke, lw = 2.0, close = false) {
+      if (pts.length < 2) return;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      if (close) ctx.closePath();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    function clipOutsideLog(fn) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-20, -20, W + 40, H + 40);
+      ctx.rect(LOG_RECT.x - 0.5, LOG_RECT.y - 0.5, LOG_RECT.w + 1, LOG_RECT.h + 1);
+      ctx.clip('evenodd');
+      fn();
+      ctx.restore();
+    }
+
+    function withCardClip(box, shakeX, fn) {
+      ctx.save();
+      ctx.translate(shakeX, 0);
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      fn();
+      ctx.restore();
+    }
+
+    function drawEgyptianBorder(x, y, w, h) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, w, h);
+      const step = h <= 5 ? 12 : 14;
+      const cols = [PAL.main, PAL.light, PAL.accent, PAL.dark];
+      let idx = 0;
+      for (let bx = x + 1.5; bx < x + w - 1.5; bx += step) {
+        const bw = Math.min(step - 1.5, x + w - 1.5 - bx);
+        if (bw <= 0) break;
+        ctx.fillStyle = cols[idx % cols.length];
+        ctx.fillRect(bx, y + 1, bw, Math.max(1, h - 2));
+        idx++;
+      }
+      if (zahavMode) {
+        ctx.fillStyle = zahavMode ? '#ffd84a' : PAL.light;
+        ctx.fillRect(x, y, w, 1);
+        ctx.fillRect(x, y + h - 1, w, 1);
+      }
+    }
+
+    function drawMuralCartouche(box, unfold, isAlly) {
+      if (!showCartouche || unfold <= 0.02) return;
+      const curW = Math.max(8, box.w * unfold);
+      const x = box.cx - curW * 0.5;
+      const y = box.y;
+      const bh = isAlly ? 4 : 7;
+      ctx.save();
+      ctx.fillStyle = PAL.stone;
+      ctx.globalAlpha = isAlly ? 0.68 : 0.94;
+      ctx.fillRect(x, y, curW, box.h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(216, 241, 255, 0.06)';
+      for (let gy = y + bh + 3; gy < y + box.h - bh - 2; gy += 6) ctx.fillRect(x + 3, gy, curW - 6, 1);
+      drawEgyptianBorder(x, y, curW, bh);
+      drawEgyptianBorder(x, y + box.h - bh, curW, bh);
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, 3, box.h);
+      ctx.fillRect(x + curW - 3, y, 3, box.h);
+      ctx.fillStyle = strokeHi();
+      ctx.fillRect(x + 1, y + bh, 1.5, box.h - bh * 2);
+      ctx.fillRect(x + curW - 2.5, y + bh, 1.5, box.h - bh * 2);
+      ctx.restore();
+    }
+
+    // Estrela chapada de impacto 100% 2D (16 pontas)
+    function drawBurst(cx, cy, k, R) {
+      if (k <= 0 || k >= 1) return;
+      const s = k < 0.3 ? eOut(k / 0.3) : 1 - eIn((k - 0.3) / 0.7);
+      const star = f => Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+        const rr = (i % 2 ? 0.38 : 1) * R * s * f;
+        return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+      });
+      flatPoly(star(1), PAL.light, zahavMode ? '#ffd84a' : INK, 1.5);
+      flatPoly(star(0.54), PAL.bright, INK, 1.0);
+    }
+
+    // Contorno 2D em degrau na silhueta do inimigo durante a drenagem (zero blur)
+    function drawFoeRim(foe, color, off, alpha) {
+      if (alpha <= 0.02) return;
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      ctx.fillStyle = color;
+      const parts = foeParts(foe);
+      for (const [dx, dy] of [[-off, 0], [off, 0], [0, -off], [0, off]]) {
+        parts.forEach(([px, py, pw, ph]) => ctx.fillRect(foe.x + dx + px, foe.y + dy + py, pw, ph));
+      }
+      ctx.restore();
+    }
+
+    // Esfera mandala egípcia concêntrica 100% 2D chapada (sempre raio único r, ZERO elipse rx!=ry!)
+    function drawBaMandalaSphere(cx, cy, r, spin = 0) {
+      if (r <= 1.2) return;
+      const pOuter = ngon(cx, cy, r, 16, spin * 0.2);
+      if (zahavMode) flatPoly(pOuter, null, '#ffd84a', 3.4);
+      flatPoly(pOuter, PAL.main, INK, Math.max(1.4, r * 0.12));
+      flatPoly(ngon(cx, cy, r * 0.68, 12, -spin * 0.3), PAL.bright, INK, 1.2);
+      flatPoly(ngon(cx, cy, r * 0.36, 8, spin * 0.4), PAL.dark, strokeHi(), 1.1);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + spin * 0.15;
+        flatLine(
+          [
+            [cx + Math.cos(a) * r * 0.48, cy + Math.sin(a) * r * 0.48],
+            [cx + Math.cos(a) * r * 0.90, cy + Math.sin(a) * r * 0.90]
+          ],
+          strokeHi(),
+          1.4
+        );
+      }
+    }
+
+    function drawFlightAfterimages(pathFn, k, r, nPts = 8) {
+      for (let i = 4; i >= 1; i--) {
+        const kk = k - i * 0.055;
+        if (kk <= 0) continue;
+        const p = pathFn(kk);
+        ctx.save();
+        ctx.globalAlpha *= 0.55 * (1 - i / 5);
+        flatPoly(ngon(p[0], p[1], r * (1 - i * 0.14), nPts, i * 0.3), i % 2 ? PAL.bright : PAL.main, INK, 1.0);
+        ctx.restore();
+      }
+    }
+
+    // ==================== PALCO EXODUS & ENTIDADES ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(6, 3, 10, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(216, 241, 255, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function foeParts(foe) {
+      const w = foe.w, h = foe.h;
+      if (foe.kind === 'jackal') {
+        return [
+          [-w * 0.24, -h * 0.62, w * 0.12, h * 0.22], [w * 0.12, -h * 0.62, w * 0.12, h * 0.22],
+          [-w * 0.24, -h * 0.44, w * 0.48, h * 0.20], [-w * 0.34, -h * 0.22, w * 0.68, h * 0.44],
+          [-w * 0.46, -h * 0.08, w * 0.14, h * 0.28], [w * 0.32, -h * 0.08, w * 0.14, h * 0.28],
+          [-w * 0.22,  h * 0.22, w * 0.16, h * 0.30], [w * 0.06,  h * 0.22, w * 0.16, h * 0.30]
+        ];
+      }
+      if (foe.kind === 'ibis') {
+        return [
+          [-w * 0.18, -h * 0.54, w * 0.36, h * 0.20], [w * 0.18, -h * 0.48, w * 0.24, h * 0.07],
+          [-w * 0.64, -h * 0.34, w * 0.30, h * 0.28], [w * 0.34, -h * 0.34, w * 0.30, h * 0.28],
+          [-w * 0.34, -h * 0.28, w * 0.68, h * 0.46], [-w * 0.18, h * 0.18, w * 0.36, h * 0.32]
+        ];
+      }
+      return [
+        [-w * 0.34, -h * 0.58, w * 0.12, h * 0.16], [w * 0.22, -h * 0.58, w * 0.12, h * 0.16],
+        [-w * 0.28, -h * 0.48, w * 0.56, h * 0.22], [-w * 0.46, -h * 0.24, w * 0.92, h * 0.46],
+        [-w * 0.58, -h * 0.14, w * 0.14, h * 0.30], [w * 0.44, -h * 0.14, w * 0.14, h * 0.30],
+        [-w * 0.26,  h * 0.22, w * 0.20, h * 0.32], [w * 0.06,  h * 0.22, w * 0.20, h * 0.32]
+      ];
+    }
+
+    function drawFoe(foe, st = {}) {
+      ctx.save();
+      const x = foe.x + (st.ox || 0), y = foe.y + (st.oy || 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(x - foe.w * 0.56, y + foe.h * 0.51, foe.w * 1.12, 6);
+      if (st.rimAlpha > 0.02) {
+        drawFoeRim({ ...foe, x, y }, zahavMode ? '#ffd84a' : PAL.bright, 2.0, st.rimAlpha);
+      }
+      ctx.fillStyle = st.fill || (st.inv ? PAPYRUS : '#050208');
+      foeParts(foe).forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      if (st.roleText) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = st.roleText.col;
+        ctx.fillText(st.roleText.text, x, y - foe.h * 0.68);
+      }
+      if (st.dmg) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillStyle = '#050208';
+        ctx.fillText(st.dmg.text, x + 1, y - 28 - st.dmg.rise + 1);
+        ctx.fillStyle = st.dmg.col || PAPYRUS;
+        ctx.fillText(st.dmg.text, x, y - 28 - st.dmg.rise);
+      }
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, allyState = {}) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172', 14, 15);
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = zahavMode ? '#ffd84a' : PAL.light;
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log (sempre 100% livre — 0 px invadidos!)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.92)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, LOG_RECT.h);
+      ctx.fillStyle = zahavMode ? 'rgba(255, 216, 74, 0.5)' : 'rgba(84, 180, 240, 0.34)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, 1);
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y + LOG_RECT.h - 1, LOG_RECT.w, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = zahavMode ? '#ffd84a' : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const inv = !!st.inv;
+        const x = al.rx + (st.ox || 0), y = al.ry + (st.oy || 0);
+
+        ctx.save();
+        ctx.fillStyle = st.fill || (inv ? PAPYRUS : 'rgba(14, 10, 26, 0.94)');
+        ctx.fillRect(x, y, al.rw, al.rh);
+        ctx.strokeStyle = st.isTarget
+          ? (zahavMode ? '#ffd84a' : PAL.bright)
+          : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+        const roleCol = st.isTarget ? '#54b4f0' : (idx === 0 ? '#7de08b' : null);
+        if (roleCol && !inv) {
+          ctx.fillStyle = roleCol;
+          ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+          ctx.fillStyle = roleCol + '1e';
+          ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+        }
+
+        const hpVal = Math.max(1, Math.min(al.maxHp, al.hp + (st.hpDelta || 0)));
+        const resVal = Math.max(0, Math.min(al.maxRes, al.res + (st.resDelta || 0)));
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+        ctx.fillText(al.name, x + 12, y + 20);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+        ctx.textAlign = 'right';
+        ctx.fillText('ACT ●●○○', x + al.rw - 10, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = inv ? '#090512' : ((st.hpDelta || 0) < 0 ? '#ff6b6b' : '#f09494');
+        ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+        ctx.fillStyle = inv ? '#090512' : ((st.resDelta || 0) > 0 ? '#54b4f0' : al.resCol);
+        ctx.fillText(`${al.resLabel} ${resVal}/${al.maxRes}`, x + 122, y + 40);
+        ctx.restore();
+      });
+    }
+
+    function drawAllyFloatText(al, dmg) {
+      if (!dmg) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = '#050208';
+      ctx.fillText(dmg.text, al.x + 1, al.ry - 6 - dmg.rise * 0.34 + 1);
+      ctx.fillStyle = dmg.col || PAPYRUS;
+      ctx.fillText(dmg.text, al.x, al.ry - 6 - dmg.rise * 0.34);
+      ctx.restore();
+    }
+
+    function drawArrivalRing(cx, cy, k, maxR, stroke = strokeHi()) {
+      if (k <= 0 || k >= 1) return;
+      ctx.save();
+      ctx.globalAlpha *= 1 - eIn(k);
+      flatPoly(ngon(cx, cy, 4 + maxR * eOut(k), 12, k * 0.4), null, stroke, 2.0);
+      ctx.restore();
+    }
+
+    // ==================== RENDER CANÔNICO FLUIDO (D-220 OPÇÃO 3 · D-221 FLUIDA) ====================
+    function renderStage() {
+      const isAlly = targetSide === 'allies';
+
+      const HIT_T = 0.62;
+      const FLY_A = 0.66;
+      const FLY_B = 1.14;
+      const ARR_T = 1.10;
+
+      const unfold = t < 0.16 ? eOut(seg(t, 0, 0.16)) : (t > 1.20 ? 1 - eIO(seg(t, 1.20, 1.50)) : 1);
+      const post = Math.max(0, t - HIT_T);
+      const arrPost = Math.max(0, t - ARR_T);
+      const inv = post > 0 && post < 0.09;
+      const shake = post > 0 && post < 0.20 ? wobble(t, HIT_T, isAlly ? 4.5 : 5.5, 48, 12) : 0;
+      const rimAlpha = t < 0.68 ? clamp(seg(t, 0.08, 0.22)) * (1 - seg(t, 0.56, 0.68)) : 0;
+
+      const dmgObj = post > 0.01 && post < 0.78 ? { text: '-18 / -16 EN', col: strokeHi(), rise: Math.min(24, eOut(post / 0.45) * 24) } : null;
+      const gainObj = arrPost > 0 && arrPost < 0.52 ? { text: '+16 EN', col: PAL.bright, rise: Math.min(20, eOut(arrPost / 0.35) * 20) } : null;
+      const logLine = t >= FLY_A
+        ? 'KHA HEKA! Drained blue magical energy surges into the caster (+16 EN)!'
+        : 'A flat 2D blue sphere forms at the target\'s feet, pulling blue Heka energy!';
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const caster = ALLIES[0];
+        const box = { x: foe.x - 108, y: foe.y - 72, w: 216, h: 148, cx: foe.x, cy: foe.y + 2 };
+        const feet = [foe.x, foe.y + 48];
+        const dest = [caster.x, caster.y];
+
+        drawExodusBg(t, unfold * 0.24);
+        drawMuralCartouche(box, unfold, false);
+
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          drawFoe(f, {
+            ox: hit ? shake : 0,
+            inv: hit && inv,
+            rimAlpha: hit ? rimAlpha : 0,
+            roleText: hit ? { text: 'TARGET · -16 EN', col: PAL.bright } : null,
+            dmg: hit ? dmgObj : null
+          });
+        });
+
+        // Esfera nos pés + 3 ecos da silhueta descascando + gotas poligonais (100% fluido)
+        const baseOrbR = t < 0.02 ? 0 : (t < HIT_T ? lerp(4, 18, eBack(seg(t, 0.02, HIT_T))) : 18);
+
+        if (t >= 0.10 && t < HIT_T + 0.02) {
+          const parts = foeParts(foe);
+          [0, 0.07, 0.14].forEach((dly, i) => {
+            const u = seg(t, 0.10 + dly, 0.56 + dly);
+            if (u <= 0 || u >= 1) return;
+            const k = eIn(u);
+            const scX = 1.08 * (1 - k * 0.82);
+            const scY = 1.04 * (1 - k * 0.82);
+            const px = lerp(foe.x, feet[0], k);
+            const py = lerp(foe.y, feet[1], k);
+            ctx.save();
+            ctx.globalAlpha *= (1 - k * 0.35) * 0.85;
+            ctx.fillStyle = i % 2 === 0 ? PAL.bright : PAL.main;
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 1.4;
+            parts.forEach(([rx, ry, rw, rh]) => {
+              ctx.fillRect(px + rx * scX, py + ry * scY, rw * scX, rh * scY);
+              ctx.strokeRect(px + rx * scX, py + ry * scY, rw * scX, rh * scY);
+            });
+            ctx.restore();
+          });
+          for (let i = 0; i < 12; i++) {
+            const u = seg(t, 0.16 + (i % 4) * 0.05, 0.54 + (i % 4) * 0.04);
+            if (u <= 0 || u >= 1) continue;
+            const px = lerp(foe.x + ((i - 5.5) * 6), feet[0], eIn(u));
+            const py = lerp(foe.y - 32 + (i % 3) * 16, feet[1], eIn(u));
+            flatPoly([[px, py - 6], [px + 3.5, py + 2], [px, py + 6], [px - 3.5, py + 2]], PAL.light, INK, 1.1);
+          }
+        }
+        if (t >= 0.02 && t < FLY_A) {
+          drawBaMandalaSphere(feet[0], feet[1], baseOrbR, t * 5);
+        }
+
+        drawBurst(feet[0], feet[1], seg(t, HIT_T - 0.02, HIT_T + 0.24), 26);
+
+        const allyState = { 0: { resDelta: arrPost > 0.02 ? 16 : 0, inv: arrPost > 0 && arrPost < 0.08 } };
+        drawHud(logLine, 'KHA HEKA · D-220 FLUIDA 2D', allyState);
+
+        // Rajada tripla veloz e fluida até o usuário (Battle Log 100% livre!)
+        if (t >= FLY_A && t < FLY_B + 0.04) {
+          clipOutsideLog(() => {
+            [0, 0.06, 0.12].forEach((dly, i) => {
+              const k = seg(t, FLY_A + dly, FLY_A + dly + 0.36);
+              if (k <= 0 || k >= 1) return;
+              const arcX = foe.x - 95 - i * 42;
+              const arcY = foe.y - 10 + i * 26;
+              const pFn = u => bez(feet, [arcX, arcY], dest, eIO(u));
+              const at = pFn(k);
+              drawFlightAfterimages(pFn, k, 11 - i, 8);
+              drawBaMandalaSphere(at[0], at[1], 11 - i, t * 11 + i);
+            });
+          });
+        }
+
+        if (arrPost > 0) {
+          drawArrivalRing(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.36), 30);
+          drawBurst(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.24), 22);
+        }
+        drawAllyFloatText(caster, gainObj);
+      } else {
+        // ==================== MODO CARTÃO ALIADO (256×52) ESTRITAMENTE RECORTADO ====================
+        const al = ALLIES[1];
+        const caster = FOES[1];
+        const box = { x: al.rx, y: al.ry, w: al.rw, h: al.rh, cx: al.rx + al.rw * 0.5, cy: al.ry + al.rh * 0.5 };
+        const feet = [box.cx + 46, box.cy];
+        const dest = [caster.x, caster.y];
+
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, {
+          roleText: idx === 1 ? { text: 'CASTING (+16 EN)', col: PAL.bright } : null,
+          inv: idx === 1 && arrPost > 0 && arrPost < 0.08,
+          dmg: idx === 1 ? gainObj : null
+        }));
+
+        const allyState = { 1: { isTarget: true, ox: shake, inv, hpDelta: post > 0.01 ? -18 : 0, resDelta: post > 0.02 ? -6 : 0 } };
+        drawHud(logLine, 'KHA HEKA · CARTÃO 256×52 FLUIDO', allyState);
+
+        withCardClip(box, shake, () => {
+          drawMuralCartouche(box, unfold, true);
+          const cardOrbR = t < 0.02 ? 0 : (t < HIT_T ? lerp(3, 13.5, eBack(seg(t, 0.02, HIT_T))) : 13.5);
+
+          if (t >= 0.10 && t < HIT_T + 0.02) {
+            [0, 0.07, 0.14].forEach((dly, i) => {
+              const u = seg(t, 0.10 + dly, 0.56 + dly);
+              if (u <= 0 || u >= 1) return;
+              const k = eIn(u);
+              const w = lerp(box.w - 10, 14, k);
+              const h = lerp(box.h - 8, 10, k);
+              const cx = lerp(box.cx, feet[0], k);
+              ctx.strokeStyle = i % 2 === 0 ? PAL.bright : PAL.main;
+              ctx.lineWidth = 2.0;
+              ctx.strokeRect(cx - w * 0.5, box.cy - h * 0.5, w, h);
+            });
+            for (let i = 0; i < 8; i++) {
+              const u = seg(t, 0.16 + (i % 3) * 0.05, 0.56);
+              if (u <= 0 || u >= 1) continue;
+              const px = lerp(box.x + 18 + i * 24, feet[0], eIn(u));
+              const py = lerp(box.y + 12 + (i % 2) * 26, feet[1], eIn(u));
+              flatPoly([[px - 4, py], [px + 2, py - 2.5], [px + 5, py], [px + 2, py + 2.5]], PAL.light, INK, 1.0);
+            }
+          }
+          if (t >= 0.02 && t < FLY_A) drawBaMandalaSphere(feet[0], feet[1], cardOrbR, t * 5);
+
+          drawBurst(feet[0], feet[1], seg(t, HIT_T - 0.02, HIT_T + 0.24), 20);
+        });
+
+        // Voo reto centralizado para FOES[1] — 0 px sobre Battle Log e 0 px nos vizinhos!
+        if (t >= FLY_A && t < FLY_B + 0.04) {
+          clipOutsideLog(() => {
+            [0, 0.06, 0.12].forEach((dly, i) => {
+              const k = seg(t, FLY_A + dly, FLY_A + dly + 0.36);
+              if (k <= 0 || k >= 1) return;
+              const pFn = u => bez(feet, [box.cx + 12 + i * 22, 232], dest, eIO(u));
+              const at = pFn(k);
+              drawFlightAfterimages(pFn, k, 9.5 - i * 0.8, 8);
+              drawBaMandalaSphere(at[0], at[1], 9.5 - i * 0.8, t * 11 + i);
+            });
+          });
+        }
+
+        if (arrPost > 0) {
+          drawArrivalRing(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.36), 34);
+          drawBurst(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.24), 24);
+        }
+        drawAllyFloatText(al, dmgObj);
+      }
+    }
+
+    function updateUI() {
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const on = btn.dataset.side === targetSide;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+
+      const fb = document.getElementById('btn-frieze');
+      fb.textContent = showCartouche ? '☥ Cartucho: ON' : '☥ Cartucho: OFF';
+      fb.style.backgroundColor = showCartouche ? 'var(--secondary)' : 'var(--card)';
+      fb.style.color = 'var(--foreground)';
+      fb.style.borderColor = showCartouche ? 'var(--primary)' : 'var(--border)';
+
+      const zb = document.getElementById('btn-zahav');
+      zb.textContent = zahavMode ? '✦ ZAHAV: ON' : '✦ ZAHAV: OFF';
+      zb.style.backgroundColor = zahavMode ? '#a16207' : 'var(--card)';
+      zb.style.color = zahavMode ? '#ffffff' : 'var(--muted-foreground)';
+      zb.style.borderColor = zahavMode ? '#ffd84a' : 'var(--border)';
+
+      document.getElementById('btn-play').textContent = paused ? '▶' : '⏸';
+      const sw = [['dark', PAL.dark], ['main', PAL.main], ['bright', PAL.bright], ['light', strokeHi()]];
+      document.getElementById('pal-swatches').innerHTML = sw.map(([name, hex]) =>
+        `<span title="${name}: ${hex}" class="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px]">` +
+        `<span class="inline-block w-2 h-2 border border-white/20" style="background:${hex}"></span>${hex}</span>`
+      ).join('');
+    }
+
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        targetSide = btn.dataset.side;
+        t = 0;
+        paused = false;
+        updateUI();
+      });
+    });
+
+    document.getElementById('btn-frieze').addEventListener('click', () => {
+      showCartouche = !showCartouche;
+      updateUI();
+    });
+    document.getElementById('btn-zahav').addEventListener('click', () => {
+      zahavMode = !zahavMode;
+      updateUI();
+    });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      paused = !paused;
+      updateUI();
+    });
+    document.getElementById('btn-replay').addEventListener('click', () => {
+      t = 0;
+      paused = false;
+      updateUI();
+    });
+    document.getElementById('chk-loop').addEventListener('change', e => {
+      loop = e.target.checked;
+    });
+    document.getElementById('btn-speed').addEventListener('click', e => {
+      const steps = [1.0, 0.5, 1.5];
+      speed = steps[(steps.indexOf(speed) + 1) % steps.length];
+      e.target.textContent = speed.toFixed(1) + '×';
+    });
+
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        t += dt * speed;
+        const limit = loop ? LOOP_DUR : ACTIVE_DUR;
+        if (t >= limit) {
+          if (loop) t = 0;
+          else { t = ACTIVE_DUR; paused = true; updateUI(); }
+        }
+      }
+      ctx.clearRect(0, 0, W, H);
+      renderStage();
+      requestAnimationFrame(frame);
+    }
+
+    updateUI();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

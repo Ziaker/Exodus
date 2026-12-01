@@ -144,6 +144,8 @@ var grid: Array[String] = []
 var cell := Vector2i.ZERO
 var facing := 1
 var visited := {}
+## D-181: células que entraram na visão da câmera (cinza no automapa), mesmo sem ser pisadas.
+var map_seen := {}
 var busy := false
 var clash_count := 0
 var shake := 0.0
@@ -186,6 +188,70 @@ var hud: Control
 var party: Array = []
 var ui_font: SystemFont
 var ui_bold: SystemFont
+var main_pause_open := false
+var main_pause_index := 0
+var main_pause_control: Control = null
+var settings_overlay: SettingsOverlay = null
+var _settings_layer: CanvasLayer = null
+
+
+func _uses_base_pause() -> bool:
+	return true
+
+
+func open_settings_overlay() -> SettingsOverlay:
+	if settings_overlay != null and is_instance_valid(settings_overlay):
+		return settings_overlay
+	_settings_layer = CanvasLayer.new()
+	_settings_layer.layer = 120
+	add_child(_settings_layer)
+	settings_overlay = SettingsOverlay.new()
+	settings_overlay.closed.connect(func(_applied: bool) -> void:
+		settings_overlay = null
+		if _settings_layer != null and is_instance_valid(_settings_layer):
+			_settings_layer.queue_free()
+			_settings_layer = null
+		if hud != null:
+			hud.queue_redraw()
+		if main_pause_control != null:
+			main_pause_control.queue_redraw())
+	_settings_layer.add_child(settings_overlay)
+	return settings_overlay
+
+
+func toggle_main_pause() -> void:
+	if not _uses_base_pause():
+		return
+	if main_pause_open:
+		main_pause_open = false
+	elif not _is_modal_open() and not busy:
+		main_pause_open = true
+		main_pause_index = 0
+	if main_pause_control != null:
+		main_pause_control.visible = main_pause_open
+		main_pause_control.queue_redraw()
+	if hud != null:
+		hud.queue_redraw()
+
+
+func confirm_main_pause() -> String:
+	if not main_pause_open:
+		return ""
+	var opts := ["RESUME", "SETTINGS", "RETURN TO TITLE"]
+	var chosen := String(opts[clampi(main_pause_index, 0, opts.size() - 1)])
+	match chosen:
+		"RESUME":
+			toggle_main_pause()
+		"SETTINGS":
+			open_settings_overlay()
+		"RETURN TO TITLE":
+			main_pause_open = false
+			var fader := get_tree().root.get_node_or_null("SceneFader")
+			if fader != null:
+				fader.fade_to("res://scenes/title/Title.tscn")
+			else:
+				get_tree().change_scene_to_file("res://scenes/title/Title.tscn")
+	return chosen
 
 
 func _maze_rows() -> Array:
@@ -209,7 +275,8 @@ func _default_facing() -> int:
 
 
 func _is_modal_open() -> bool:
-	return dialogue != null and dialogue.is_open
+	return (dialogue != null and dialogue.is_open) or main_pause_open \
+			or (settings_overlay != null and is_instance_valid(settings_overlay) and settings_overlay.visible)
 
 
 func _draw_extra_hud() -> void:
@@ -322,6 +389,15 @@ func _build_ui() -> void:
 	dialogue.opened.connect(_on_dialogue_toggled)
 	dialogue.closed.connect(_on_dialogue_toggled)
 
+	main_pause_control = Control.new()
+	main_pause_control.name = "MainPauseOverlay"
+	main_pause_control.size = SCREEN
+	main_pause_control.z_index = 100
+	main_pause_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_pause_control.visible = false
+	main_pause_control.draw.connect(_draw_main_pause)
+	add_child(main_pause_control)
+
 
 func _add_overworld_filter() -> void:
 	# Capture the parallax and the transparent 3D viewport together, before the UI.
@@ -413,6 +489,36 @@ func _draw_hud() -> void:
 	for i in party.size():
 		_draw_status(party[i], _status_rect(i))
 	_draw_extra_hud()
+
+
+func _draw_pause_str(canvas: CanvasItem, value: String, x: float, baseline: float, color: Color, px: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var w := ui_bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var dx := x
+	if align == HORIZONTAL_ALIGNMENT_RIGHT:
+		dx = x - w
+	elif align == HORIZONTAL_ALIGNMENT_CENTER:
+		dx = x - w / 2.0
+	canvas.draw_string(ui_bold, Vector2(dx, baseline), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+
+
+func _draw_main_pause() -> void:
+	if not main_pause_open or not _uses_base_pause() or main_pause_control == null:
+		return
+	main_pause_control.draw_rect(Rect2(Vector2.ZERO, SCREEN), Color(0, 0, 0, 0.45))
+	var b := Rect2(238, 174, 340, 212)
+	main_pause_control.draw_rect(b, Color(0.05, 0.04, 0.06, 0.96))
+	main_pause_control.draw_rect(b, Color("d0aa64"), false, 1.5)
+	main_pause_control.draw_rect(b.grow(-3), Color(1, 1, 1, 0.22), false, 1.0)
+	var cx := b.get_center().x
+	_draw_pause_str(main_pause_control, "PAUSED — MAIN MODE", cx, b.position.y + 30, Color("f5e08e"), 14, HORIZONTAL_ALIGNMENT_CENTER)
+	var opts := ["RESUME", "SETTINGS", "RETURN TO TITLE"]
+	for i in opts.size():
+		var y := b.position.y + 72 + i * 38
+		var sel := i == main_pause_index
+		if sel:
+			main_pause_control.draw_rect(Rect2(b.position.x + 20, y - 16, b.size.x - 40, 28), Color(1, 1, 1, 0.16))
+		_draw_pause_str(main_pause_control, ("> " if sel else "  ") + opts[i], cx, y + 3, Color.WHITE if sel else INK, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	_draw_pause_str(main_pause_control, "Up/Down: select   Z: confirm   ESC: resume", cx, b.end.y - 14, Color(INK, 0.72), 10, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Janela de status do membro `i` (os modos podem ter mais de 2 membros: Survival, D-111).
@@ -521,21 +627,25 @@ const ENEMY_HEIGHT := 0.56
 ## e vê cada um deles avançar um tile quando dá um passo.
 func _build_enemy_sprites(world: Node3D) -> void:
 	for enemy in enemies.entries:
-		var tex: Texture2D = load(String(enemy.picture))
-		var sprite := Sprite3D.new()
-		sprite.name = "Enemy:" + String(enemy.id)
-		# Forma extraída do battler SMT, sem a arte colorida nem a moldura: só silhueta.
-		sprite.texture = tex
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.centered = true
-		# Escala uniforme para a altura fixa, em vez de um fator solto que
-		# ultrapassava a parede e deixava a figura flutuando.
-		var fit := ENEMY_HEIGHT / (float(tex.get_height()) * sprite.pixel_size)
-		sprite.scale = Vector3(fit, fit, fit)
-		var c: Vector2i = enemy.cell
-		sprite.position = _enemy_sprite_position(c)
-		world.add_child(sprite)
-		enemy_sprites[String(enemy.id)] = sprite
+		_add_enemy_sprite(world, enemy)
+
+
+func _add_enemy_sprite(world: Node3D, enemy: Dictionary) -> void:
+	var tex: Texture2D = load(String(enemy.picture))
+	var sprite := Sprite3D.new()
+	sprite.name = "Enemy:" + String(enemy.id)
+	# Forma extraída do battler SMT, sem a arte colorida nem a moldura: só silhueta.
+	sprite.texture = tex
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.centered = true
+	# Escala uniforme para a altura fixa, em vez de um fator solto que
+	# ultrapassava a parede e deixava a figura flutuando.
+	var fit := ENEMY_HEIGHT / (float(tex.get_height()) * sprite.pixel_size)
+	sprite.scale = Vector3(fit, fit, fit)
+	var c: Vector2i = enemy.cell
+	sprite.position = _enemy_sprite_position(c)
+	world.add_child(sprite)
+	enemy_sprites[String(enemy.id)] = sprite
 
 
 ## Centro da célula (os inimigos vivem no centro do corredor, nunca na borda da parede),
@@ -655,6 +765,8 @@ func _snap_to_state() -> void:
 
 func _map_cell(c: Vector2i) -> void:
 	visited[c] = true
+	map_seen[c] = true
+	_mark_visible_cells()
 	_update_npc_seen()
 	_update_enemy_seen()
 	if npc_picture != null:
@@ -695,6 +807,21 @@ func npc_cell_in_view(c: Vector2i) -> bool:
 		if is_wall(Vector2i(roundi(q.x), roundi(q.y))):
 			return false
 	return true
+
+
+## D-181: preenche o automapa com tudo que está dentro do enquadramento da câmera,
+## usando exatamente o mesmo teste de visão (frustum + raycast contra paredes) dos NPCs.
+func _mark_visible_cells() -> void:
+	if camera == null:
+		return
+	var radius := ceili(FAR_TILES)
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := cell + Vector2i(dx, dy)
+			if is_wall(c):
+				continue
+			if npc_cell_in_view(c):
+				map_seen[c] = true
 
 
 ## Células com a marca de NPC. Na célula do jogador a marca branca esconderia a seta
@@ -774,11 +901,16 @@ func _save_state() -> void:
 	for key in visited.keys():
 		var c: Vector2i = key
 		route.append([c.x, c.y])
+	var seen_route: Array = []
+	for key in map_seen.keys():
+		var c: Vector2i = key
+		seen_route.append([c.x, c.y])
 	Engine.set_meta(DUNGEON_STATE_META, {
 		"cell": [cell.x, cell.y],
 		"facing": facing,
 		"enemies": enemies.serialise(),
 		"visited": route,
+		"map_seen": seen_route,
 		"seen": enemies.seen.keys(),
 	})
 	Engine.set_meta(DUNGEON_RETURN_META, DUNGEON_SCENE)
@@ -798,6 +930,10 @@ func _restore_state() -> void:
 		var c: Array = item
 		if c.size() == 2:
 			visited[Vector2i(int(c[0]), int(c[1]))] = true
+	for item in saved.get("map_seen", []):
+		var c: Array = item
+		if c.size() == 2:
+			map_seen[Vector2i(int(c[0]), int(c[1]))] = true
 	for id in saved.get("seen", []):
 		enemies.seen[String(id)] = true
 
@@ -805,6 +941,8 @@ func _restore_state() -> void:
 # ---------------------------------------------------------------- entrada
 
 func _unhandled_input(event: InputEvent) -> void:
+	if settings_overlay != null and is_instance_valid(settings_overlay) and settings_overlay.visible:
+		return
 	if not (event is InputEventKey) or event.echo:
 		return
 	var k := event as InputEventKey
@@ -820,6 +958,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				_up_needs_release = true
 		get_viewport().set_input_as_handled()
 		return
+	if _uses_base_pause():
+		if main_pause_open:
+			match k.keycode:
+				KEY_UP, KEY_LEFT:
+					main_pause_index = posmod(main_pause_index - 1, 3)
+					main_pause_control.queue_redraw()
+				KEY_DOWN, KEY_RIGHT:
+					main_pause_index = posmod(main_pause_index + 1, 3)
+					main_pause_control.queue_redraw()
+				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+					confirm_main_pause()
+				KEY_X, KEY_ESCAPE:
+					toggle_main_pause()
+			get_viewport().set_input_as_handled()
+			return
+		elif k.keycode == KEY_ESCAPE:
+			toggle_main_pause()
+			get_viewport().set_input_as_handled()
+			return
 	match k.keycode:
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			talk()
@@ -984,6 +1141,11 @@ func _is_tweening() -> bool:
 
 # ---------------------------------------------------------------- automapa
 
+## Cor por cima de um tile explorado nos mapas (transparente = nenhuma). Os modos sobrescrevem.
+func _tile_tint(_m: Vector2i) -> Color:
+	return Color(0, 0, 0, 0)
+
+
 func _draw_automap() -> void:
 	# Mesma lógica de células do automapa do VX (9x9 de 16 px, jogador no centro),
 	# desenhada em P&B: não explorado = preto; explorado = cinza; paredes = linha branca;
@@ -1003,11 +1165,17 @@ func _draw_automap() -> void:
 				if pass_i == 0:
 					if visited.has(m):
 						automap.draw_rect(Rect2(p, Vector2(CELL_PX, CELL_PX)), Color(1, 1, 1, 0.22))
+					elif map_seen.has(m):
+						# D-181: visto na tela, mas nunca pisado — cinza mais fraco.
+						automap.draw_rect(Rect2(p, Vector2(CELL_PX, CELL_PX)), Color(1, 1, 1, 0.10))
+					if (visited.has(m) or map_seen.has(m)) and _tile_tint(m).a > 0.0:
+						automap.draw_rect(Rect2(p, Vector2(CELL_PX, CELL_PX)), _tile_tint(m))
 					automap.draw_rect(Rect2(p + Vector2(0.5, 0.5), Vector2(CELL_PX - 1, CELL_PX - 1)), Color(1, 1, 1, 0.08), false, 1)
-				elif visited.has(m):
+				elif visited.has(m) or map_seen.has(m):
+					var ink := 0.9 if visited.has(m) else 0.45
 					for d in 4:
 						if not _can_step(m, m + DIRS[d]):
-							automap.draw_line(p + ends[d][0], p + ends[d][1], Color(1, 1, 1, 0.9), 1)
+							automap.draw_line(p + ends[d][0], p + ends[d][1], Color(1, 1, 1, ink), 1)
 	for m in marked_cells():
 		automap.draw_texture(marker_tex, center + Vector2((m - cell) * CELL_PX))
 	# Inimigos vistos: pontos vermelhos com contorno escuro, distintos da marca P&B.

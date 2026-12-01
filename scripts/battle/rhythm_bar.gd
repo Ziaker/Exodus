@@ -22,12 +22,17 @@ var _beam_left: ColorRect
 var _point_zone: ColorRect
 var _beam_right: ColorRect
 var _point_half_width: float = BattleMath.POINT_HALF_WIDTH
+var _blast_half_width: float = BattleMath.BEAM_HALF_WIDTH
+var _ptr_px: int = BattleMath.DEFAULT_POINTER_PX
+var visual_style: StringName = &""
 var _chain_mode: bool = false
 ## Hit marks along the rail (fractions). One mark at the centre for every normal
 ## strike; Lunge uses two marks in one pass (creator 2026-11-23: 35% and 65%).
 var marks: Array[float] = [0.5]
 ## One result per mark, in order, filled by press() during the current pass.
 var results: Array[int] = []
+## Normalized positions + results recorded when pressing across multi-mark passes.
+var frozen_marks: Array[Dictionary] = []
 
 func _ready() -> void:
 	anchor_left = 0.0
@@ -76,20 +81,38 @@ func _make_zone(start_fraction: float, width_fraction: float, color: Color) -> C
 func _layout_zones() -> void:
 	var track_width := BAR_WIDTH - 20.0
 	var half := _point_half_width
-	var beam := BattleMath.BEAM_HALF_WIDTH
+	var beam := _effective_blast_half()
 	_beam_left.position.x = 10.0 + track_width * (0.5 - beam)
-	_beam_left.size.x = track_width * (beam - half)
+	_beam_left.size.x = maxf(0.0, track_width * (beam - half))
 	_point_zone.position.x = 10.0 + track_width * (0.5 - half)
 	_point_zone.size.x = track_width * half * 2.0
 	_beam_right.position.x = 10.0 + track_width * (0.5 + half)
-	_beam_right.size.x = track_width * (beam - half)
+	_beam_right.size.x = maxf(0.0, track_width * (beam - half))
 
 
-## D-034: AGI/SP change POINT width, not bar speed.
-func configure(point_half: float) -> void:
+func _effective_blast_half() -> float:
+	return BattleMath.clamp_blast_for_marks(_blast_half_width, marks, _point_half_width)
+
+
+func _rail_pixel_width() -> float:
+	return BAR_WIDTH - 20.0
+
+
+func _pointer_half_width() -> float:
+	return BattleMath.pointer_half_width(float(_ptr_px), _rail_pixel_width())
+
+
+## D-034 / D-222: AGI/SP/Zohar/Blind change POINT, BLAST, and pointer thickness, not bar speed.
+func configure(point_half: float, blast_half: float = BattleMath.BEAM_HALF_WIDTH,
+		new_ptr_px: int = BattleMath.DEFAULT_POINTER_PX) -> void:
 	_point_half_width = clampf(point_half,
-		BattleMath.POINT_MIN_HALF_WIDTH, BattleMath.POINT_MAX_HALF_WIDTH)
+		BattleMath.POINT_MIN_HALF_WIDTH * 0.5, BattleMath.BEAM_HALF_WIDTH * 0.9)
+	_blast_half_width = clampf(blast_half,
+		maxf(BattleMath.BLAST_MIN_HALF_WIDTH, _point_half_width + 0.015),
+		BattleMath.BLAST_MAX_HALF_WIDTH)
+	_ptr_px = clampi(new_ptr_px, BattleMath.MIN_POINTER_PX, BattleMath.MAX_POINTER_PX)
 	_layout_zones()
+	queue_redraw()
 
 
 func start(seconds: float) -> void:
@@ -124,7 +147,11 @@ func press() -> void:
 	var progress := clampf(_elapsed / maxf(duration, 0.001), 0.0, 1.0)
 	_skip_passed_marks(progress)
 	if results.size() < marks.size():
-		results.append(BattleMath.rhythm_zone_at(progress, marks[results.size()], _point_half_width))
+		var res := BattleMath.rhythm_zone_at(
+			progress, marks[results.size()], _point_half_width,
+			_effective_blast_half(), _pointer_half_width())
+		results.append(res)
+		frozen_marks.append({"pos": progress, "result": res})
 	if results.size() >= marks.size():
 		_finish(results[0])
 
@@ -140,6 +167,7 @@ func _skip_passed_marks(progress: float) -> void:
 func _begin(seconds: float) -> void:
 	duration = maxf(seconds, 0.05)
 	results.clear()
+	frozen_marks.clear()
 	_elapsed = 0.0
 	_running = true
 	_marker.position.x = 10.0
@@ -180,6 +208,7 @@ func _finish(result: int) -> void:
 	if _chain_mode:
 		# Same line stays visible; the next marker starts from the left again.
 		_elapsed = 0.0
+		frozen_marks.clear()
 		_marker.position.x = 10.0
 	else:
 		hide()

@@ -55,9 +55,8 @@ func install(pivot: Node3D, camera: Camera3D) -> void:
 	pivot.add_child(lamp)
 
 	var anchors: Array[Vector3] = []
-	for room: String in MAP.DATA.data.checkpoints:
-		var center := MAP.center(room)
-		anchors.append(Vector3(center.x, 3.1, center.y + 2.8))
+	# D-190 (criador 2026-11-29): a luz pendular existe em todas as salas.
+	anchors.assign(preload("res://scripts/survival/survival_walls.gd").lamp_anchors())
 	var rig := PENDULUM.new()
 	add_child(rig)
 	rig.install(anchors, camera, LAMP_COLOR)

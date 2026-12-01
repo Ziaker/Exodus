@@ -11,6 +11,12 @@ const LOCATION_NAME := "SURVIVAL ARENA"
 const REF_PICTURES := "res://Shin Megami Tensei VX The Genesis/Shin Megami Tensei The Genesis/Graphics/Pictures/"
 const BATTLERS_DIR := "res://assets/graphics/battlers/"
 const SILHOUETTES_DIR := "res://assets/generated/survival/"
+const SANCTUARY_TWINS := "sanctuary_twins"
+const SANCTUARY_TWINS_NAME := "ZAPHKIEL AND TZAPHKIEL"
+const SANCTUARY_TWIN_SPRITES := {
+	"zaphkiel": BATTLERS_DIR + "Herald Zaphkiel.png",
+	"tzaphkiel": BATTLERS_DIR + "Herald Tzaphkiel.png",
+}
 
 ## Pool de habilidades roguelike do modo: qualquer uma pode cair como recompensa.
 const SURVIVAL_SKILLS: Array[StringName] = [
@@ -80,22 +86,22 @@ const EVENT_DEFS := {
 		"text": "A starving altar. It will trade a relic for your blood."},
 	"spirit": {"name": "WANDERING SPIRIT", "picture": REF_PICTURES + "霊体♀.png",
 		"text": "A pale spirit offers rest, or a colder communion."},
-	"oracle": {"name": "HOODED ORACLE", "picture": REF_PICTURES + "神の使い.png",
+	"oracle": {"name": "HOODED ORACLE", "picture": REF_PICTURES + "P99_メシア01.png",
 		"text": "The oracle sells secrets and dares you to gamble your flesh."},
-	"merchant": {"name": "FROST MERCHANT", "picture": REF_PICTURES + "901-店員ジャックフロスト【1】.png",
+	"merchant": {"name": "FROST MERCHANT", "picture": BATTLERS_DIR + "Fairy Jack Frost.png",
 		"text": "Hee-ho! A wandering merchant with one rare relic."},
 	## D-143 (12.2 a 12.5): eventos novos. Figuras são placeholders do SMT VX (arte nova: criador).
 	"sarcophagus": {"name": "SEALED SARCOPHAGUS", "picture": REF_PICTURES + "I_if002a.png",
 		"text": "A sealed sarcophagus. Something sleeps inside: treasure, or a guardian."},
-	"dice": {"name": "BONE DICE", "picture": REF_PICTURES + "901-店員01.png",
+	"dice": {"name": "BONE DICE", "picture": REF_PICTURES + "P99_メシア01.png",
 		"text": "A gambler rattles dice carved from finger bones."},
 	"statue": {"name": "WEEPING STATUE", "picture": REF_PICTURES + "霊体♂.png",
 		"text": "A statue weeps blood. It asks for some of yours."},
-	"pilgrim": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "神の使い.png",
+	"pilgrim": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "P99_メシア01.png",
 		"text": "A starving pilgrim begs for something to eat. He swears to repay you below."},
-	"pilgrim_return": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "神の使い.png",
+	"pilgrim_return": {"name": "FALLEN PILGRIM", "picture": REF_PICTURES + "P99_メシア01.png",
 		"text": "The pilgrim you fed waits here. He keeps his word."},
-	"wanderer": {"name": "WANDERING MERCHANT", "picture": REF_PICTURES + "901-店員02.png",
+	"wanderer": {"name": "WANDERING MERCHANT", "picture": REF_PICTURES + "P99_メシア01.png",
 		"text": "A merchant who never stays long. One purchase, and he is gone."},
 }
 ## D-143 (3.5): figura placeholder do mímico na batalha (arte nova: criador).
@@ -151,11 +157,37 @@ const NPCS := [
 		"cell": Vector2i(12, 9),
 		"picture": REF_PICTURES + "P99_メシア01.png",
 		"name": "SANCTUARY KEEPER",
-		"pages": ["Welcome to the Survival Arena. Rest or stock up before facing the 35 demons."],
+		"pages": ["Welcome to the Survival Arena. Rest or stock up before facing the 34 demons."],
 	},
 ]
 
-## 35 demônios de SMT com sprites reais, status distintos e habilidades placeholder distintas.
+## D-193: Anúbis vira personagem (SP 150 = HP+EN+ES+ATK+MAK+DEF+MEF+AGI; ES = 2×EN).
+const ANUBIS_BASE := {
+	"max_hp": 36, "max_en": 24, "atk": 6, "mak": 12, "defense": 7, "mef": 10, "agi": 7,
+}
+## D-202 (criador 2026-11-29): WEAKEN fica; MEND sai; entram SEGER e MEKHAT.
+const ANUBIS_SKILLS := ["weaken", "seger", "mekhat", "ak"]
+## D-205 (criador 2026-11-29): o personagem principal da run é escolhido na tela de escolha.
+const HEROES := ["fallen", "anpu"]
+## D-205: o Fallen que entra no grupo numa run do Anpu (SP 88; os 15 pontos a mais em ATK).
+const FALLEN_ALLY_BASE := {"max_hp": 26, "max_en": 12, "atk": 22, "mak": 7, "defense": 6, "mef": 6, "agi": 9}
+const FALLEN_PICTURE := BATTLERS_DIR + "Haunt Sanni Yaka.png"
+## D-205: estilo dele em AUTO (nunca tenta ABSORB).
+const FALLEN_ALLY_TEMPERAMENT := "brute"
+
+## D-193: saíram dos inimigos. Só existem para a partição dos estratos não mudar e para saves antigos.
+const RETIRED_DEMONS := [
+	{
+		"id": "anubis", "name": "ANUBIS", "tier": 2, "macca": 40,
+		"picture": BATTLERS_DIR + "Avatar Anubis.png",
+		"silhouette": SILHOUETTES_DIR + "anubis.png",
+		"cell": Vector2i(7, 13),
+		"stats": {"max_hp": 34, "max_en": 14, "atk": 8, "mak": 7, "defense": 8, "mef": 7, "agi": 8},
+		"skills": [&"weaken", &"mend"],
+	},
+]
+
+## 34 demônios de SMT com sprites reais, status distintos e habilidades placeholder distintas.
 const DEMONS := [
 	{
 		"id": "pixie", "name": "PIXIE", "tier": 1, "macca": 25,
@@ -204,14 +236,6 @@ const DEMONS := [
 		"cell": Vector2i(17, 7),
 		"stats": {"max_hp": 28, "max_en": 12, "atk": 8, "mak": 6, "defense": 6, "mef": 6, "agi": 12},
 		"skills": [&"mark_of_sun", &"mazz_bite"],
-	},
-	{
-		"id": "anubis", "name": "ANUBIS", "tier": 2, "macca": 40,
-		"picture": BATTLERS_DIR + "Avatar Anubis.png",
-		"silhouette": SILHOUETTES_DIR + "anubis.png",
-		"cell": Vector2i(7, 13),
-		"stats": {"max_hp": 34, "max_en": 14, "atk": 8, "mak": 7, "defense": 8, "mef": 7, "agi": 8},
-		"skills": [&"weaken", &"mend"],
 	},
 	{
 		"id": "chimera", "name": "CHIMERA", "tier": 2, "macca": 40,
@@ -451,15 +475,86 @@ static func species_of(id: String) -> String:
 
 static func demon_by_id(id: String) -> Dictionary:
 	var sp := species_of(id)
+	if SANCTUARY_TWIN_SPRITES.has(sp):
+		var twin := demon_by_id("incubus").duplicate(true)
+		twin.merge({"id": sp, "name": sp.to_upper(), "picture": SANCTUARY_TWIN_SPRITES[sp]}, true)
+		return twin
 	if is_floater_eye_id(sp):
 		return floater_eye_def()
+	if is_ghoul_id(sp):
+		return ghoul_def(sp)
 	for entry in DEMONS:
+		if String(entry.id) == sp:
+			return entry
+	for entry in RETIRED_DEMONS:
 		if String(entry.id) == sp:
 			return entry
 	for entry in human_defs():
 		if String(entry.id) == sp:
 			return entry
 	return {}
+
+
+# ------------------------------------------------------------------ D-189 ghouls
+
+## D-189 (criador 2026-11-29): caçadores da Necrópole, "40% a menos" que um demônio comum, só
+## ataque comum, só absorvíveis. Figuras Haunt Ghoul e Undead Zombie em silhueta azul escura.
+const GHOULS := {
+	"haunt_ghoul": {"name": "HAUNT GHOUL", "battler": "res://assets/graphics/battlers/Haunt Ghoul.png"},
+	"undead_zombie": {"name": "UNDEAD ZOMBIE", "battler": "res://assets/graphics/battlers/Undead Zombie.png"},
+}
+const GHOUL_SHARE := 0.60
+const GHOUL_STRATUM := 1
+## Parte do HP e do EN máximos que cura quem derrota um ghoul.
+const GHOUL_HEAL := 0.25
+
+
+static func is_ghoul_id(id: String) -> bool:
+	return GHOULS.has(species_of(id))
+
+
+## O "demônio comum" da Necrópole: a média dos demônios do estrato 1 fora o guardião.
+static func ghoul_common_stats() -> Dictionary:
+	var sum := {}
+	var count := 0
+	for id in SurvivalStrata.ids_for(GHOUL_STRATUM):
+		if SurvivalStrata.is_warden(id):
+			continue
+		var stats: Dictionary = demon_by_id(id).stats
+		for key in stats:
+			sum[key] = int(sum.get(key, 0)) + int(stats[key])
+		count += 1
+	for key in sum:
+		sum[key] = int(round(float(sum[key]) / float(count)))
+	return sum
+
+
+static func ghoul_def(species: String) -> Dictionary:
+	var stats := ghoul_common_stats()
+	for key in stats:
+		stats[key] = maxi(1, int(round(float(stats[key]) * GHOUL_SHARE)))
+	return {
+		"id": species, "name": String(GHOULS[species].name), "tier": 1, "macca": 0,
+		"picture": String(GHOULS[species].battler), "silhouette": SILHOUETTES_DIR + species + ".png",
+		"stats": stats, "skills": [], "ghoul": true,
+	}
+
+
+## Ficha na luta: o demônio comum acompanha o herói (D-101), ganha o HP do OMEN como os outros e
+## só então perde os 40%.
+static func ghoul_battle_stats(hero_sp: int, omen: int) -> UnitStats:
+	var common := ghoul_common_stats()
+	var stats := UnitStats.new()
+	for key in common:
+		stats.set(key, int(common[key]))
+	var par := SurvivalStrata.par_sp(GHOUL_STRATUM)
+	follow_hero(stats, foe_reference_sp(hero_sp, par), par)
+	if omen >= 1:
+		stats.max_hp = int(round(float(stats.max_hp) * 1.15))
+	for key in common:
+		var value := int(stats.get(key))
+		stats.set(key, 0 if value == 0 else maxi(1, int(round(float(value) * GHOUL_SHARE))))
+	return stats
 
 
 # ------------------------------------------------------------------ D-129 Floater Eyes
@@ -495,8 +590,13 @@ static func floater_eye_def() -> Dictionary:
 
 
 ## Quantos Floater Eyes voam junto deste inimigo na dungeon (0, 1 ou 2).
-## Determinístico pela semente + id; 35% de chance, 50/50 entre 1 e 2 olhos. Guardiões nunca têm.
-static func floater_eye_count(seed: int, id: String) -> int:
+## D-181 (criador 2026-11-28): gimmick EXCLUSIVO do Estrato 2 — nos demais estratos
+## devolve 0. Determinístico pela semente + id; 35% de chance, 50/50 entre 1 e 2 olhos.
+## Guardiões nunca têm.
+static func floater_eye_count(seed: int, id: String, stratum: int = 0) -> int:
+	var st := stratum if stratum > 0 else SurvivalStrata.stratum_of(id)
+	if st != 2:
+		return 0
 	if seed < 0 or id.is_empty() or is_floater_eye_id(id) or SurvivalStrata.is_warden(id):
 		return 0
 	# D-143 (7): o demônio tesouro anda e luta sozinho.
@@ -515,6 +615,37 @@ static func floater_eye_count(seed: int, id: String) -> int:
 ## nem nada"). Humanos não se juntam a mazikim, rezam com PP como a Yoch (sem EN), usam PRAY, SANVERIM,
 ## NECHAMAH e CHEREV (id interno cherav) e NÃO podem ser absorvidos. Arte: o modelo de NPC humano do jogo (P15).
 const HUMAN_COUNT := 3
+## D-195 (criador 2026-11-29): NPC nunca aparece cortado (sempre a figura inteira) e todo NPC
+## humano que não é inimigo parece cultista ou ser antigo. São as figuras que o criador escolheu.
+const CULTIST_FILES := [
+	"P00-TEST02.png", "P03-L03.png", "P06-H01.png", "P25.png",
+	"P99_if魔界人1.png", "P99_if魔界人5.png", "P99_if魔界人6.PNG", "P99_メシア01.png",
+	"P99_メシア02.png", "P99_メシア04.png", "P99_メシア05.png", "P99_メシア06.png",
+	"P99_メシア07.png", "P99_一般♀12.png", "P99_一般♂15.png", "P99_一般♂17.png",
+	"P99_一般♂20.png", "P99_魔界♂01a.png", "P99_魔界♂01b.png", "P99_魔界♂02a.png",
+	"P99_魔界♂02b.png", "P99_魔界♂03a.png", "P99_魔界♂03b.png", "P99_魔界♂04.png",
+]
+## Eventos cujo personagem é uma pessoa; o peregrino e a volta dele são a mesma.
+const CULTIST_EVENTS := {"oracle": "oracle", "pilgrim": "pilgrim", "pilgrim_return": "pilgrim",
+	"dice": "dice", "wanderer": "wanderer"}
+## Figuras inteiras dos eventos que não são gente (espíritos, criatura do altar, sarcófago).
+const OTHER_NPC_FILES := ["霊体♀.png", "霊体♂.png", "生贄01.png", "I_if002a.png"]
+
+
+static func cultist_picture(seed: int, who: String) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (absi(seed) * 1597 + absi(who.hash()) * 31 + 158) % 2147483647
+	rng.randf()
+	return REF_PICTURES + String(CULTIST_FILES[rng.randi_range(0, CULTIST_FILES.size() - 1)])
+
+
+## A figura do personagem de um evento nesta semente.
+static func event_picture(seed: int, kind: String) -> String:
+	if CULTIST_EVENTS.has(kind):
+		return cultist_picture(seed, String(CULTIST_EVENTS[kind]))
+	return String(EVENT_DEFS[kind].picture)
+
+
 ## Modelos de NPC humano do jogo (SMT VX, Pictures): P15 é o "[PLACEHOLDER] HUMAN" do teste de dungeon,
 ## P10 a mulher de uniforme azul e P19 o homem de terno vermelho. Só mazikim são silhuetas: humanos usam a
 ## própria arte colorida, na batalha e no mapa (o grupo no mapa mostra o P15).
@@ -608,21 +739,22 @@ static func demon_cells(seed: int) -> Array[Vector2i]:
 
 ## D-066 + Fase 1: todos os encontros do estrato (os 7 demônios + grupo humano base +
 ## patrulhas extras distribuídas pelas zonas/salas para povoar o dungeon crawler).
-static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
-	var lay := SurvivalStrata.layout(seed, stratum)
+static func stratum_enemy_defs(seed: int, stratum: int, authored_second := false) -> Array:
+	var lay := SurvivalStrata.layout(seed, stratum, authored_second)
 	var cells: Dictionary = lay.demons
 	var out: Array = []
 	for id in SurvivalStrata.ids_for(stratum):
 		var entry := demon_by_id(id)
 		var is_w := SurvivalStrata.warden_of(stratum) == id
+		var twins := is_w and stratum == 2 and authored_second
 		out.append({
 			"id": id,
 			"species": id,
-			"name": String(entry.name),
+			"name": SANCTUARY_TWINS_NAME if twins else String(entry.name),
 			"cell": cells[id],
-			"picture": String(entry.silhouette),
+			"picture": SANCTUARY_TWIN_SPRITES.zaphkiel if twins else String(entry.silhouette),
 			"warden": is_w,
-			"floater_eyes": 0 if is_w else floater_eye_count(seed, id),
+			"floater_eyes": 0 if is_w else floater_eye_count(seed, id, stratum),
 			## D-143 (7): demônio tesouro (contorno dourado no mapa).
 			"treasure": SurvivalFortune.is_treasure(seed, id),
 		})
@@ -636,7 +768,7 @@ static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
 		"cell": cells[group_id],
 		"picture": String(group.picture),
 		"warden": false,
-		"floater_eyes": floater_eye_count(seed, group_id),
+		"floater_eyes": floater_eye_count(seed, group_id, stratum),
 	})
 	for extra in lay.get("extra_demons", []):
 		var inst_id := String(extra.id)
@@ -652,7 +784,7 @@ static func stratum_enemy_defs(seed: int, stratum: int) -> Array:
 			"cell": extra.cell,
 			"picture": pic,
 			"warden": false,
-			"floater_eyes": floater_eye_count(seed, inst_id),
+			"floater_eyes": floater_eye_count(seed, inst_id, stratum),
 		})
 	return out
 
@@ -681,12 +813,15 @@ static func daily_seed() -> int:
 ## Elite é determinístico por semente + id: mesmo seed, mesmo demônio elite.
 ## Guardiões nunca são elites (já têm o próprio reforço, D-066). OMEN 3 sobe a chance.
 static func is_elite(seed: int, id: String, omen: int = 0) -> bool:
-	if SurvivalStrata.is_warden(id) or is_human_id(id) or is_floater_eye_id(id):
+	if SurvivalStrata.is_warden(id) or is_human_id(id) or is_floater_eye_id(id) or is_ghoul_id(id):
 		return false
 	# D-143: sarcófago e mímico lutam sempre como elite; o demônio tesouro nunca é elite.
 	var tag := SurvivalFortune.tag_of(id)
 	if tag == SurvivalFortune.ELITE_TAG or tag == SurvivalFortune.MIMIC_TAG:
 		return true
+	# D-194: o que sai de um posto é um demônio comum.
+	if tag.begins_with("@post"):
+		return false
 	if SurvivalFortune.is_treasure(seed, id):
 		return false
 	var rng := RandomNumberGenerator.new()
@@ -711,8 +846,22 @@ static func elite_affix(seed: int, id: String) -> String:
 ## inimigo nunca cai abaixo de metade do próprio SP nem de 1 em cada atributo (EN fica em 0 se era 0).
 static func follow_hero(stats: UnitStats, hero_sp: int, par_sp: int) -> void:
 	var own := stats.sp_value()
-	var target := maxi(own / 2, own + hero_sp - par_sp)
-	if target == own: return
+	match_sp(stats, maxi(own / 2, own + hero_sp - par_sp))
+
+
+## O SP do principal que um inimigo comum "enxerga" (o argumento de `follow_hero`). D-208 (criador
+## 2026-11-30): na run do Anpu só conta o que ele cresceu desde o início; na do Fallen, o SP dele (D-101).
+static func foe_reference_sp(hero_sp: int, par_sp: int) -> int:
+	if not SurvivalState.anpu_run():
+		return hero_sp
+	return par_sp + hero_sp - SurvivalState.hero_start_sp()
+
+
+## Leva a ficha ao SP `target`, repartido pelos sete atributos na proporção que ela já tem (EN fica em
+## 0 se era 0). D-208: é o que dá ao elite o exato SP do principal.
+static func match_sp(stats: UnitStats, target: int) -> void:
+	var own := stats.sp_value()
+	if own <= 0 or target == own: return
 	var keys := ["max_hp", "max_en", "atk", "mak", "defense", "mef", "agi"]
 	var scale := float(target) / float(own)
 	for k in keys:
@@ -812,6 +961,10 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 				h_out.append(FLOATER_EYE_ID)
 			return h_out
 		return units
+	# D-189: o ghoul luta sozinho (com o inimigo que ele estiver combatendo, somado na batalha).
+	if is_ghoul_id(sp):
+		var alone: Array[String] = [sp]
+		return alone
 	var found := -1
 	for i in DEMONS.size():
 		if String(DEMONS[i].id) == sp:
@@ -843,6 +996,14 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 		if out.size() >= count:
 			break
 		var pick: String = mates[(start + step * 3) % mates.size()]
+		if pick == sp or out.has(pick) or defeated.has(pick) or SurvivalStrata.is_warden(pick):
+			continue
+		out.append(pick)
+	# D-193: num estrato de 6 o passo de 3 só alcança um colega; completa em ordem.
+	for step in range(1, mates.size()):
+		if out.size() >= count:
+			break
+		var pick: String = mates[(start + step) % mates.size()]
 		if pick == sp or out.has(pick) or defeated.has(pick) or SurvivalStrata.is_warden(pick):
 			continue
 		out.append(pick)

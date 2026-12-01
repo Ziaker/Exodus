@@ -103,11 +103,11 @@ const DEFS := {
 	&"weaken": {"name": "WEAKEN", "acts": 1, "en": 10, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
 		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5], "zahav_to": &"weakenen",
 		"fx": {"no_damage": true, "weaken_mef_base": 5, "weaken_mak_ratio": 0.5, "dispellable": true},
-		"info": "WEAKEN 1 ACT / 10 EN (STAT, 1T): lowers the foe's MEF by 5 (+50% of your MAK) until the end of the battle; stacks up to -50% of its base MEF; dispellable."},
+		"info": "WEAKEN 1 ACT / 10 EN (STAT, 1T): lowers the foe's MEF by 5 (+50% of your MAK) until the end of the battle; every use stacks (MEF never under 1); dispellable."},
 	&"weakenen": {"name": "WEAKENEN", "acts": 2, "en": 15, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
 		"cat": "STAT", "targets": "2T", "power": 0, "marks": [0.35, 0.65], "dual": true, "zahav": true, "zahav_of": &"weaken",
 		"fx": {"no_damage": true, "weaken_mef_base": 10, "weaken_mak_base": 10, "weaken_mak_ratio": 0.5, "dispellable": true},
-		"info": "WEAKENEN (ZAHAV) 2 ACT / 15 EN (STAT, 2T): lowers MAK and MEF of two distinct foes by 10 (+50% of your MAK) until the end of the battle; stacks up to -50%; dispellable."},
+		"info": "WEAKENEN (ZAHAV) 2 ACT / 15 EN (STAT, 2T): lowers MAK and MEF of two distinct foes by 10 (+50% of your MAK) until the end of the battle; every use stacks (never under 1); dispellable."},
 	&"mark_of_sun": {"name": "MARK OF SUN", "acts": 4, "en": 20, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
 		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5],
 		"fx": {"no_damage": true, "mark_of_sun_hits": 3, "mark_of_sun_magi": 20, "mark_of_sun_min": 5, "dispellable": true},
@@ -169,6 +169,20 @@ const DEFS := {
 	&"aegis_iris": {"name": "AEGIS IRIS", "acts": 1, "en": 8, "hp": 0, "pp": 0, "kind": "buff",
 		"fx": {"ally_only": true, "status_shield": true},
 		"info": "AEGIS IRIS 1 ACT / 8 EN: shields an ally from status conditions for 1 full round."},
+	# D-202 (criador 2026-11-29): magias do Anpu, arte egípcia 2D (AnimalEgyptianFX). SEGER usa a barra como o
+	# WEAKEN; "calm": sem dano, o alvo não pisca nem treme.
+	&"seger": {"name": "SEGER", "acts": 2, "en": 10, "hp": 0, "egyptian": true, "pp": 0, "kind": "strike",
+		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5],
+		"fx": {"no_damage": true, "calm": true, "status": "silence", "rounds": 1},
+		"info": "SEGER 2 ACT / 10 EN (STAT, 1T): silences the foe until the end of the round (no magic, STAT, healing, support or prayers); a spell already declared is cancelled and its cost is lost."},
+	# D-204 (criador 2026-11-29): AK acerta direto (sem barra); sem dano, o alvo não pisca nem treme.
+	&"ak": {"name": "AK", "acts": 2, "en": 15, "hp": 0, "egyptian": true, "pp": 0, "kind": "strike",
+		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5],
+		"fx": {"no_damage": true, "calm": true, "direct": true, "venom": 3},
+		"info": "AK 2 ACT / 15 EN (STAT, 1T): never misses; SLOW until the end of the round and 3 VENOM stacks (1 damage per stack after every action)."},
+	&"mekhat": {"name": "MEKHAT", "acts": 3, "en": 0, "hp": 0, "egyptian": true, "pp": 0, "kind": "buff",
+		"cat": "STAT", "targets": "1T", "fx": {"ally_only": true, "mekhat": true},
+		"info": "MEKHAT 3 ACT / 0 EN (STAT, 1T): on one ally, the highest of ATK, MAK, DEF and MEF levels the weaker side until the end of the next round; later buffs are not followed."},
 }
 
 ## Creator 2026-11-23: the current first-fight enemies keep their attributes and get the
@@ -199,6 +213,18 @@ static func is_immediate(skill: StringName) -> bool:
 	return bool(def(skill).get("immediate", false))
 
 
+static func blast_mult(skill: StringName) -> float:
+	if skill == &"":
+		return 1.0
+	return float(def(skill).get("blast_mult", 1.0))
+
+
+static func pointer_px_bonus(skill: StringName) -> int:
+	if skill == &"":
+		return 0
+	return int(def(skill).get("pointer_px_bonus", 0))
+
+
 ## Bar seconds after HIGH SPEED (the base seconds when the attack is not HIGH SPEED).
 static func bar_seconds(seconds: float, high_speed: bool) -> float:
 	return seconds / HIGH_SPEED_FACTOR if high_speed else seconds
@@ -225,12 +251,74 @@ static func migrate_ids(skills: Array) -> Array:
 	return result
 
 
+## D-218: custos/poder efetivos das magias aprendidas/upgrades do Anpu no Survival.
+## O dicionário é injetado só pela batalha do Survival e limpo ao sair dela, de modo
+## que a campanha continua usando DEFS puro.
+static var _survival_upgrades: Dictionary = {}
+
+
+static func set_survival_upgrades(upgrades: Dictionary) -> void:
+	_survival_upgrades = upgrades.duplicate(true)
+
+
+static func clear_survival_upgrades() -> void:
+	_survival_upgrades = {}
+
+
 static func def(skill: StringName) -> Dictionary:
+	var d: Dictionary = {}
 	if DEFS.has(skill):
-		return DEFS[skill]
+		d = DEFS[skill]
+	elif PrayerBook.is_prayer(skill):
+		d = PrayerBook.as_skill_def(skill)
+	else:
+		return {}
+	if _survival_upgrades.is_empty():
+		return d
+	var raw: Variant = _survival_upgrades.get(String(skill), null)
+	if not (raw is Dictionary):
+		return d
+	var up: Dictionary = raw as Dictionary
+	var out := d.duplicate(true)
+	var bonus := maxi(0, int(up.get("power", 0)))
+	if bonus > 0 and int(out.get("power", 0)) > 0:
+		out["power"] = int(out.power) + bonus
+	var en_cut := maxi(0, int(up.get("en", 0)))
+	if en_cut > 0 and int(out.get("en", 0)) > 0:
+		out["en"] = maxi(1, int(out.en) - en_cut)
+	var act_cut := maxi(0, int(up.get("act", 0)))
+	if act_cut > 0 and int(out.get("acts", 1)) > 0:
+		out["acts"] = maxi(1, int(out.acts) - act_cut)
+	return out
+
+
+## D-218: só o bônus de dano é exclusivo das magias que causam dano.
+static func deals_damage(skill: StringName) -> bool:
+	var d: Dictionary = DEFS.get(skill, {})
+	if d.is_empty():
+		return false
+	var fx: Dictionary = d.get("fx", {})
+	if bool(fx.get("no_damage", false)):
+		return false
+	if int(d.get("power", 0)) > 0:
+		return true
+	for p in d.get("powers", []):
+		if int(p) > 0:
+			return true
+	return false
+
+
+## D-202 SEGER: o silenciado só ataca e usa golpes físicos; magia, STAT, cura, apoio e prece ficam proibidos.
+static func blocked_by_silence(skill: StringName) -> bool:
+	if skill == &"":
+		return false
 	if PrayerBook.is_prayer(skill):
-		return PrayerBook.as_skill_def(skill)
-	return {}
+		return true
+	var d := def(skill)
+	if d.is_empty():
+		return false
+	return not (String(d.get("kind", "")) == "strike" and not bool(d.get("magic", false)) \
+			and not (String(d.get("cat", "")) in ["STAT", "MAGI"]))
 
 
 static func display_name(skill: StringName) -> String:

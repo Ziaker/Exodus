@@ -213,9 +213,17 @@ func _use_item(b: Control, item: String, target_index: int) -> bool:
 	if not await _wait_mode(b, "item"):
 		return false
 	b.submit_item(b.item_ids.find(item))
-	if not await _wait_mode(b, "target"):
-		return false
-	b.submit_target(target_index)
+	# D-182: um único inimigo vivo é alvo automático; com mais de um, o menu de alvo abre.
+	var asked := false
+	for _i in 60:
+		if b.hud.mode == "target":
+			asked = true
+			break
+		if b.hud.mode in ["plan", "continue"]:
+			break
+		await process_frame
+	if asked:
+		b.submit_target(target_index)
 	for _i in 30:
 		await process_frame
 	return true
@@ -328,6 +336,7 @@ func _world_instance() -> Node:
 func _world() -> void:
 	SurvivalState.reset()
 	SurvivalState.patch({"seed": 4321, "stratum": 2, "cell": [12, 10], "macca": 1000})
+	preload("res://tests/survival_population.gd").fill() # D-188
 	var w := await _world_instance()
 	_check(w.grid == SurvivalStrata.maze(4321, 2), "Stratum 2 uses its generated maze")
 	var expected_s2 := SurvivalData.stratum_enemy_defs(4321, 2).size()

@@ -5,11 +5,15 @@ extends RefCounted
 ## nomes das 5 zonas da Necrópole Saturnina e pathfinding BFS curto para perseguição.
 
 const NECROPOLE := preload("res://scripts/survival/necropole_map.gd")
+const GILDED_MAW := preload("res://scripts/survival/the_gilded_maw_map.gd")
 
-const NECROPOLE_CHESTS := 14
+## D-181 (criador 2026-11-28): +50% de baús (14→21 na Necrópole, 7→11 nos labirintos),
+## nunca em intersecções (grau >= 3). Nos mapas com salas vale a D-186 (`survival_rooms.gd`).
+const NECROPOLE_CHESTS := 21
 const NECROPOLE_RARE_CHESTS := 3
-const MAZE_CHESTS := 7
+const MAZE_CHESTS := 11
 const MAZE_RARE_CHESTS := 2
+const CHEST_MAX_DEGREE := 2
 
 const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 
@@ -66,7 +70,7 @@ static func necropole_zone_of(cell: Vector2i) -> Dictionary:
 
 ## Célula livre mais próxima de `origin` (por BFS respeitando bordas fechadas), fora de `occupied` e `safe`.
 static func _nearest_free(origin: Vector2i, rows: Array, stratum: int, occupied: Dictionary,
-		safe: Rect2i, max_depth: int = 12, allow_origin: bool = true, accepts: Callable = Callable()) -> Vector2i:
+		safe: Rect2i, max_depth: int, allow_origin: bool, accepts: Callable, authored_second: bool) -> Vector2i:
 	if allow_origin and SurvivalStrata.is_floor(rows, origin) and not occupied.has(origin) and not safe.has_point(origin) \
 			and (not accepts.is_valid() or accepts.call(origin)):
 		return origin
@@ -83,7 +87,7 @@ static func _nearest_free(origin: Vector2i, rows: Array, stratum: int, occupied:
 			var n: Vector2i = cur + d
 			if seen.has(n):
 				continue
-			if not SurvivalStrata.is_floor(rows, n) or not SurvivalStrata.edge_is_open(cur, n, stratum):
+			if not SurvivalStrata.is_floor(rows, n) or not SurvivalStrata.edge_is_open(cur, n, stratum, authored_second):
 				continue
 			seen[n] = depth + 1
 			if not occupied.has(n) and not safe.has_point(n) and (not accepts.is_valid() or accepts.call(n)):
@@ -92,21 +96,21 @@ static func _nearest_free(origin: Vector2i, rows: Array, stratum: int, occupied:
 	return Vector2i(-1, -1)
 
 
-static func _open_degree(c: Vector2i, rows: Array, stratum: int) -> int:
+static func _open_degree(c: Vector2i, rows: Array, stratum: int, authored_second: bool) -> int:
 	var deg := 0
 	for d in DIRS:
 		var n: Vector2i = c + d
-		if SurvivalStrata.is_floor(rows, n) and SurvivalStrata.edge_is_open(c, n, stratum):
+		if SurvivalStrata.is_floor(rows, n) and SurvivalStrata.edge_is_open(c, n, stratum, authored_second):
 			deg += 1
 	return deg
 
 
 ## Remover um piso do caminho é seguro se os vizinhos restantes ainda se alcançam.
-static func _can_place_stairs(at: Vector2i, rows: Array, stratum: int, other_stair: Vector2i) -> bool:
+static func _can_place_stairs(at: Vector2i, rows: Array, stratum: int, other_stair: Vector2i, authored_second: bool) -> bool:
 	var neighbors: Array[Vector2i] = []
 	for direction in DIRS:
 		var next: Vector2i = at + direction
-		if next != other_stair and SurvivalStrata.is_floor(rows, next) and SurvivalStrata.edge_is_open(at, next, stratum):
+		if next != other_stair and SurvivalStrata.is_floor(rows, next) and SurvivalStrata.edge_is_open(at, next, stratum, authored_second):
 			neighbors.append(next)
 	if neighbors.size() <= 1:
 		return not neighbors.is_empty()
@@ -119,7 +123,7 @@ static func _can_place_stairs(at: Vector2i, rows: Array, stratum: int, other_sta
 		i += 1
 		for direction in DIRS:
 			var next: Vector2i = current + direction
-			if seen.has(next) or not SurvivalStrata.is_floor(rows, next) or not SurvivalStrata.edge_is_open(current, next, stratum):
+			if seen.has(next) or not SurvivalStrata.is_floor(rows, next) or not SurvivalStrata.edge_is_open(current, next, stratum, authored_second):
 				continue
 			seen[next] = true
 			neighbors.erase(next)
@@ -130,9 +134,10 @@ static func _can_place_stairs(at: Vector2i, rows: Array, stratum: int, other_sta
 ## Gera escada de descida, waystones/checkpoints e baús (normais e raros) sem colidir com `occupied`.
 ## Atualiza `occupied` com todas as células reservadas.
 static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
-		occupied: Dictionary, warden_cell: Vector2i) -> Dictionary:
-	var safe := SurvivalStrata.sanctuary_zone(stratum)
-	var start := SurvivalStrata.entrance(stratum)
+		occupied: Dictionary, warden_cell: Vector2i, authored_second := false,
+		rooms: RefCounted = null) -> Dictionary:
+	var safe := SurvivalStrata.sanctuary_zone(stratum, authored_second)
+	var start := SurvivalStrata.entrance(stratum, authored_second)
 
 	var return_stairs := {}
 	var return_cell := Vector2i(-1, -1)
@@ -141,8 +146,8 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 		for direction in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT]:
 			var candidate: Vector2i = start + direction
 			if not occupied.has(candidate) and SurvivalStrata.is_floor(rows, candidate) \
-					and SurvivalStrata.edge_is_open(start, candidate, stratum) \
-					and _can_place_stairs(candidate, rows, stratum, return_cell):
+					and SurvivalStrata.edge_is_open(start, candidate, stratum, authored_second) \
+					and _can_place_stairs(candidate, rows, stratum, return_cell, authored_second):
 				return_cell = candidate
 				occupied[return_cell] = true
 				return_stairs = {"id": "s%d_stairs_return" % stratum, "kind": "stairs",
@@ -150,74 +155,83 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 				break
 
 	# A escada fica perto do Guardião sem cortar a rota no labirinto.
-	var can_place := func(at: Vector2i) -> bool: return _can_place_stairs(at, rows, stratum, return_cell)
-	var stairs_cell := _nearest_free(warden_cell, rows, stratum, occupied, safe, dist.size(), false, can_place)
+	var can_place := func(at: Vector2i) -> bool: return (rooms == null or rooms.fits(at)) \
+			and _can_place_stairs(at, rows, stratum, return_cell, authored_second)
+	var stairs_cell := _nearest_free(warden_cell, rows, stratum, occupied, safe, dist.size(), false, can_place, authored_second)
 	var stairs := {}
 	if stairs_cell != Vector2i(-1, -1):
 		occupied[stairs_cell] = true
+		if rooms != null:
+			rooms.claim(stairs_cell)
 		stairs = {"id": "s%d_stairs" % stratum, "kind": "stairs", "cell": stairs_cell,
 			"name": "DESCENDING STAIRS"}
 
-	# 2) Waystones / Checkpoints de viagem rápida.
+	# 2) Waystones. D-183 (criador 2026-11-28): sempre 1 dentro do santuário; os outros no centro
+	# de cada zona (Necrópole: as 5 zonas I..V; labirintos: os 4 quadrantes da grade).
 	var waystones: Array = []
-	if stratum == 1:
-		for room_id in NECROPOLE.DATA.data.checkpoints:
-			var rname := String(room_id)
-			var anchor := NECROPOLE.center(rname)
-			var wcell := _nearest_free(anchor, rows, stratum, occupied, safe, 8, true)
-			if wcell == Vector2i(-1, -1):
+	var keeper := start + Vector2i.UP
+	for y in range(safe.position.y, safe.end.y):
+		for x in range(safe.position.x, safe.end.x):
+			var sc := Vector2i(x, y)
+			if not waystones.is_empty() or sc == start or sc == keeper or occupied.has(sc) \
+					or not SurvivalStrata.is_floor(rows, sc) or not dist.has(sc):
 				continue
-			occupied[wcell] = true
-			var zinfo := necropole_zone_of(wcell)
-			waystones.append({
-				"id": "s1_ws_%s" % rname,
-				"kind": "waystone",
-				"room": rname,
-				"label": "ZONE %s — %s" % [String(zinfo.code), String(zinfo.name)],
-				"name": "WAYSTONE (%s)" % String(zinfo.code),
-				"cell": wcell,
-			})
+			occupied[sc] = true
+			waystones.append({"id": "s%d_ws_sanctuary" % stratum, "kind": "waystone", "sanctuary": true,
+				"label": "SANCTUARY", "name": "WAYSTONE (SANCTUARY)", "cell": sc})
+	var anchors: Array = []
+	if stratum == 1:
+		for z in ZONE_ORDER:
+			var sum := Vector2.ZERO
+			var n := 0
+			for entry in _necropole_rooms():
+				if String(entry.zone) == z:
+					sum += Vector2(entry.cell)
+					n += 1
+			if n > 0:
+				anchors.append({"code": String(z), "cell": Vector2i((sum / float(n)).round())})
+	elif stratum == 3 and authored_second:
+		anchors.assign(GILDED_MAW.zone_anchors())
 	else:
-		var max_d := 0
-		for v in dist.values():
-			max_d = maxi(max_d, int(v))
-		var targets := [int(round(float(max_d) * 0.38)), int(round(float(max_d) * 0.72))]
-		var ws_cells: Array[Vector2i] = []
-		var all_cells: Array[Vector2i] = []
+		var w := String(rows[0]).length()
+		var h := rows.size()
+		var quads := [["NW", Vector2i(w / 4, h / 4)], ["NE", Vector2i(w * 3 / 4, h / 4)],
+			["SW", Vector2i(w / 4, h * 3 / 4)], ["SE", Vector2i(w * 3 / 4, h * 3 / 4)]]
+		for q in quads:
+			anchors.append({"code": String(q[0]), "cell": q[1]})
+	for a in anchors:
+		var target: Vector2i = a.cell
+		# Célula alcançável livre mais perto do centro da zona (distância em linha reta).
+		var best := Vector2i(-1, -1)
+		var best_d := 1 << 30
 		for k in dist.keys():
 			var c: Vector2i = k
-			if not occupied.has(c) and not safe.has_point(c) and absi(c.x - start.x) + absi(c.y - start.y) >= SurvivalStrata.MIN_START_DISTANCE:
-				all_cells.append(c)
-		all_cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-			return a.y < b.y if a.y != b.y else a.x < b.x)
-		for idx in targets.size():
-			var want: int = targets[idx]
-			var best := Vector2i(-1, -1)
-			var best_err := 1 << 30
-			for c in all_cells:
-				if occupied.has(c):
-					continue
-				var too_close := false
-				for prev in ws_cells:
-					if absi(prev.x - c.x) + absi(prev.y - c.y) < 7:
-						too_close = true
-						break
-				if too_close:
-					continue
-				var err := absi(int(dist[c]) - want)
-				if err < best_err:
-					best_err = err
-					best = c
-			if best != Vector2i(-1, -1):
-				occupied[best] = true
-				ws_cells.append(best)
-				waystones.append({
-					"id": "s%d_ws_%d" % [stratum, idx + 1],
-					"kind": "waystone",
-					"label": "STRATUM %d WAYSTONE %d" % [stratum, idx + 1],
-					"name": "WAYSTONE %d" % (idx + 1),
-					"cell": best,
-				})
+			if occupied.has(c) or safe.has_point(c) or (rooms != null and not rooms.fits(c)):
+				continue
+			# D-186: o waystone de uma zona da Necrópole continua na própria zona.
+			if stratum == 1 and String(necropole_zone_of(c).code) != String(a.code):
+				continue
+			var dd := (c - target).length_squared()
+			if dd < best_d or (dd == best_d and (c.y < best.y or (c.y == best.y and c.x < best.x))):
+				best_d = dd
+				best = c
+		if best == Vector2i(-1, -1):
+			continue
+		occupied[best] = true
+		if rooms != null:
+			rooms.claim(best)
+		var code := String(a.code)
+		if stratum == 1:
+			waystones.append({"id": "s1_ws_%s" % code, "kind": "waystone", "zone": code,
+				"label": "ZONE %s — %s" % [code, String(NECROPOLE_ZONES.get(code, ""))],
+				"name": "WAYSTONE (%s)" % code, "cell": best})
+		elif stratum == 3 and authored_second:
+			waystones.append({"id": "s3_ws_%s" % code.to_lower(), "kind": "waystone", "zone": code,
+				"label": "THE GILDED MAW — ZONE %s" % code,
+				"name": "WAYSTONE (%s)" % code, "cell": best})
+		else:
+			waystones.append({"id": "s%d_ws_%s" % [stratum, code.to_lower()], "kind": "waystone", "zone": code,
+				"label": "STRATUM %d — %s" % [stratum, code], "name": "WAYSTONE (%s)" % code, "cell": best})
 
 	# 3) Baús normais e raros.
 	var chests: Array = []
@@ -231,6 +245,8 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 			if occupied.has(c) or safe.has_point(c):
 				continue
 			if absi(c.x - start.x) + absi(c.y - start.y) < SurvivalStrata.MIN_START_DISTANCE:
+				continue
+			if rooms != null and not rooms.fits(c):
 				continue
 			var zcode := String(necropole_zone_of(c).code)
 			(by_zone[zcode] as Array).append(c)
@@ -253,7 +269,7 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 			var arr: Array = by_zone[z]
 			while not arr.is_empty():
 				var cand: Vector2i = arr.pop_back()
-				if occupied.has(cand):
+				if occupied.has(cand) or (rooms != null and not rooms.fits(cand)):
 					continue
 				var spaced := true
 				for prev in chosen:
@@ -263,6 +279,8 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 				if spaced:
 					chosen.append(cand)
 					occupied[cand] = true
+					if rooms != null:
+						rooms.claim(cand)
 					break
 		# Os 3 baús mais fundos (maior distância BFS) são raros (dourados); os demais normais.
 		var sorted_by_depth := chosen.duplicate()
@@ -282,18 +300,26 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 				"cell": c,
 			})
 	else:
-		# Estratos 2..5: prioriza becos sem saída (grau 1) e depois corredores espaçados.
-		var buckets := {1: [], 2: [], 3: [], 4: []}
+		# Estratos 2..5: prioriza becos sem saída (grau 1) e corredores (grau 2).
+		# D-181: intersecções (grau 3+) ficam sem baú.
+		var buckets := {1: [], 2: []}
 		for k in dist.keys():
 			var c: Vector2i = k
 			if occupied.has(c) or safe.has_point(c):
 				continue
 			if absi(c.x - start.x) + absi(c.y - start.y) < SurvivalStrata.MIN_START_DISTANCE:
 				continue
-			var deg := clampi(_open_degree(c, rows, stratum), 1, 4)
+			# D-186: com salas, vale o 3x3 em vez do grau da célula.
+			var deg := 1
+			if rooms == null:
+				deg = clampi(_open_degree(c, rows, stratum, authored_second), 1, 4)
+				if deg > CHEST_MAX_DEGREE:
+					continue
+			elif not rooms.fits(c):
+				continue
 			(buckets[deg] as Array).append(c)
 		var ordered: Array[Vector2i] = []
-		for deg in [1, 2, 3, 4]:
+		for deg in [1, 2]:
 			var arr: Array = buckets[deg]
 			arr.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 				return a.y < b.y if a.y != b.y else a.x < b.x)
@@ -308,7 +334,7 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 		for c in ordered:
 			if chosen.size() >= MAZE_CHESTS:
 				break
-			var spaced := true
+			var spaced: bool = rooms == null or rooms.fits(c)
 			for prev in chosen:
 				if absi(prev.x - c.x) + absi(prev.y - c.y) < 3:
 					spaced = false
@@ -316,6 +342,8 @@ static func layout_props(seed: int, stratum: int, rows: Array, dist: Dictionary,
 			if spaced:
 				chosen.append(c)
 				occupied[c] = true
+				if rooms != null:
+					rooms.claim(c)
 		var sorted_by_depth := chosen.duplicate()
 		sorted_by_depth.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return int(dist.get(a, 0)) > int(dist.get(b, 0)))

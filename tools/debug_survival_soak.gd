@@ -128,6 +128,8 @@ func _random_member(uid: String) -> Dictionary:
 		var ids := SurvivalStrata.ids_for(st)
 		var id: String = ids[rng.randi_range(0, ids.size() - 1)]
 		m = SurvivalAllies.new_member(uid, id, SurvivalAllies.stats_like_battle(id, 73), rng.randi())
+	if roll == 3:  # D-193
+		m = SurvivalAllies.anubis_member(uid)
 	m["auto"] = rng.randf() < 0.5
 	if rng.randf() < 0.15:
 		m["down"] = true
@@ -234,7 +236,8 @@ func _bot_step(b: Control) -> void:
 			var alive: Array[int] = []
 			for i in units.size():
 				if units[i].is_alive(): alive.append(i)
-			if alive.is_empty() or rng.randf() < 0.05:
+			# Item recusado (alvo cheio) volta ao mesmo menu: com 0,05 o bot podia girar sem sair.
+			if alive.is_empty() or rng.randf() < 0.2:
 				b.handle_back()
 			else:
 				b.submit_target(alive[rng.randi_range(0, alive.size() - 1)])

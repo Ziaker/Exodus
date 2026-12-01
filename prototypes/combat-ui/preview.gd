@@ -37,7 +37,10 @@ var option := 1
 var actor := 0
 var selected := [0, 0]
 var target := 0
-var mode := "command"
+var mode := "command":
+	set(value):
+		mode = value
+		_mode_changed()
 var message := "Fallen: choose a command."
 var phase := 0.0
 var hits := 0
@@ -383,3 +386,8 @@ func _capture_preview() -> void:
 	option = 1
 	queue_redraw()
 	print("HUD_PREVIEW_CAPTURE_OK")
+
+
+## D-185: gancho para quem herda reagir à troca de modo.
+func _mode_changed() -> void:
+	pass

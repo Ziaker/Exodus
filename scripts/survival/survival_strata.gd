@@ -16,6 +16,9 @@ const MIN_START_DISTANCE := 5
 ## Fração dos becos sem saída abertos em laço nos labirintos gerados.
 const BRAID := 0.35
 const NECROPOLE := preload("res://scripts/survival/necropole_map.gd")
+const SANCTUARY := preload("res://scripts/survival/sanctuary_of_the_other_map.gd")
+const GILDED_MAW := preload("res://scripts/survival/the_gilded_maw_map.gd")
+const ROOMS := preload("res://scripts/survival/survival_rooms.gd")
 
 ## D-143 (12.1): os 4 eventos novos entram no sorteio junto dos 4 antigos.
 const EVENT_KINDS := ["altar", "spirit", "oracle", "merchant", "sarcophagus", "dice", "statue", "pilgrim"]
@@ -54,8 +57,9 @@ static func power(demon: Dictionary) -> int:
 
 
 ## Ordem fixa dos 35 por (tier, SP, id): a partição não depende da semente.
+## D-193: os retirados continuam na ordem para ninguém mudar de estrato.
 static func ranked_ids() -> Array[String]:
-	var list: Array = SurvivalData.DEMONS.duplicate()
+	var list: Array = SurvivalData.DEMONS + SurvivalData.RETIRED_DEMONS
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a.tier) != int(b.tier):
 			return int(a.tier) < int(b.tier)
@@ -68,7 +72,22 @@ static func ranked_ids() -> Array[String]:
 	return out
 
 
+## Demônios que aparecem no estrato (sem os retirados).
 static func ids_for(stratum: int) -> Array[String]:
+	var out := _slice_for(stratum)
+	for entry in SurvivalData.RETIRED_DEMONS:
+		out.erase(String(entry.id))
+	return out
+
+
+## D-193: patrulhas extras do estrato; uma a mais por demônio retirado (a densidade não muda).
+static func _extra_demons(stratum: int) -> int:
+	var base := NECROPOLE_EXTRA_DEMONS if stratum == 1 else MAZE_EXTRA_DEMONS
+	return base + _slice_for(stratum).size() - ids_for(stratum).size()
+
+
+## Fatia fixa de 7 do estrato (base do SP esperado, D-101).
+static func _slice_for(stratum: int) -> Array[String]:
 	var ranked := ranked_ids()
 	var s := clampi(stratum, 1, COUNT)
 	var out: Array[String] = []
@@ -90,7 +109,7 @@ static func stratum_of(id: String) -> int:
 
 ## SP médio dos demônios do estrato: o SP que o Fallen deve ter ao entrar nele (D-101).
 static func par_sp(stratum: int) -> int:
-	var ids := ids_for(stratum)
+	var ids := _slice_for(stratum)
 	var total := 0
 	for id in ids:
 		total += power(SurvivalData.demon_by_id(id))
@@ -109,6 +128,12 @@ static func is_warden(id: String) -> bool:
 	return s > 0 and warden_of(s) == sp
 
 
+static func warden_defeated(stratum: int, defeated: Array, authored_second: bool) -> bool:
+	# A vitória de saves anteriores à troca do guardião continua valendo.
+	return defeated.has(warden_of(stratum)) or (stratum == 2 and authored_second \
+			and defeated.has(SurvivalData.SANCTUARY_TWINS))
+
+
 static func _rng(seed: int, stratum: int, salt: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (absi(seed) + stratum * 7_368_787 + salt * 104_729) % 2147483647
@@ -117,20 +142,28 @@ static func _rng(seed: int, stratum: int, salt: int) -> RandomNumberGenerator:
 
 # ------------------------------------------------------------------ labirintos
 
-static func maze(seed: int, stratum: int) -> Array[String]:
+static func maze(seed: int, stratum: int, authored_second := false) -> Array[String]:
 	if stratum == 1:
 		# D-143 (4.2): a planta é fixa, mas 2 a 3 portas de corredor fecham por semente.
 		return SurvivalFortune.necropole_rows(seed)
+	if stratum == 2 and authored_second:
+		return SANCTUARY.rows()
+	if stratum == 3 and authored_second:
+		return GILDED_MAW.rows()
 	return generate_maze(seed, stratum)
 
 
-static func entrance(stratum: int) -> Vector2i:
+static func entrance(stratum: int, authored_second := false) -> Vector2i:
+	if stratum == 2 and authored_second:
+		return SANCTUARY.entrance()
+	if stratum == 3 and authored_second:
+		return GILDED_MAW.entrance()
 	return NECROPOLE.entrance() if stratum == 1 else START
 
 
-static func sanctuary_zone(stratum: int) -> Rect2i:
+static func sanctuary_zone(stratum: int, authored_second := false) -> Rect2i:
 	var safe := SurvivalData.SAFE_ZONE
-	safe.position += entrance(stratum) - START
+	safe.position += entrance(stratum, authored_second) - START
 	return safe
 
 
@@ -196,7 +229,7 @@ static func is_floor(rows: Array, c: Vector2i) -> bool:
 
 
 ## Distância a pé (BFS) do início a cada célula de chão.
-static func distances(rows: Array, from: Vector2i = START, stratum: int = 0) -> Dictionary:
+static func distances(rows: Array, from: Vector2i = START, stratum: int = 0, authored_second := false) -> Dictionary:
 	var dist := {from: 0}
 	var queue: Array[Vector2i] = [from]
 	var head := 0
@@ -205,13 +238,17 @@ static func distances(rows: Array, from: Vector2i = START, stratum: int = 0) -> 
 		head += 1
 		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var n: Vector2i = c + d
-			if is_floor(rows, n) and not dist.has(n) and edge_is_open(c, n, stratum):
+			if is_floor(rows, n) and not dist.has(n) and edge_is_open(c, n, stratum, authored_second):
 				dist[n] = int(dist[c]) + 1
 				queue.append(n)
 	return dist
 
 
-static func edge_is_open(a: Vector2i, b: Vector2i, stratum: int) -> bool:
+static func edge_is_open(a: Vector2i, b: Vector2i, stratum: int, authored_second := false) -> bool:
+	if stratum == 2 and authored_second:
+		return SANCTUARY.edge_is_open(a, b)
+	if stratum == 3 and authored_second:
+		return GILDED_MAW.edge_is_open(a, b)
 	return stratum != 1 or NECROPOLE.edge_is_open(a, b)
 
 
@@ -219,11 +256,27 @@ static func edge_is_open(a: Vector2i, b: Vector2i, stratum: int) -> bool:
 
 ## Células do estrato: o guardião no ponto mais fundo (maior distância a pé),
 ## os demais demônios e os eventos espalhados pela semente.
-static func layout(seed: int, stratum: int) -> Dictionary:
-	var rows := maze(seed, stratum)
-	var start := entrance(stratum)
-	var safe := sanctuary_zone(stratum)
-	var dist := distances(rows, start, stratum)
+## Cada cálculo custa ~0,6 s e o mapa pede o mesmo estrato várias vezes ao montar (a volta de uma
+## batalha levava segundos). O resultado só depende da semente, do estrato, do mapa autoral e do
+## caminho escolhido na descida; quem pede recebe uma cópia, para poder alterar à vontade.
+const LAYOUT_CACHE_LIMIT := 8
+static var _layout_cache := {}
+
+
+static func layout(seed: int, stratum: int, authored_second := false) -> Dictionary:
+	var key := "%d|%d|%d|%s" % [seed, stratum, int(authored_second), str(SurvivalFortune.choice_of(stratum))]
+	if not _layout_cache.has(key):
+		if _layout_cache.size() >= LAYOUT_CACHE_LIMIT:
+			_layout_cache.clear()
+		_layout_cache[key] = _compute_layout(seed, stratum, authored_second)
+	return (_layout_cache[key] as Dictionary).duplicate(true)
+
+
+static func _compute_layout(seed: int, stratum: int, authored_second := false) -> Dictionary:
+	var rows := maze(seed, stratum, authored_second)
+	var start := entrance(stratum, authored_second)
+	var safe := sanctuary_zone(stratum, authored_second)
+	var dist := distances(rows, start, stratum, authored_second)
 	var candidates: Array[Vector2i] = []
 	for key in dist.keys():
 		var c: Vector2i = key
@@ -239,6 +292,10 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 	var deepest := candidates[0]
 	if stratum == 1:
 		deepest = NECROPOLE.sepulchre()
+	elif stratum == 2 and authored_second:
+		deepest = SANCTUARY.arena()
+	elif stratum == 3 and authored_second:
+		deepest = GILDED_MAW.arena()
 	else:
 		for c in candidates:
 			if int(dist[c]) > int(dist[deepest]):
@@ -268,7 +325,7 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		for c in candidates:
 			var zcode := String(SurvivalProps.necropole_zone_of(c).code)
 			(by_zone[zcode] as Array).append(c)
-		var wanted := non_warden.size() + 1 + NECROPOLE_EXTRA_DEMONS
+		var wanted := non_warden.size() + 1 + _extra_demons(stratum)
 		var z_idx := 0
 		var guard := 0
 		while mob_cells.size() < wanted and guard < 600:
@@ -297,7 +354,7 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 				mob_cells.append(c)
 				occupied[c] = true
 	else:
-		var wanted := non_warden.size() + 1 + MAZE_EXTRA_DEMONS
+		var wanted := non_warden.size() + 1 + _extra_demons(stratum)
 		for c in candidates:
 			if mob_cells.size() >= wanted:
 				break
@@ -327,7 +384,7 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 	demons[hgroup] = mob_cells[m_i]
 	m_i += 1
 	# Patrulhas extras do estrato (espécies repetidas com instance_id species#N).
-	var extra_count := NECROPOLE_EXTRA_DEMONS if stratum == 1 else MAZE_EXTRA_DEMONS
+	var extra_count := _extra_demons(stratum)
 	# D-143 (1.2 QUIET PATH): 30% menos encontros no estrato, cortados das patrulhas extras.
 	extra_count = SurvivalFortune.extra_patrols(stratum, non_warden.size() + 1, extra_count)
 	var counts := {}
@@ -353,26 +410,78 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		var tmp: String = kinds[i]
 		kinds[i] = kinds[j]
 		kinds[j] = tmp
+	# D-186: nos mapas com salas, cada objeto usável reserva um 3x3 só dele (nulo = labirinto).
+	var rooms: RefCounted = null
+	if ROOMS.has_rooms(stratum, authored_second):
+		rooms = ROOMS.new(rows, stratum, authored_second)
+	# D-190: as paredes falsas vêm antes dos objetos e guardam o lugar delas.
+	var false_walls: Array = []
+	if stratum == 1:
+		false_walls = preload("res://scripts/survival/survival_walls.gd").for_seed(seed)
+		for wall: Dictionary in false_walls:
+			if String(wall.kind) == "reward":
+				rooms.claim(wall.cell)
+			else:
+				rooms.block(wall.cell)
+	# D-200: os dois conjuntos de sarcófagos pedem salas grandes, então vêm primeiro.
+	var sarcophagi: Array = []
+	if stratum == 1:
+		sarcophagi = preload("res://scripts/survival/survival_sarcophagi.gd").place(seed, rows, rooms)
+		for crypt: Dictionary in sarcophagi:
+			for c: Vector2i in crypt.cells:
+				occupied[c] = true
+	# D-196: um confessionário por zona da Necrópole, numa sala.
+	var confessors: Array = []
+	if stratum == 1:
+		for zone: String in SurvivalProps.ZONE_ORDER:
+			for c: Vector2i in candidates:
+				if occupied.has(c) or not rooms.fits(c) or String(SurvivalProps.necropole_zone_of(c).code) != zone:
+					continue
+				rooms.claim(c)
+				occupied[c] = true
+				confessors.append({"id": "s1_conf_%s" % zone, "zone": zone, "cell": c})
+				break
+	# D-197: um sino por zona da Necrópole, numa sala.
+	var bells: Array = []
+	if stratum == 1:
+		for zone: String in SurvivalProps.ZONE_ORDER:
+			for c: Vector2i in candidates:
+				if occupied.has(c) or not rooms.fits(c) or String(SurvivalProps.necropole_zone_of(c).code) != zone:
+					continue
+				rooms.claim(c)
+				occupied[c] = true
+				bells.append({"id": "s1_bell_%s" % zone, "zone": zone, "cell": c})
+				break
+	# D-198 / D-199 / D-201: os 4 glifos do Caderno, o Espelho de Cinzas e os 2 Sacerdotes.
+	var glyphs: Array = []
+	var mirror: Dictionary = {}
+	var priests: Array = []
+	if stratum == 1:
+		glyphs = preload("res://scripts/survival/survival_notebook.gd").place(seed, rows, rooms, candidates, occupied)
+		mirror = preload("res://scripts/survival/survival_mirror.gd").place(rooms, candidates, occupied)
+		priests = preload("res://scripts/survival/survival_priest.gd").place(seed, rooms, candidates, occupied)
 	var events: Array = []
 	var c_idx := 0
 	var events_wanted := SurvivalFortune.event_count(stratum)
 	while events.size() < events_wanted and c_idx < candidates.size():
 		var ev_cell: Vector2i = candidates[c_idx]
 		c_idx += 1
-		if occupied.has(ev_cell):
+		if occupied.has(ev_cell) or (rooms != null and not rooms.fits(ev_cell)):
 			continue
+		if rooms != null:
+			rooms.claim(ev_cell)
 		occupied[ev_cell] = true
 		events.append({"id": "s%d_e%d" % [stratum, events.size()],
 			"kind": String(kinds[events.size() % kinds.size()]), "cell": ev_cell})
 
 	# Fase 1: escada de descida, waystones/checkpoints e baús (normais e raros).
-	var props := SurvivalProps.layout_props(seed, stratum, rows, dist, occupied, deepest)
+	var props := SurvivalProps.layout_props(seed, stratum, rows, dist, occupied, deepest, authored_second, rooms)
 	# D-143 (3.5 / 3.4): mímicos entre os baús comuns e o baú que guarda a chave do cofre.
 	var room_kind := SurvivalFortune.special_room_kind(seed, stratum)
 	var key_set := false
 	for chest in props.chests:
 		var normal := String(chest.get("tier", "normal")) == "normal"
-		chest["mimic"] = normal and SurvivalFortune.is_mimic(seed, stratum, String(chest.id))
+		chest["mimic"] = normal and SurvivalFortune.is_mimic(seed, stratum, String(chest.id), authored_second)
 		chest["key"] = false
 		if room_kind == "vault" and normal and not key_set and not bool(chest.mimic):
 			chest["key"] = true
@@ -382,21 +491,36 @@ static func layout(seed: int, stratum: int) -> Dictionary:
 		if not occupied.has(c):
 			free_cells.append(c)
 	# D-143 (3.2 / 3.6 / 13.1 / 12.5): sala especial, armadilhas, mercador errante e o peregrino.
-	var specials := SurvivalFortune.place_specials(seed, stratum, rows, dist, free_cells, occupied)
+	var specials := SurvivalFortune.place_specials(seed, stratum, rows, dist, free_cells, occupied, authored_second, rooms)
 	if room_kind == "vault" and not key_set:
 		specials.room = {}
 
+	# D-190: um NPC de pista para cada parede falsa, numa sala.
+	var hints: Array = []
+	for c in candidates:
+		if hints.size() >= false_walls.size():
+			break
+		if occupied.has(c) or not rooms.fits(c):
+			continue
+		rooms.claim(c)
+		occupied[c] = true
+		hints.append({"id": "s1_hint%d" % hints.size(), "cell": c, "wall": String(false_walls[hints.size()].id)})
 	# D-111: células que sobram (embaralhadas e não ocupadas) para os recrutáveis do mapa e o Yoch.
 	var spare: Array = []
 	for c in candidates:
-		if not occupied.has(c):
-			spare.append(c)
+		if occupied.has(c) or (rooms != null and not rooms.fits(c)):
+			continue
+		if rooms != null:
+			rooms.claim(c)
+		spare.append(c)
 	return {
 		"maze": rows, "demons": demons, "extra_demons": extra_demons,
 		"events": events, "warden": warden, "spare": spare,
 		"stairs": props.stairs, "return_stairs": props.return_stairs,
 		"waystones": props.waystones, "chests": props.chests,
 		"special_room": specials.room, "traps": specials.traps, "wanderer": specials.wanderer,
+		"false_walls": false_walls, "hints": hints, "confessors": confessors, "bells": bells,
+		"sarcophagi": sarcophagi, "glyphs": glyphs, "mirror": mirror, "priests": priests,
 		"pilgrim_cell": specials.pilgrim_cell,
 	}
 

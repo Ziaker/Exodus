@@ -76,8 +76,14 @@ func _run() -> void:
 	var cmds: Array[String] = b._commands(b._fallen)
 	b.submit_plan(cmds.find("FIGHT"))
 	b.exec_plan()
-	_check(await _wait_mode(b, "target"), "FIGHT asks for a target")
-	b.submit_target(0)
+	# D-182: com um único inimigo vivo o alvo é automático; com mais de um, o menu abre.
+	for _i in 300:
+		if b.hud.mode in ["target", "timing", "counter"]:
+			break
+		await process_frame
+	_check(b.hud.mode in ["target", "timing", "counter"], "FIGHT asks for a target")
+	if b.hud.mode == "target":
+		b.submit_target(0)
 	_check(await _wait_mode(b, "timing") or b.hud.mode == "counter",
 			"A real attack opens the timing dispute")
 	var placed: Rect2 = Rect2(b.rhythm.position, b.rhythm.size)

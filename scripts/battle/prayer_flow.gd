@@ -185,6 +185,49 @@ func plan_pick(unit: BattleUnit, details: Array, acts_left: int) -> Dictionary:
 	return {}
 
 
+## D-185 (R): a reza guardada vira uma nova entrada do plano se o submenu a ofereceria agora
+## (atos, PP ou EN, magia conhecida e na mesma evolução). O alvo inimigo caído passa ao primeiro
+## vivo; aliado caído encerra a repetição. {} = não dá.
+func repeat_entry(unit: BattleUnit, details: Array, wanted: Dictionary, acts_left: int, foes: Array) -> Dictionary:
+	var pick := StringName(wanted.get("pray", &""))
+	if pick == &"" or not unit.prays:
+		return {}
+	var avail := projected_pp(details)
+	_build_menu(avail, details, acts_left, unit)
+	if not menu_ids.has(pick) or acts_left < PrayerBook.act_cost(pick):
+		return {}
+	if pick == PrayerBook.PRAY:
+		return {"pray": PrayerBook.PRAY}
+	var target: BattleUnit = unit
+	if not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
+		target = wanted.get("target", null)
+		if target == null or not target.is_alive():
+			if not PrayerBook.targets_enemy(pick):
+				return {}
+			target = null
+			for foe: BattleUnit in foes:
+				if foe.is_alive():
+					target = foe
+					break
+			if target == null:
+				return {}
+	var en_paid := PrayerBook.uses_en(pick, unit)
+	var entry := {"spell": pick, "cost": 0 if en_paid else PrayerBook.base_cost(pick)}
+	if not bool(PrayerBook.simulate(_plan_start_pp, _queue(details, -1, 0, entry)).ok):
+		return {}
+	return {"pray": pick, "target": target, "extra": 0, "paid": 0, "owed": 0, "en_paid": en_paid}
+
+
+## Repõe o +1 PP guardado, enquanto houver PP; cada um pode ser desfeito pelo UNDO.
+func repeat_extra(unit: BattleUnit, details: Array, index: int, wanted: int) -> void:
+	for _i in wanted:
+		if not bool(PrayerBook.simulate(_plan_start_pp, _queue(details, index, 1)).ok):
+			return
+		details[index].extra = int(details[index].extra) + 1
+		_history.append(index)
+		recharge(unit, details)
+
+
 ## D-111: a unit with the "spells" meta (Survival human allies) only lists the spells it knows.
 func _build_menu(avail: int, details: Array, acts_left: int, unit: BattleUnit = null) -> void:
 	menu_rows.clear()
@@ -270,6 +313,9 @@ func cancel() -> void:
 func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 	var d := detail
 	if d.is_empty() or not d.has("pray"):
+		if unit.is_silenced():
+			battle._silence_fail(unit)  # D-202: nem abre a prece de reação
+			return false
 		d = await _reaction_pick(unit)
 		if d.is_empty():
 			return false
@@ -277,6 +323,17 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 	var acts_needed := PrayerBook.act_cost(id)
 	if unit.acts_available < acts_needed:
 		_release(unit, d, "no act left")
+		return true
+	# D-202 SEGER: a prece que estava na fila cai e o custo (ACT, PP, EN) se perde.
+	if unit.is_silenced():
+		for _a in acts_needed:
+			unit.spend_act()
+		if id != PrayerBook.PRAY:
+			unit.change_pp(-_cost(d))
+			if PrayerBook.uses_en(id, unit):
+				unit.current_en = maxi(0, unit.current_en - PrayerBook.en_cost(id))
+		d["done"] = true
+		battle._silence_cancel(unit, id)
 		return true
 	# Pre-check EN cost before spending ACTs (Hasneh Habo'er, or angels using Esh Sinai).
 	var needs_en := PrayerBook.uses_en(id, unit)
@@ -322,10 +379,10 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			await _cherev(unit, foes, d, reacting)
 	elif id == PrayerBook.SHACHAR:
 		_pending_shachar.append({"caster": unit, "round": battle.state.round_number,
-			"caster_mak": unit.stats.mak})
+			"caster_mak": unit.prayer_mak()})
 		fx.play_shachar()
 		_log("%s invokes Shachar: radiant dawn will strike all foes (30 + %d MAK - MEF) at the start of the next round (%d PP)." % [
-			unit.display_name, unit.stats.mak, _cost(d)])
+			unit.display_name, unit.prayer_mak(), _cost(d)])
 		_event("%s invokes Shachar: dawn gathers above." % battle.short_name(unit))
 		if reacting:
 			unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
@@ -375,7 +432,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		if reacting:
 			unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	elif id == PrayerBook.SERAF:
-		var seraf_healed := unit.heal(PrayerBook.seraf_heal(unit.stats.mak))
+		var seraf_healed := unit.heal(PrayerBook.seraf_heal(unit.prayer_mak()))
 		unit.add_sp(PrayerBook.SERAF_SP)
 		fx.play_seraf(unit, seraf_healed)
 		_log("%s invokes Seraf: +%d HP, +%d SP." % [unit.display_name, seraf_healed, PrayerBook.SERAF_SP])
@@ -682,7 +739,7 @@ func raam_hit(unit: BattleUnit, target: BattleUnit, extra: int, reacting: bool, 
 	battle.action_defender = target
 	battle.attack_result = attack
 	battle.defense_result = defense
-	var hp_before := target.current_hp
+	var dealt_before := target.damage_total
 	if not BattleMath.has_contact(attack, defense):
 		_log("%s -> %s: 0 dmg (Ra'am, rhythm %s, def %s, NO CONTACT)" % [unit.display_name,
 			target.display_name, battle._rhythm_name(attack), battle._rhythm_name(defense)])
@@ -717,7 +774,7 @@ func raam_hit(unit: BattleUnit, target: BattleUnit, extra: int, reacting: bool, 
 		unit.display_name, target.display_name, applied, int(r.base), "BLOCK" if beam else ("FULL" if attack == BattleMath.RhythmResult.POINT else "HIT %d%%" % int(round(BattleMath.strike_multiplier(attack, defense) * 100.0))),
 		battle._rhythm_name(attack), battle._rhythm_name(defense), "YES" if bool(r.crit) else "no",
 		int(r.sp_roll)])
-	var dealt := hp_before - target.current_hp
+	var dealt := target.damage_total - dealt_before
 	if defense != BattleMath.RhythmResult.MISS:
 		battle._set_role(target, "DEFEND")
 	var line := "%s → %s  %d%s" % [battle.short_name(unit), battle.short_name(target), dealt,
@@ -804,7 +861,7 @@ func _shalhevet(unit: BattleUnit, foes: Array[BattleUnit], d: Dictionary, reacti
 	for foe in foes:
 		if not foe.is_alive():
 			continue
-		var dmg := PrayerBook.shalhevet_damage(unit.stats.mak, foe.stats.mef)
+		var dmg := PrayerBook.shalhevet_damage(unit.prayer_mak(), foe.prayer_mef())
 		var applied := foe.take_damage(dmg)
 		unit.last_damage_dealt = applied
 		var burned := false
@@ -872,7 +929,7 @@ func _lehavah(unit: BattleUnit, target: BattleUnit, d: Dictionary, reacting: boo
 	await fx.play_lehavah(target)
 	if not battle.is_inside_tree() or not target.is_alive():
 		return
-	var dmg := PrayerBook.lehavah_damage(unit.stats.mak, target.stats.mef)
+	var dmg := PrayerBook.lehavah_damage(unit.prayer_mak(), target.prayer_mef())
 	var applied := target.take_damage(dmg)
 	unit.last_damage_dealt = applied
 	var blinded := false
@@ -895,7 +952,7 @@ func _lehavah(unit: BattleUnit, target: BattleUnit, d: Dictionary, reacting: boo
 func _esh_sinai(unit: BattleUnit, target: BattleUnit, _d: Dictionary, reacting: bool) -> void:
 	fx.play_esh_sinai(target)
 	# Hit 0: IMMEDIATE (no delay, no reaction window; respects MEF)
-	var hit_dmg := PrayerBook.esh_sinai_hit_damage(target.stats.mef)
+	var hit_dmg := PrayerBook.esh_sinai_hit_damage(target.prayer_mef())
 	var applied0 := target.take_damage(hit_dmg)
 	unit.last_damage_dealt = applied0
 	battle.fx.play("RAAM", target, applied0, unit)
@@ -918,7 +975,7 @@ func _esh_sinai(unit: BattleUnit, target: BattleUnit, _d: Dictionary, reacting: 
 		if not target.is_alive():
 			fx.cancel_esh_sinai_after(idx)
 			return
-		var follow_dmg := PrayerBook.esh_sinai_hit_damage(target.stats.mef)
+		var follow_dmg := PrayerBook.esh_sinai_hit_damage(target.prayer_mef())
 		var applied := target.take_damage(follow_dmg)
 		unit.last_damage_dealt = applied
 		battle.fx.play("RAAM", target, applied, unit)
@@ -1113,7 +1170,7 @@ func _esh(unit: BattleUnit, target: BattleUnit, d: Dictionary, reacting: bool) -
 	await fx.play_esh(unit, target, roll_burn)
 	if not battle.is_inside_tree() or not target.is_alive():
 		return
-	var applied := target.take_damage(PrayerBook.esh_damage(unit.stats.mak, target.stats.mef))
+	var applied := target.take_damage(PrayerBook.esh_damage(unit.prayer_mak(), target.prayer_mef()))
 	unit.last_damage_dealt = applied
 	var burned: bool = roll_burn and _ignite(target)
 	battle.fx.play("RAAM", target, applied, unit)
@@ -1132,7 +1189,7 @@ func _ur_esh(unit: BattleUnit, target: BattleUnit, d: Dictionary, reacting: bool
 	await fx.play_ur_esh(unit, target, was_burning)
 	if not battle.is_inside_tree() or not target.is_alive():
 		return
-	var applied := target.take_damage(PrayerBook.ur_esh_damage(unit.stats.mak, target.stats.mef, was_burning))
+	var applied := target.take_damage(PrayerBook.ur_esh_damage(unit.prayer_mak(), target.prayer_mef(), was_burning))
 	unit.last_damage_dealt = applied
 	var burned := _ignite(target)
 	battle.fx.play("RAAM", target, applied, unit)
@@ -1150,7 +1207,7 @@ func _nitzotz(unit: BattleUnit, target: BattleUnit, _d: Dictionary, reacting: bo
 	await fx.play_nitzotz(unit, target)
 	if not battle.is_inside_tree() or not target.is_alive():
 		return
-	var applied := target.take_damage(PrayerBook.nitzotz_damage(target.stats.mef))
+	var applied := target.take_damage(PrayerBook.nitzotz_damage(target.prayer_mef()))
 	unit.last_damage_dealt = applied
 	var superheated := target.is_alive() and not target.burns.is_empty()
 	if superheated:
@@ -1186,7 +1243,8 @@ func tick_ochelet(unit: BattleUnit) -> int:
 	if unit == null or not unit.is_alive() or not is_ochelet_marked(unit):
 		return 0
 	var caster: BattleUnit = _ochelet[unit]
-	var applied := unit.take_damage(PrayerBook.esh_ochelet_damage(unit.stats.mef))
+	# D-193: mordida contínua (como queimadura), direto ao HP.
+	var applied := unit.take_hp_damage(PrayerBook.esh_ochelet_damage(unit.prayer_mef()))
 	if caster != null:
 		caster.last_damage_dealt = applied
 	fx.play_ochelet_bite(unit)
@@ -1307,7 +1365,7 @@ func resolve_pending_shachar() -> int:
 			remaining.append(entry)
 			continue
 		var caster: BattleUnit = entry.caster
-		var caster_mak := int(entry.get("caster_mak", caster.stats.mak if caster != null else 0))
+		var caster_mak := int(entry.get("caster_mak", caster.prayer_mak() if caster != null else 0))
 		var foes: Array[BattleUnit] = []
 		for foe in battle.hud.opponents.duplicate():
 			if (foe as BattleUnit).is_alive():
@@ -1318,7 +1376,7 @@ func resolve_pending_shachar() -> int:
 		_log("Shachar dawn strikes all foes (30 + %d MAK - MEF)!" % caster_mak)
 		_event("Shachar radiates across all foes!")
 		for foe in foes:
-			var dmg := PrayerBook.shachar_damage(caster_mak, foe.stats.mef)
+			var dmg := PrayerBook.shachar_damage(caster_mak, foe.prayer_mef())
 			var applied := foe.take_damage(dmg)
 			total_dealt += applied
 			if caster != null:

@@ -66,11 +66,14 @@ const EN_NUMBER := Color("9fc5ff")
 const SP_ACT_GAP := 12.0
 const COLUMN_SIZE := Vector2(220, 206)
 const SPRITE_BOX := Vector2(156, 166)
+const SANCTUARY_ANGEL_SCALE := 1.5
 const SVG_SCALE_Y := 298.0 / 251.0
 
 const TEXT := Color("f7f3ed")
 const GREEN_TEXT := Color("81e6a8")
 const FLOATER_EYE_GREEN := Color("36ce72")
+## D-189: "silhueta azul escura" dos ghouls.
+const GHOUL_BLUE := Color("1d2f78")
 ## D-132 (criador 2026-11-26): the other hero's card at 50% while one hero chooses; the
 ## active hero's border pulses in GREEN_TEXT (the turn queue's green), 1.5 s there and back.
 const INACTIVE_CARD_DIM := 0.5
@@ -86,9 +89,12 @@ const SP_UP := Color("36aa6d")
 const SP_DOWN := Color("bb3d48")
 const SIGN_HEIGHT := 40.0
 ## Setas de comparação de SP 10 px menores em altura e largura.
-const ARROW_HEIGHT := 20.0
-const ARROW_HEAD := Vector2(12.5, 6)
-const ARROW_SHAFT := 7.5
+## Criador 2026-11-30: o indicador fica sempre à direita da figura, 7 px menor (altura e largura;
+## cabeça e haste na mesma proporção de antes).
+const ARROW_HEIGHT := 13.0
+const ARROW_HEAD := Vector2(5.5, 3.9)
+const ARROW_SHAFT := 3.3
+const SP_EQUAL_PX := 13
 ## Creator 2026-11-21: the arrow sits 4 px right of the art, top-aligned with it, and is
 ## labelled "SP" (bold 12 px, arrow colour) to its right.
 const SIGN_GAP := 4.0
@@ -113,6 +119,8 @@ var timing_at_log := false
 var battle: Control
 var players: Array[BattleUnit] = []
 var opponents: Array[BattleUnit] = []
+## D-204: almas invocadas pelo Anpu (figuras em campo, sem cartão).
+var souls: Array[BattleUnit] = []
 ## D-052: opponents already broken into letters by absorb_vfx (not drawn any more).
 var broken_units: Array[BattleUnit] = []
 var command_options: Array[String] = []
@@ -186,6 +194,9 @@ var _corner_index := -2
 var _corner_age := 99.0
 var _sp_anim := {"from": 0.5, "to": 0.5, "age": 99.0}
 var _unit_seen: Dictionary = {}
+## D-193: HUD do Escudo Mágico (cartões e figuras).
+const EsHud := preload("res://scripts/battle/es_hud.gd")
+var es_hud := EsHud.new()
 ## D-049 perfect interruption (creator 2026-11-22): the scenery flashes white for 3
 ## frames (enemy silhouettes stay drawn over it) and the interrupted sprite/card
 ## shakes horizontally 4 px, alternating every ~2 frames (30 Hz), for 0.4 s.
@@ -198,6 +209,7 @@ var impact_left := 0.0
 ## whenever its HP drops (damage from any source), with the same 4 px / 30 Hz / 0.4 s.
 var _shakes: Dictionary = {}
 var _hp_last: Dictionary = {}
+var _es_last: Dictionary = {}
 
 
 func _ready() -> void:
@@ -219,9 +231,6 @@ func _ready() -> void:
 	target_sheet = load(TARGET_SHEET) as Texture2D
 	marks = Node2D.new()
 	marks.name = "TargetMarks"
-	var additive := CanvasItemMaterial.new()
-	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	marks.material = additive
 	marks.draw.connect(_draw_marks)
 	add_child(marks)
 	# D-057: the role tags go above the green TARGET01 brackets, whose line ran over the
@@ -239,11 +248,14 @@ func _ready() -> void:
 func set_opponent_sprites(paths: Array[String]) -> void:
 	if paths.is_empty():
 		return
+	var mirror_left_twin := (paths.size() == 2
+			and paths.has("res://assets/graphics/battlers/Herald Zaphkiel.png")
+			and paths.has("res://assets/graphics/battlers/Herald Tzaphkiel.png"))
 	battler_textures.clear()
 	battler_regions.clear()
 	silhouettes.clear()
-	for path in paths:
-		var texture := load(path) as Texture2D
+	for index in paths.size():
+		var texture := load(paths[index]) as Texture2D
 		if texture == null:
 			continue
 		var image := texture.get_image()
@@ -269,6 +281,9 @@ func set_opponent_sprites(paths: Array[String]) -> void:
 		if visible.size.x > 0 and visible.size.y > 0:
 			cropped = cropped.get_region(visible)
 			sil = sil.get_region(visible)
+		if mirror_left_twin and index == 0:
+			cropped.flip_x()
+			sil.flip_x()
 		battler_textures.append(ImageTexture.create_from_image(cropped))
 		battler_regions.append(Rect2(Vector2.ZERO, Vector2(cropped.get_size())))
 		silhouettes.append(ImageTexture.create_from_image(sil))
@@ -394,8 +409,82 @@ static func make_silhouette(source: Image) -> Image:
 	return mask
 
 
+## Criador 2026-11-30 (D + A): quem age avança e cresce; os que não participam apagam. O alvo
+## fica aceso, sem avançar. Valores do protótipo aprovado (em px da tela 544x416).
+const FOCUS_SECONDS := 0.2
+const FOCUS_GROW := 0.18
+const FOCUS_STEP := 22.0 / 1.5
+const FOCUS_CARD_FADE := 0.65
+const FOCUS_CARD_SIDE := 4.0
+const FOCUS_CARD_UP := 16.0 / 1.5
+const FOCUS_CARD_TALLER := 14.0 / 1.5
+const FOCUS_ACTION_MODES := ["busy", "timing", "counter", "announce", "react", "absorb", "result"]
+## Contorno de quem age, como na opção A aprovada: vermelho no inimigo, borda verde no cartão.
+const FOCUS_GLOW_INK := Color("ff837a")
+const FOCUS_GLOW_PX := 4.0 / 1.5
+const FOCUS_CARD_BORDER_PX := 4.0 / 1.5
+## unit id -> Vector2(avanço 0..1, apagamento 0..1)
+var _focus := {}
+
+
+## O dono do turno em tela, ou null (fora de turno, no fim da luta e na cena de morte).
+func focus_actor() -> BattleUnit:
+	if battle == null or mode == "death" or not ("turn_owner" in battle):
+		return null
+	var owner: BattleUnit = battle.turn_owner
+	if owner == null or not owner.is_alive() or (battle.state != null and battle.state.is_over()):
+		return null
+	return owner
+
+
+## Participa do momento: quem age, o alvo (na escolha e no golpe) e quem está reagindo.
+func focus_lit(unit: BattleUnit) -> bool:
+	var owner := focus_actor()
+	if owner == null or unit == owner:
+		return true
+	if mode == "target":
+		if battle.target_side == "player":
+			var own: Array[BattleUnit] = battle.target_units()
+			if target >= 0 and target < own.size() and own[target] == unit:
+				return true
+		else:
+			var chosen := _selected_enemy()
+			if chosen >= 0 and opponents[chosen] == unit:
+				return true
+	if battle.in_reaction and (unit == battle.reaction_actor or unit == battle.reaction_defender):
+		return true
+	if mode in FOCUS_ACTION_MODES:
+		return unit == battle.action_attacker or unit == battle.action_defender \
+				or role_of(unit) in ["TARGET", "DEFEND", "COUNTER", "REACT"]
+	return false
+
+
+func focus_lift(unit: BattleUnit) -> float:
+	return (_focus.get(unit.id, Vector2.ZERO) as Vector2).x if unit != null else 0.0
+
+
+func focus_fade(unit: BattleUnit) -> float:
+	return (_focus.get(unit.id, Vector2.ZERO) as Vector2).y if unit != null else 0.0
+
+
+## Criador 2026-11-30: inimigo nunca aparece com opacidade reduzida. Quem age avança
+## (`focus_lift`) e brilha (`_foe_glow`), mas a tinta da silhueta é sempre sólida.
+static func foe_ink_alpha(_unit: BattleUnit) -> float:
+	return 1.0
+
+
+func tick_focus(delta: float) -> void:
+	var owner := focus_actor()
+	for unit: BattleUnit in players + opponents:
+		var now: Vector2 = _focus.get(unit.id, Vector2.ZERO)
+		var step := delta / FOCUS_SECONDS
+		_focus[unit.id] = Vector2(move_toward(now.x, 1.0 if unit == owner else 0.0, step),
+				move_toward(now.y, 0.0 if focus_lit(unit) else 1.0, step))
+
+
 func _process(delta: float) -> void:
 	time += delta
+	tick_focus(delta)
 	announcement_age += delta
 	_log_age += delta
 	_menu_age += delta
@@ -408,6 +497,7 @@ func _process(delta: float) -> void:
 		_shakes[sid] += delta
 		if _shakes[sid] >= SHAKE_SECONDS: _shakes.erase(sid)
 	_track_hp_shake()
+	es_hud.tick(delta, players + opponents)
 	for key in _unit_seen:
 		_unit_seen[key].sp_age += delta
 		_unit_seen[key].acts_age += delta
@@ -434,8 +524,8 @@ func mark_targets() -> Dictionary:
 	var sel := _selected_enemy()
 	if sel >= 0:
 		result["enemy:%d" % sel] = enemy_mark_rect(sel)
-	if mode == "target" and battle.target_side == "player" and target >= 0 and target < players.size():
-		result["player:%d" % target] = status_rect(target)
+	if mode == "target" and battle.target_side == "player" and target >= 0 and target < battle.target_units().size():
+		result["player:%d" % target] = ally_rect(battle.target_units()[target])
 	var chosen: BattleUnit = null
 	if battle.in_reaction: chosen = battle.reaction_defender
 	elif mode in ["react", "announce"] or (mode == "timing" and battle.timing_role == "DEFEND"): chosen = battle.action_defender
@@ -450,17 +540,42 @@ func enemy_mark_rect(index: int) -> Rect2:
 
 
 func _draw_marks() -> void:
-	if battle == null or target_sheet == null: return
+	if battle == null: return
+	var qt := floorf(time * 10.0) / 10.0
+	var under := Color("1b1512")
 	var targets := mark_targets()
 	for key in targets:
 		var r: Rect2 = targets[key]
-		var s := PANEL_BRACKET_HEIGHT / BRACKET_BAND.y if String(key).begins_with("player:") else r.size.x / 448.0
-		var piece := Vector2(192, BRACKET_BAND.y) * s
-		var corners := [r.position, Vector2(r.end.x - piece.x, r.position.y), Vector2(r.position.x, r.end.y - piece.y), r.end - piece]
-		for i in 4:
-			var tile: int = BRACKET_TILES[i]
-			var source := Rect2((tile % 5) * 192, (tile / 5) * 192 + BRACKET_BAND.x, 192, BRACKET_BAND.y)
-			marks.draw_texture_rect_region(target_sheet, Rect2(corners[i], piece), source, Color(1, 1, 1, 200.0 / 255.0))
+		var is_ally := String(key).begins_with("player:")
+		var ink := GREEN_TEXT if is_ally else TEXT
+		var seg := 11.0 if is_ally else 19.0
+		var ch := 3.0 if is_ally else 6.0
+		var corners: Array = [
+			[r.position, 1.0, 1.0, 1.0],
+			[Vector2(r.end.x, r.position.y), -1.0, 1.0, 2.0],
+			[Vector2(r.position.x, r.end.y), 1.0, -1.0, 3.0],
+			[r.end, -1.0, -1.0, 4.0],
+		]
+		for c in corners:
+			var p: Vector2 = c[0]
+			var sx: float = float(c[1])
+			var sy: float = float(c[2])
+			var s: float = float(c[3])
+			for pass_i in 2:
+				var col: Color = under if pass_i == 0 else ink
+				var w := 2.8 if pass_i == 0 else 1.5
+				var ox := 0.5 if pass_i == 0 else 0.0
+				var j0 := sin(qt * 17.0 + (s + float(pass_i)) * 3.1) * 1.3
+				var j1 := sin(qt * 17.0 + (s + 5.0) * 3.1) * 1.3
+				var j2 := sin(qt * 17.0 + (s + 9.0) * 3.1) * 1.3
+				var j3 := sin(qt * 17.0 + (s + 13.0) * 3.1) * 1.3
+				var poly := PackedVector2Array([
+					Vector2(p.x + sx * seg + j0, p.y + ox),
+					Vector2(p.x + sx * ch + ox, p.y + j1),
+					Vector2(p.x + j2, p.y + sy * ch + ox),
+					Vector2(p.x + ox, p.y + sy * seg + j3),
+				])
+				marks.draw_polyline(poly, col, w)
 
 func impact_flash() -> void:
 	impact_left = IMPACT_SECONDS
@@ -471,11 +586,14 @@ func shake(unit: BattleUnit) -> void:
 
 
 ## Damage shake: any unit whose HP went down since the last frame shakes.
+## D-193: um golpe absorvido pelo ES também é dano (o HP não muda, mas treme igual).
 func _track_hp_shake() -> void:
 	for unit in players + opponents:
 		var last: int = int(_hp_last.get(unit.id, unit.current_hp))
 		_hp_last[unit.id] = unit.current_hp
-		if unit.current_hp < last: shake(unit)
+		var es_last: int = int(_es_last.get(unit.id, unit.current_es))
+		_es_last[unit.id] = unit.current_es
+		if unit.current_hp < last or unit.current_es < es_last: shake(unit)
 
 
 ## D-125 (SkillGrotesqueFX): units whose enemy silhouette is replaced by the fever-warp overlay (the HUD
@@ -612,6 +730,29 @@ func enemy_column(index: int) -> Rect2:
 
 
 func enemy_sprite_rect(index: int) -> Rect2:
+	var base := _enemy_base_rect(index)
+	var lift := focus_lift(opponents[index]) if index >= 0 and index < opponents.size() else 0.0
+	if lift <= 0.0:
+		return base
+	var size := base.size * (1.0 + FOCUS_GROW * lift)
+	var top := base.end.y + FOCUS_STEP * lift - size.y
+	# Não sobe por cima da fila de turnos.
+	top = maxf(top, minf(base.position.y, TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 1.0))
+	return Rect2(Vector2(base.get_center().x - size.x * 0.5, top), size)
+
+
+func _enemy_base_rect(index: int) -> Rect2:
+	var reference := reference_enemy_rect(index)
+	# As unidades se chamam foe_0, foe_1: quem diz que é um dos gêmeos é a espécie (kind).
+	if index < 0 or index >= opponents.size() or opponents[index].kind not in [&"zaphkiel", &"tzaphkiel"]:
+		return reference
+	var enlarged := reference.size * SANCTUARY_ANGEL_SCALE
+	var header_bottom := maxf(SP_TRACK.end.y, HEADER_BASELINE + ui_bold.get_descent(11))
+	var top := maxf(reference.end.y - enlarged.y, header_bottom)
+	return Rect2(Vector2(reference.get_center().x - enlarged.x * 0.5, top), enlarged)
+
+
+func reference_enemy_rect(index: int) -> Rect2:
 	# The HTML sprite box (156 x 166) at the top of the column; the SMT art keeps its
 	# aspect and stands on the box floor, like the HTML silhouettes and their shadows.
 	var column := enemy_column(index)
@@ -697,12 +838,13 @@ func _width(value: String, px: int, bold := false) -> float:
 
 ## Nunca corta o texto: reduza a fonte até a frase inteira caber no espaço.
 ## D-111: the 3 narrow windows (Survival) share one name size, the largest that fits every hero
-## (the chooser's arrow and each one's SP included), so no name looks bigger than the others.
+## (each one's SP included), so no name looks bigger than the others. D-182: sem a seta do
+## escolhedor, o nome pode usar a largura que ela ocupava.
 func _narrow_name_px(r: Rect2) -> int:
 	var px := 12
 	var pips := 4 * (20.0 / 3.0) + 3 * 2.0
 	for unit in players:
-		var limit := r.size.x - 18.0 - pips - 16.0 / 3.0 - _width("SP %d" % unit.current_sp, 9) - 6.0 - 9.0
+		var limit := r.size.x - 18.0 - pips - _width("SP %d" % unit.current_sp, 9) - 6.0 - 9.0
 		px = mini(px, _fit_px(unit.display_name, 12, maxf(12.0, limit), true))
 	return px
 
@@ -765,19 +907,60 @@ func _draw() -> void:
 	if selected != _corner_index:
 		_corner_index = selected
 		_corner_age = 0.0
+	# D-202: o mural egípcio fica atrás da figura; as marcas, na frente dela e atrás dos menus.
+	var egyptian: Node2D = battle.get("egyptian_fx")
+	if egyptian != null:
+		egyptian.draw_back(self)
 	for i in opponents.size():
 		_enemy(0, i)
+	if egyptian != null:
+		egyptian.draw_souls(self, souls)
+		for i in opponents.size():
+			if not broken_units.has(opponents[i]) and not egyptian.hides(opponents[i]):
+				var marked := enemy_sprite_rect(i)
+				marked.position += shake_offset(opponents[i])
+				egyptian.draw_foe_marks(self, opponents[i], marked)
+	# D-193: depois de todas as figuras, para a lâmina de um não ficar sob o vizinho.
+	for i in opponents.size():
+		var foe := opponents[i]
+		if foe.stats.es_bearer and foe.is_alive() and not broken_units.has(foe):
+			var art := enemy_sprite_rect(i)
+			art.position += shake_offset(foe)
+			es_hud.draw_foe(self, foe, art)
 	_announcement()
 	_log_line()
 	for who in players.size():
 		_character(who, status_rect(who))
+		if egyptian != null:
+			egyptian.draw_card_marks(self, players[who], status_rect(who))
 		# D-132 (criador 2026-11-26): while one hero's options are being chosen, the other
 		# hero's card is darkened to 50% so it is clear who is playing.
-		if card_dimmed(players[who]):
+		# Com um turno em andamento vale o apagamento de quem não participa (D + A).
+		var faded := focus_fade(players[who])
+		if faded > 0.0:
+			draw_set_transform(shake_offset(players[who]))
+			draw_rect(status_rect(who), Color(CARD_FILL, FOCUS_CARD_FADE * faded))
+			draw_set_transform(Vector2.ZERO)
+		elif focus_actor() == null and card_dimmed(players[who]):
 			draw_set_transform(shake_offset(players[who]))
 			draw_rect(status_rect(who), Color(0, 0, 0, INACTIVE_CARD_DIM))
 			draw_set_transform(Vector2.ZERO)
 	_menu()
+	if egyptian != null and mode == "target" and battle.get("mut_targeting") == true and target >= 0 and target < opponents.size():
+		egyptian.draw_mut_cursor(self, opponents[target], battle.mut_can_take(opponents[target]))
+	if egyptian != null and mode == "item" and battle.has_method("duat_sheet"):
+		var sheet: Dictionary = battle.duat_sheet()
+		if not sheet.is_empty():
+			var window := menu_rect(_menu_rows().size())
+			egyptian.draw_soul_sheet(self, sheet, Vector2(window.end.x + 4.0, minf(297.0, window.end.y) - 66.0))
+	if mode == "target" and battle.target_side == "player":
+		var own: Array[BattleUnit] = battle.target_units()
+		for i in own.size():
+			if own[i].is_soul:
+				hitboxes.append({"rect": ally_rect(own[i]), "key": "player-target:" + str(i)})
+		for soul in souls:
+			if soul.is_alive() and not own.has(soul):
+				hitboxes.append({"rect": ally_rect(soul), "key": "soul-refuses:" + str(souls.find(soul))})
 	if mode in ["timing", "counter", "absorb", "continue", "announce", "turn", "result"]:
 		hitboxes.append({"rect": Rect2(Vector2.ZERO, SCREEN), "key": "live-confirm"})
 
@@ -967,6 +1150,25 @@ func _selected_enemy() -> int:
 	return -1
 
 
+## Item 9 (criador 2026-12-01, Opção B): indica que Anpu está vivo no grupo e pode usar DUAT (MUT) neste inimigo.
+func duat_band_visible(unit: BattleUnit) -> bool:
+	if unit == null or not SurvivalDuat.mut_eligible(unit):
+		return false
+	for p: BattleUnit in players:
+		if p != null and p.is_alive() and SurvivalDuat.is_anpu(p):
+			return true
+	return false
+
+
+## Quatro cópias vermelhas da silhueta, deslocadas para os lados, atrás da figura.
+func _foe_glow(texture: Texture2D, art: Rect2, region: Rect2, lifted: float, hidden: bool) -> void:
+	if lifted <= 0.0 or hidden:
+		return
+	for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_texture_rect_region(texture, Rect2(art.position + side * FOCUS_GLOW_PX, art.size), region,
+				Color(FOCUS_GLOW_INK, lifted))
+
+
 func _enemy(_x: float, index: int) -> void:
 	if index >= opponents.size(): return
 	var unit := opponents[index]
@@ -974,61 +1176,89 @@ func _enemy(_x: float, index: int) -> void:
 	var column := enemy_column(index)
 	var art := enemy_sprite_rect(index)
 	art.position += shake_offset(unit)
+	var lift := Vector2.ZERO
+	var blink := false
+	var fx_node: Node2D = battle.get("egyptian_fx")
+	if fx_node != null:
+		var pose: Dictionary = fx_node.foe_pose(unit)
+		if bool(pose.hidden):
+			return
+		lift = pose.offset
+		if lift != Vector2.ZERO or float(pose.squash) != 1.0:
+			art = DuatFX._posed(art, pose)
+		blink = bool(pose.flash)
 	var texture := silhouettes[index % silhouettes.size()]
 	var region := Rect2(Vector2.ZERO, texture.get_size())
 	var box := Rect2(column.position + Vector2(maxf(0.0, (column.size.x - SPRITE_BOX.x) * 0.5), 0), SPRITE_BOX)
 	# D-125: while the fever-warp overlay draws this silhouette, the plain black one is transparent.
-	var ink := Color(0, 0, 0, 0) if warp_hidden.has(unit.id) else Color.BLACK
+	var ink := Color(0, 0, 0, 0) if warp_hidden.has(unit.id) else (GHOUL_BLUE if unit.race == &"ghoul" else Color.BLACK)
+	if blink:
+		ink = Color.WHITE  # D-204 MUT: o alvo pisca a cada faixa que o atinge
+	var solid := foe_ink_alpha(unit)
+	ink.a *= solid
+	var lifted := focus_lift(unit)
 	if unit.race == &"floater_eye":
+		_foe_glow(texture, art, region, lifted, warp_hidden.has(unit.id))
 		# D-129: Floater Eyes are 2D completely green silhouettes hovering beside their ally.
-		draw_texture_rect_region(texture, art, region, Color(0, 0, 0, 0) if warp_hidden.has(unit.id) else FLOATER_EYE_GREEN)
+		var eye_ink := Color.WHITE if blink else FLOATER_EYE_GREEN
+		eye_ink.a *= solid
+		draw_texture_rect_region(texture, art, region, Color(0, 0, 0, 0) if warp_hidden.has(unit.id) else eye_ink)
 	elif unit.race == &"human":
 		# D-107 (creator 2026-11-25): only mazikim are silhouettes; a human is drawn with its own
 		# colours and has no ground shadow.
 		# Criador 2026-11-26: humano = silhueta preta como a dos mazikim, mas sem sombra no chão.
+		_foe_glow(texture, art, region, lifted, warp_hidden.has(unit.id))
 		draw_texture_rect_region(texture, art, region, ink)
 	else:
 		# Ground shadow from the HTML silhouettes (ellipse rx 44 ry 6 at 111/119), filled black.
 		var k := SPRITE_BOX.x / 112.0
-		var shadow_x := box.position.x + 55 * k
+		var shadow_x := box.position.x + 55 * k + lift.x
+		var floor_y := art.end.y - lift.y  # D-204: o chão não sobe nem desce com o bote
 		# A sombra fica exatamente na linha dos pés da arte (art.end.y), que é a
 		# mesma com qualquer depth/horizonte — antes usava a caixa e descolava.
-		draw_set_transform(Vector2(shadow_x, art.end.y + 8), 0, Vector2(1, 6.0 / 44.0))
-		draw_circle(Vector2.ZERO, 44 * k * enemy_depth, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45))
-		draw_set_transform(Vector2(shadow_x, art.end.y), 0, Vector2(1, 6.0 / 44.0))
-		draw_circle(Vector2.ZERO, 44 * k * enemy_depth, Color.BLACK)
+		draw_set_transform(Vector2(shadow_x, floor_y + 8), 0, Vector2(1, 6.0 / 44.0))
+		draw_circle(Vector2.ZERO, 44 * k * enemy_depth, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45 * solid))
+		draw_set_transform(Vector2(shadow_x, floor_y), 0, Vector2(1, 6.0 / 44.0))
+		draw_circle(Vector2.ZERO, 44 * k * enemy_depth, Color(0, 0, 0, solid))
 		draw_set_transform(Vector2.ZERO)
 		# drop-shadow(0 8px 2px rgba(24,17,26,.45)) and the silhouette (fill:#000).
-		draw_texture_rect_region(texture, Rect2(art.position + Vector2(0, 8), art.size), region, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45))
+		draw_texture_rect_region(texture, Rect2(art.position + Vector2(0, 8), art.size), region, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45 * solid))
+		_foe_glow(texture, art, region, lifted, warp_hidden.has(unit.id))
 		draw_texture_rect_region(texture, art, region, ink)
-	_status_icon_row(unit, box.position.x + SPRITE_BOX.x * 0.5, art.end.y + 14.0, SPRITE_BOX.x, true)
+	# D-217: o contorno de pedra do STURDY, sobre a própria silhueta.
+	var stone: Node = battle.get("grotesque_fx") if battle != null else null
+	if stone != null and not warp_hidden.has(unit.id):
+		stone.draw_stone_outline(self, unit, texture, art, solid)
+	# Item 9 (Opção B aprovada): 4 faixas Pré-MUT de linho com ponta de lança via DuatFX.
+	if duat_band_visible(unit) and not warp_hidden.has(unit.id) and fx_node != null and fx_node.has_method("draw_mut_bands"):
+		fx_node.draw_mut_bands(self, unit, art, float(index) * 0.7)
+	# D-211: positivas à direita da figura, negativas à esquerda; as colunas acompanham o bote e o tremor.
+	_draw_status_slots(_foe_status_slots(index), art.position - enemy_sprite_rect(index).position)
 	var selected := _selected_enemy() == index
 	if alert_visible() and alert_unit == unit:
 		var t := announcement_age / 0.75
 		var alpha := _ease(t / 0.23) if t < 0.23 else (1.0 if t < 0.8 else 1.0 - _ease((t - 0.8) / 0.2))
 		# O "!" do anúncio também vazava para fora da tela na primeira coluna.
 		var bang_x := maxf(_width("!", ALERT_PX) + 4.0, art.position.x - 4.0)
-		_str("!", bang_x, art.position.y + SIGN_HEIGHT, Color(ALERT_RED, alpha), ALERT_PX, true, HORIZONTAL_ALIGNMENT_RIGHT, Color(0, 0, 0, 0.65 * alpha))
+		_str("!", bang_x, sp_sign_top(art) + SIGN_HEIGHT, Color(ALERT_RED, alpha), ALERT_PX, true, HORIZONTAL_ALIGNMENT_RIGHT, Color(0, 0, 0, 0.65 * alpha))
 	# Creator 2026-11-21: SP arrows hide while a field announcement is on screen.
 	var announcing := not announcement_text.is_empty() and announcement_age < 0.75
 	if not selected and not announcing:
 		var own: BattleUnit = _sp_pair()[0]
 		if own != null:
-			var left := art.end.x + SIGN_GAP
-			# O 3º demônio empurrava a seta/SP para fora da tela: espelha para
-			# a esquerda da arte quando não cabe no lado direito.
-			if left + ARROW_HEAD.x + SIGN_GAP + _width("SP", 12) > SCREEN.x - 6.0:
-				left = maxf(4.0, art.position.x - SIGN_GAP - ARROW_HEAD.x - _width("SP", 12))
+			# Sempre à direita (criador 2026-11-30); na borda da tela só a folga até a figura diminui.
+			var left := sp_sign_left(art)
+			var top := sp_sign_top(art)
 			var color: Color = UP_MARK
-			var label_x := left
+			var label_x := left + ARROW_HEAD.x
 			if own.current_sp == unit.current_sp:
-				label_x += _str("=", left, art.position.y + 20, UP_MARK, 20, true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.65))
+				# O "=" ocupa o mesmo lugar da seta.
+				_str("=", left + ARROW_HEAD.x * 0.5, top + 11.0, UP_MARK, SP_EQUAL_PX, true, HORIZONTAL_ALIGNMENT_CENTER, Color(0, 0, 0, 0.65))
 			else:
 				var up := own.current_sp > unit.current_sp
 				color = SP_UP if up else SP_DOWN
-				_sp_arrow(Vector2(left + ARROW_HEAD.x * 0.5, art.position.y), up)
-				label_x += ARROW_HEAD.x
-			_str("SP", label_x + SIGN_GAP, art.position.y + ARROW_HEIGHT * 0.5 + 4, color, 12, true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.65))
+				_sp_arrow(Vector2(left + ARROW_HEAD.x * 0.5, top), up)
+			_str("SP", label_x + SIGN_GAP, top + ARROW_HEIGHT * 0.5 + 4, color, 12, true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.65))
 	# D-135 (criador 2026-11-26): o nome do inimigo não é mais desenhado acima da arte (o
 	# nome segue no cabeçalho e na fila). `name_y` é a linha onde ele ficava.
 	var name_y := maxf(FIELD_RECT.position.y + 16.0, art.position.y - 16.0)
@@ -1283,6 +1513,8 @@ func track_sp() -> void:
 			# A hero's loss leaves from the top edge of the log above its window (like the role
 			# arrows, D-059) so the letter never runs across the log's text.
 			var r: Rect2 = status_rect(maxi(0, players.find(unit)))
+			if unit.is_soul:
+				r = Rect2(ally_rect(unit).position.x, BATTLE_LOG_RECT.position.y, ally_rect(unit).size.x, 1.0)
 			origin = Vector2(r.get_center().x, BATTLE_LOG_RECT.position.y - 2.0)
 		else:
 			var art := enemy_sprite_rect(opponents.find(unit))
@@ -1388,6 +1620,9 @@ func _log_text() -> String:
 		"pray": return battle.prayer.info(command_index)
 		"en_extra": return battle.en_extra_info()
 		"item": return battle.item_info(command_index) if battle.has_method("item_info") else ""
+		# D-185: chance do ABSORB (e do FLEE no Survival) no comando destacado.
+		"plan": return battle.plan_info(plan_index) if battle != null and battle.has_method("plan_info") else ""
+		"target": return battle.target_info() if battle != null and battle.has_method("target_info") else ""
 	return ""
 
 
@@ -1540,8 +1775,30 @@ func _window(r: Rect2, fill: Color, border: Color) -> void:
 	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), border, false, 1)
 
 
+## O lugar de um aliado na tela: o cartão do herói ou a figura da alma (D-204).
+func ally_rect(unit: BattleUnit) -> Rect2:
+	if unit == null:
+		return Rect2()
+	if unit.is_soul:
+		var fx: Node2D = battle.get("egyptian_fx")
+		return fx.soul_rect(unit) if fx != null else Rect2()
+	var i := players.find(unit)
+	return status_rect(i) if i >= 0 else Rect2()
+
+
 ## The window of hero `i`: the two windows of the base battle, or 3 narrower ones (D-111).
 func status_rect(i: int) -> Rect2:
+	var r := _status_base_rect(i)
+	var lift := focus_lift(players[i]) if i >= 0 and i < players.size() else 0.0
+	if lift <= 0.0:
+		return r
+	# Sobe sem passar por cima do Battle Log.
+	var top := maxf(r.position.y - FOCUS_CARD_UP * lift, BATTLE_LOG_RECT.end.y + 0.5)
+	return Rect2(r.position.x - FOCUS_CARD_SIDE * lift, top,
+			r.size.x + FOCUS_CARD_SIDE * 2.0 * lift, r.size.y + FOCUS_CARD_TALLER * lift)
+
+
+func _status_base_rect(i: int) -> Rect2:
 	if players.size() >= 3:
 		var first: Rect2 = STATUS_RECTS[0]
 		var second: Rect2 = STATUS_RECTS[1]
@@ -1573,6 +1830,8 @@ func hero_role_cue(who: int) -> Dictionary:
 	var hp_value := "%d/%d" % [unit.current_hp, unit.stats.max_hp]
 	var sec_label_x := x + _width("HP", 9) + 4.0 + _width(hp_value, 9, true) + 10.0
 	var sec_end_x := sec_label_x + _width(sec_label, 9) + 4.0 + _width(sec_value, 9, true)
+	if unit.stats.es_bearer and not narrow:
+		sec_end_x += 10.0 + es_hud.block_width(self, unit, 9, true)
 	var avail := right - (sec_end_x + 6.0)
 	var px := _fit_px(role, HERO_ROLE_PX, maxf(1.0, avail), true, 6)
 	var show_label := (not narrow) and avail >= _width(role, px, true)
@@ -1586,6 +1845,35 @@ func hero_role_cue(who: int) -> Dictionary:
 		"label_right": right,
 		"label_avail": avail,
 	}
+
+
+## Linha HP / EN (PP) / ES do cartão: onde começa, o tamanho da fonte e onde entra o ES.
+## D-193: no cartão estreito de quem tem ES a linha aperta (fonte menor) até caber.
+func vitals_layout(who: int) -> Dictionary:
+	var unit := players[who]
+	var r := status_rect(who)
+	var sec_label := "PP" if unit.prays else "EN"
+	var sec_value := "%d/%d" % [unit.current_pp, PrayerBook.MAX_PP] if unit.prays else "%d/%d" % [unit.current_en, unit.effective_max_en()]
+	var hp_value := "%d/%d" % [unit.current_hp, unit.stats.max_hp]
+	var narrow := r.size.x < NARROW_PANEL_LIMIT
+	var tight := unit.stats.es_bearer and narrow
+	var out := {}
+	for px in ([8, 7, 6] if tight else [9]):
+		var x := r.position.x + (5.0 if tight else 9.0)
+		var lead := 2.0 if tight else 4.0
+		var gap := 4.0 if tight else 10.0
+		var end := x + _width("HP", px) + lead + _width(hp_value, px, true) + gap \
+				+ _width(sec_label, px) + lead + _width(sec_value, px, true)
+		var es_x := end + gap
+		var es_end := end
+		if unit.stats.es_bearer:
+			# A largura reservada é a maior das duas formas: a linha não pula ao quebrar.
+			var value := str(unit.max_es()) if narrow else "%d/%d" % [unit.max_es(), unit.max_es()]
+			es_end = es_x + maxf(_width("BROKEN", px, true), 11.0 * float(px) / 13.0 + 3.0 + _width(value, px, true))
+		out = {"px": px, "x": x, "lead": lead, "gap": gap, "es_x": es_x, "end": es_end}
+		if es_end <= r.end.x - 4.0:
+			break
+	return out
 
 
 func _character(who: int, r: Rect2) -> void:
@@ -1613,8 +1901,6 @@ func _character(who: int, r: Rect2) -> void:
 	if defending:
 		var swing := absf(fmod(time / 0.7, 2.0) - 1.0)
 		border = Color(1, 1, 1, lerpf(0.95, 0.38, _bezier(swing, 0.42, 0, 0.58, 1)))
-	elif _choosing_unit() == unit and unit.is_player:
-		border = active_border(time)
 	_window(r, CARD_FILL, border)
 	# D-136 (options 2 + 3): subtle left tint and vertical inner strip stay strictly inside the
 	# 1 px border and shake together with the card.
@@ -1641,9 +1927,7 @@ func _character(who: int, r: Rect2) -> void:
 	var right := r.end.x - 9
 	var top_line := r.position.y + 16
 	var name_x := x
-	# Creator 2026-11-24: an arrow before the name of the hero who is choosing.
-	if _choosing_unit() == unit:
-		name_x += _str("▸", x - 1, top_line, Color.WHITE, 10, true) + 1
+	# D-182: sem seta antes do nome — ela descontava largura e colava "CerberusSP".
 	var down := not unit.is_alive()
 	var pip_w := 20.0 / 3.0
 	var pip_gap := 2.0
@@ -1691,13 +1975,17 @@ func _character(who: int, r: Rect2) -> void:
 	var sec_value := "%d/%d" % [unit.current_pp, PrayerBook.MAX_PP] if unit.prays else "%d/%d" % [unit.current_en, unit.effective_max_en()]
 	var hp_value := "%d/%d" % [unit.current_hp, unit.stats.max_hp]
 	# Creator 2026-11-24: no bars, just the coloured numbers (HP red, EN blue, PP yellow).
-	var hp_label_w := _str("HP", x, bottom_line, Color(TEXT, vitals_alpha), 9)
-	var hp_value_x := x + hp_label_w + 4
-	_str(hp_value, hp_value_x, bottom_line, Color(HP_NUMBER, vitals_alpha), 9, true)
-	var sec_label_x := hp_value_x + _width(hp_value, 9, true) + 10
-	_str(sec_label, sec_label_x, bottom_line, Color(TEXT, vitals_alpha), 9)
+	var row := vitals_layout(who)
+	var px: int = row.px
+	var hp_label_w := _str("HP", float(row.x), bottom_line, Color(TEXT, vitals_alpha), px)
+	var hp_value_x: float = float(row.x) + hp_label_w + float(row.lead)
+	_str(hp_value, hp_value_x, bottom_line, Color(HP_NUMBER, vitals_alpha), px, true)
+	var sec_label_x: float = hp_value_x + _width(hp_value, px, true) + float(row.gap)
+	_str(sec_label, sec_label_x, bottom_line, Color(TEXT, vitals_alpha), px)
 	# O número fica logo após o rótulo, não encostado na borda direita do painel.
-	_str(sec_value, sec_label_x + _width(sec_label, 9) + 4, bottom_line, sec_ink, 9, true)
+	_str(sec_value, sec_label_x + _width(sec_label, px) + float(row.lead), bottom_line, sec_ink, px, true)
+	if unit.stats.es_bearer and unit.is_alive():
+		es_hud.draw_value(self, unit, Vector2(float(row.es_x), bottom_line), px, not narrow, vitals_alpha)
 	# D-136 (option 3): plain role text at bottom-right of the HP/EN row when width allows.
 	if not role_cue.is_empty() and bool(role_cue.show_label):
 		_str(String(role_cue.role), float(role_cue.label_right), bottom_line, Color(role_cue.ink),
@@ -1705,7 +1993,10 @@ func _character(who: int, r: Rect2) -> void:
 	# Opção C do protótipo de ícones de status: fileira sobre a borda inferior do cartão (4 px dentro, 6 fora),
 	# desenhada dentro do transform do cartão para tremer junto no impacto.
 	if unit.is_alive():
-		_status_icon_row(unit, r.end.x - 6.0, r.end.y - STATUS_ICON_INSET, r.size.x - 12.0, false)
+		_status_icon_row(unit, r.end.x - 6.0, r.end.y - STATUS_ICON_INSET, r.size.x - 12.0)
+	# D-193: luz ao receber ES, número do golpe e a quebra em pixels sobre o cartão inteiro.
+	if unit.stats.es_bearer and unit.is_alive():
+		es_hud.draw_card_overlay(self, unit, r)
 	draw_set_transform(Vector2.ZERO)
 	# D-057 / D-135 / D-136: the hero's role cue lives inside the hero card now; the hidden
 	# _role_tags entry stays only as the animated arrows' endpoint (D-059).
@@ -1748,23 +2039,204 @@ func _status_tag_width(icon: Dictionary, density: int) -> float:
 	return ceilf(pad + _width(txt, STATUS_TAG_PX, true))
 
 
-func _status_icon_row(unit: BattleUnit, anchor_x: float, top: float, max_w: float, centered: bool) -> void:
+## Fileira de status de um cartão de aliado, alinhada à direita.
+func _status_icon_row(unit: BattleUnit, anchor_x: float, top: float, max_w: float) -> void:
+	var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
+	if fx != null:
+		# D-210: a água do SLOW fica atrás da fileira.
+		fx.draw_card_water(self, unit, status_rect(players.find(unit)), shake_offset(unit))
+	_draw_status_slots(_status_slots(unit, anchor_x, top, max_w), Vector2.ZERO)
+
+
+func _draw_status_slots(slots: Array[Dictionary], shift: Vector2) -> void:
+	for slot in slots:
+		if bool(slot.hidden):
+			continue
+		var r: Rect2 = slot.rect
+		r.position += shift
+		if slot.has("more"):
+			_draw_status_more(r, int(slot.more))
+		else:
+			_draw_status_badge(r, slot.icon, int(slot.density))
+
+
+## A marca que ainda espera a animação fica fora; a que está a caminho (o contador do AK) já guarda o
+## lugar, vazio.
+func _status_marks(unit: BattleUnit) -> Array[Dictionary]:
 	var icons := StatusIcons.of(unit)
+	var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
+	if fx != null:
+		icons = icons.filter(func(icon: Dictionary) -> bool:
+			return not fx.mark_pending(unit, String(icon.id)) or fx.mark_arriving(unit, String(icon.id)))
+	return icons
+
+
+## D-211 (criador 2026-11-30): nos inimigos, as positivas numa coluna à direita da figura e as
+## negativas numa coluna à esquerda; embaixo ficam só a água do SLOW e o valor do escudo.
+const SIDE_TOP := 146.0
+## Até onde a coluna pode subir ao lado de uma figura baixa.
+const SIDE_MIN_TOP := 64.0
+const SIDE_GAP := 3.0
+
+
+## Largura do indicador de SP: seta (ou "="), folga e o texto.
+func sp_sign_width() -> float:
+	return ARROW_HEAD.x + SIGN_GAP + _width("SP", 12, true)
+
+
+func sp_sign_left(art: Rect2) -> float:
+	return minf(art.end.x + SIGN_GAP, SCREEN.x - sp_sign_width() - 1.0)
+
+
+## Topo do indicador: o da figura, sem subir para a fila de turnos (figuras grandes, como os gêmeos).
+func sp_sign_top(art: Rect2) -> float:
+	return maxf(art.position.y, TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 2.0)
+
+
+## Área do indicador de SP do inimigo `index`, sem tremor nem bote.
+func sp_sign_rect(index: int) -> Rect2:
+	var art := enemy_sprite_rect(index)
+	return Rect2(sp_sign_left(art), sp_sign_top(art), sp_sign_width(), ARROW_HEIGHT + 1.0)
+
+
+func _foe_status_slots(index: int) -> Array[Dictionary]:
+	var icons := _status_marks(opponents[index])
+	var out := _status_column(opponents[index], icons.filter(func(icon: Dictionary) -> bool:
+		return int(icon.kind) != StatusIcons.Kind.BUFF), index, false)
+	out.append_array(_status_column(opponents[index], icons.filter(func(icon: Dictionary) -> bool:
+		return int(icon.kind) == StatusIcons.Kind.BUFF), index, true))
+	return out
+
+
+## Topo da janela estreita de comandos, para as marcas não ficarem por baixo dela. Vale a lista do
+## planejamento: as listas largas (skills, itens) são passageiras e não mexem as marcas.
+func command_top() -> float:
+	var rows := plan_options.size()
+	if rows == 0:
+		return SCREEN.y
+	return COMMAND_RECT.position.y - ceili(float(rows) / menu_columns()) * COMMAND_ROW - 6.0
+
+
+## Uma coluna de etiquetas, num bloco só, encostada na figura. Fica fora da faixa do indicador de SP
+## (direita) ou, à esquerda, do SP do vizinho e da janela de comandos, se alcançarem a coluna, e do "!"
+## do anúncio enquanto ele aparece; não desce abaixo dos pés, onde ficam a água e o escudo.
+func _status_column(unit: BattleUnit, icons: Array, index: int, right: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if icons.is_empty():
-		return
+		return out
+	var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
+	var art := enemy_sprite_rect(index)
+	var column := enemy_column(index)
+	# O Floater Eye flutua: a coluna fica parada e a faixa reservada cobre o balanço dele.
+	var sway := 0.0
+	if unit.race == &"floater_eye":
+		art.position.y -= sin(time * 3.0 + float(index) * 1.9) * 4.0 * enemy_depth
+		sway = 4.0
+	var inner := art.end.x + SIDE_GAP if right else art.position.x - SIDE_GAP
+	var room := column.end.x - inner if right else inner - column.position.x
+	var density := StatusIcons.Density.ICON
+	for d: int in [StatusIcons.Density.FULL, StatusIcons.Density.SHORT]:
+		if icons.all(func(icon: Dictionary) -> bool: return _status_tag_width(icon, d) <= room):
+			density = d
+			break
+	var keep: Array[Vector2] = []
+	if right or (alert_visible() and alert_unit == unit):
+		var band_top := sp_sign_top(art)
+		keep.append(Vector2(band_top - 1.0 - sway, band_top + (ARROW_HEIGHT if right else SIGN_HEIGHT) + 3.0 + sway))
+	if not right:
+		var widest := STATUS_ICON_BOX
+		for icon: Dictionary in icons:
+			widest = maxf(widest, _status_tag_width(icon, density))
+		var outer := inner - widest
+		if index > 0:
+			# Duas figuras largas lado a lado: o SP do vizinho chega até aqui.
+			var other := sp_sign_rect(index - 1)
+			if other.end.x > outer:
+				keep.append(Vector2(other.position.y - 5.0, other.end.y + 5.0))
+		if COMMAND_RECT.position.x + COMMAND_NARROW_WIDTH > outer:
+			keep.append(Vector2(command_top() - 2.0, SCREEN.y))
+	var block := _column_block(icons.size(), keep, art.end.y + 2.0)
+	var rows := int(block.y)
+	var count := icons.size() if icons.size() <= rows else rows - 1
+	for i in rows:
+		var more := i == count
+		var w := STATUS_ICON_BOX if more else _status_tag_width(icons[i], density)
+		var r := Rect2(inner if right else inner - w, block.x + float(i) * (STATUS_TAG_H + STATUS_ICON_GAP), w, STATUS_TAG_H)
+		if more:
+			var ids: Array = icons.slice(count).map(func(icon: Dictionary) -> String: return String(icon.id))
+			out.append({"rect": r, "more": icons.size() - count, "ids": ids, "hidden": false})
+		else:
+			out.append({"rect": r, "icon": icons[i], "density": density,
+					"hidden": fx != null and fx.mark_pending(unit, String(icons[i].id))})
+	return out
+
+
+## Onde começa o bloco da coluna e quantas linhas ele tem: Vector2(y, linhas). Entre os vãos livres
+## das faixas `keep`, o que comporta tudo mais perto de SIDE_TOP; se nenhum comporta, o maior.
+func _column_block(wanted: int, keep: Array[Vector2], bottom: float) -> Vector2:
+	var gaps: Array[Vector2] = [Vector2(SIDE_MIN_TOP, bottom)]
+	for band in keep:
+		var cut: Array[Vector2] = []
+		for gap in gaps:
+			if band.x > gap.x:
+				cut.append(Vector2(gap.x, minf(gap.y, band.x)))
+			if band.y < gap.y:
+				cut.append(Vector2(maxf(gap.x, band.y), gap.y))
+		gaps = cut
+	var step := STATUS_TAG_H + STATUS_ICON_GAP
+	var best := Vector2(SIDE_TOP, 0)
+	for gap in gaps:
+		var rows := mini(wanted, int(floorf((gap.y - gap.x + STATUS_ICON_GAP) / step)))
+		if rows <= 0:
+			continue
+		var y := clampf(SIDE_TOP, gap.x, gap.y - float(rows) * step + STATUS_ICON_GAP)
+		if rows > int(best.y) or (rows == int(best.y) and absf(y - SIDE_TOP) < absf(best.x - SIDE_TOP)):
+			best = Vector2(y, rows)
+	return best
+
+
+## Caixas da fileira do cartão: [{rect, icon, density, hidden}] e, se sobrar, {rect, more, ids, hidden}.
+func _status_slots(unit: BattleUnit, anchor_x: float, top: float, max_w: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var icons := _status_marks(unit)
+	var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
+	if fx != null:
+		max_w -= fx.card_row_reserve(unit)  # as almas ocupam a esquerda do cartão
+	if icons.is_empty():
+		return out
 	var plan := StatusIcons.layout(icons, max_w, _status_tag_width, STATUS_ICON_GAP, STATUS_ICON_BOX)
 	var density: int = int(plan.density)
 	var shown: Array = plan.shown
 	var widths: Array = plan.widths
 	var more: int = int(plan.more)
 	var total_w: float = float(plan.total_w)
-	var x := anchor_x - total_w * 0.5 if centered else anchor_x - total_w
+	var x := anchor_x - total_w
 	for i in shown.size():
 		var w: float = float(widths[i])
-		_draw_status_badge(Rect2(x, top, w, STATUS_TAG_H), shown[i], density)
+		out.append({"rect": Rect2(x, top, w, STATUS_TAG_H), "icon": shown[i], "density": density,
+				"hidden": fx != null and fx.mark_pending(unit, String(shown[i].id))})
 		x += w + STATUS_ICON_GAP
 	if more > 0:
-		_draw_status_more(Rect2(x, top, STATUS_ICON_BOX, STATUS_TAG_H), more)
+		var ids: Array = icons.slice(shown.size()).map(func(icon: Dictionary) -> String: return String(icon.id))
+		out.append({"rect": Rect2(x, top, STATUS_ICON_BOX, STATUS_TAG_H), "more": more, "ids": ids, "hidden": false})
+	return out
+
+
+## Onde a etiqueta `id` de `unit` está (ou vai entrar); se ela coube só no "+N", a caixa dele.
+## Vazio quando não há essa marca. Sem o tremor do impacto.
+func status_badge_rect(unit: BattleUnit, id: String) -> Rect2:
+	var slots: Array[Dictionary] = []
+	var foe := opponents.find(unit)
+	var hero := players.find(unit)
+	if foe >= 0:
+		slots = _foe_status_slots(foe)
+	elif hero >= 0:
+		var r := status_rect(hero)
+		slots = _status_slots(unit, r.end.x - 6.0, r.end.y - STATUS_ICON_INSET, r.size.x - 12.0)
+	for slot in slots:
+		if (slot.has("icon") and String(slot.icon.id) == id) or (slot.has("more") and (slot.ids as Array).has(id)):
+			return slot.rect
+	return Rect2()
 
 
 func _draw_status_badge(r: Rect2, icon: Dictionary, density: int) -> void:
@@ -1920,6 +2392,25 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink, 0.95)
 			draw_line(Vector2(c.x - 2.0, box.end.y - 1.8), Vector2(c.x + 2.8, box.end.y - 1.8), ink, 0.95)
 			_draw_glyph_arrow(box, false)
+		"silence":  # balão de fala com um X
+			draw_polyline(PackedVector2Array([c + Vector2(-3.2, -3.0), c + Vector2(3.2, -3.0), c + Vector2(3.2, 1.4),
+					c + Vector2(-0.4, 1.4), c + Vector2(-2.2, 3.4), c + Vector2(-1.8, 1.4), c + Vector2(-3.2, 1.4), c + Vector2(-3.2, -3.0)]), ink, 0.8)
+			draw_line(c + Vector2(-1.4, -2.0), c + Vector2(1.4, 0.4), ink, 0.8)
+			draw_line(c + Vector2(1.4, -2.0), c + Vector2(-1.4, 0.4), ink, 0.8)
+		"venom":  # gota
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3.8), c + Vector2(2.4, 0.6), c + Vector2(1.7, 2.6),
+					c + Vector2(0, 3.4), c + Vector2(-1.7, 2.6), c + Vector2(-2.4, 0.6)]), ink)
+		"mekhat":  # balança de Maat
+			draw_line(c + Vector2(-3.4, -1.8), c + Vector2(3.4, -1.8), ink, 0.8)
+			draw_line(c + Vector2(0, -3.2), c + Vector2(0, 2.8), ink, 0.8)
+			draw_line(c + Vector2(-1.8, 3.0), c + Vector2(1.8, 3.0), ink, 0.9)
+			for side: float in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(side * 3.4 - 1.5, 0.2), c + Vector2(side * 3.4 + 1.5, 0.2),
+						c + Vector2(side * 3.4, 1.8)]), ink)
+		"slow_water":  # ondas
+			for dy: float in [-1.6, 1.6]:
+				draw_polyline(PackedVector2Array([c + Vector2(-3.4, dy + 0.8), c + Vector2(-1.7, dy - 0.8), c + Vector2(0, dy + 0.8),
+						c + Vector2(1.7, dy - 0.8), c + Vector2(3.4, dy + 0.8)]), ink, 0.8)
 		"slow":
 			# Ampulheta fechada (dois triângulos opostos) + seta vermelha
 			draw_polyline(PackedVector2Array([
@@ -1987,7 +2478,7 @@ func _bar(r: Rect2, share: float, fill: Color, alpha: float) -> void:
 	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(1, 1, 1, 0.25 * alpha), false, 1)
 
 
-## The hero whose menu is open (arrow before the name), or null.
+## The hero whose menu is open (D-182: marked by the card border, not by an arrow), or null.
 func _choosing_unit() -> BattleUnit:
 	if mode == "react": return battle.reaction_actor
 	if mode in ["plan", "command", "target", "skill", "pray", "en_extra", "item"]:
@@ -2078,7 +2569,8 @@ func _menu() -> void:
 		# Creator 2026-11-23: skills the unit cannot pay now are dimmed.
 		# D-104: so is ABSORB in the plan without 2 free acts.
 		var ink := Color(1, 1, 1, 0.35) if (mode == "skill" and battle.skill_disabled.has(i)) \
-			or (mode == "plan" and battle.plan_row_disabled(i)) else Color.WHITE
+			or (mode == "plan" and battle.plan_row_disabled(i)) \
+			or (mode == "item" and battle.has_method("menu_row_disabled") and battle.menu_row_disabled(i)) else Color.WHITE
 		var label := rows[i]
 		# Rótulo centrado na célula; a seta de seleção fica na borda esquerda.
 		_str(label, cell.get_center().x + shift, baseline, ink,
@@ -2102,7 +2594,121 @@ func _grid_step(index: int, count: int, keycode: int) -> int:
 
 # ---------------------------------------------------------------- input
 
+# ---------------------------------------------------------------- histórico (D-185)
+
+## L abre o histórico do Battle Log; só nos modos em que a batalha espera pelo jogador.
+const HISTORY_MODES := ["turn", "plan", "command", "target", "skill", "pray", "item", "en_extra", "react", "continue", "result"]
+const HISTORY_RECT := Rect2(20, 30, 504, 356)
+const HISTORY_ROW := 14.0
+const HISTORY_PX := 10
+var history_open := false
+## Linhas roladas para trás a partir da mais nova.
+var history_scroll := 0
+var _history_layer: CanvasLayer
+var _history_panel: Control
+
+
+func history_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry in events:
+		var parts := _wrap_text(String(entry.text), HISTORY_RECT.size.x - 24.0, HISTORY_PX)
+		for i in parts.size():
+			rows.append({"text": parts[i], "ink": entry.ink, "first": i == 0})
+	return rows
+
+
+func history_visible_rows() -> int:
+	return int((HISTORY_RECT.size.y - 46.0) / HISTORY_ROW)
+
+
+func open_history() -> void:
+	if history_open or not mode in HISTORY_MODES or events.is_empty():
+		return
+	history_open = true
+	history_scroll = 0
+	_history_layer = CanvasLayer.new()
+	_history_layer.layer = 63
+	_history_panel = Control.new()
+	_history_panel.name = "LogHistory"
+	_history_panel.size = SCREEN
+	_history_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_history_panel.draw.connect(_draw_history)
+	_history_layer.add_child(_history_panel)
+	add_child(_history_layer)
+
+
+func close_history() -> void:
+	history_open = false
+	if _history_layer != null:
+		_history_layer.queue_free()
+	_history_layer = null
+	_history_panel = null
+
+
+func scroll_history(delta: int) -> void:
+	history_scroll = clampi(history_scroll + delta, 0, maxi(0, history_rows().size() - history_visible_rows()))
+	if _history_panel != null:
+		_history_panel.queue_redraw()
+
+
+func _draw_history() -> void:
+	var p := _history_panel
+	if p == null:
+		return
+	var r := HISTORY_RECT
+	p.draw_rect(Rect2(Vector2.ZERO, SCREEN), Color(0.02, 0.01, 0.03, 0.78))
+	p.draw_rect(r, Color(0.06, 0.03, 0.05, 0.98))
+	p.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), WINDOW_BORDER, false, 1)
+	p.draw_string(ui_bold, r.position + Vector2(12, 17), "BATTLE LOG", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+	var rows := history_rows()
+	var shown := history_visible_rows()
+	var last := rows.size() - history_scroll
+	var first := maxi(0, last - shown)
+	for i in range(first, last):
+		var row: Dictionary = rows[i]
+		var y := r.position.y + 36.0 + (i - first) * HISTORY_ROW
+		var ink: Color = row.ink if Color(row.ink).a > 0.0 else Color("f8f1ea")
+		if row.first:
+			p.draw_string(ui_font, Vector2(r.position.x + 7, y), "*", HORIZONTAL_ALIGNMENT_LEFT, -1, HISTORY_PX, ink)
+		p.draw_string(ui_font, Vector2(r.position.x + 16, y), String(row.text), HORIZONTAL_ALIGNMENT_LEFT, -1, HISTORY_PX, ink)
+	var hint := "Up / Down: scroll    L / X: close"
+	if rows.size() > shown:
+		hint = "%d-%d of %d    %s" % [first + 1, last, rows.size(), hint]
+	p.draw_string(ui_font, Vector2(r.position.x + 12, r.end.y - 8), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("c9bcb8"))
+
+
+func _history_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			scroll_history(3)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			scroll_history(-3)
+		else:
+			close_history()
+	elif event is InputEventKey and event.pressed:
+		if event.keycode in [KEY_UP, KEY_DOWN]:
+			scroll_history(1 if event.keycode == KEY_UP else -1)
+		elif not event.echo and event.keycode in [KEY_L, KEY_X, KEY_ESCAPE]:
+			close_history()
+
+
+func _mode_changed() -> void:
+	if history_open and not mode in HISTORY_MODES:
+		close_history()
+	if battle != null and battle.has_method("sync_fast_forward"):
+		battle.sync_fast_forward()
+
+
 func _input(event: InputEvent) -> void:
+	if history_open:
+		if event is InputEventKey or event is InputEventMouseButton:
+			get_viewport().set_input_as_handled()
+			_history_input(event)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and mode in HISTORY_MODES:
+		get_viewport().set_input_as_handled()
+		open_history()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		get_viewport().set_input_as_handled()
 		var point := get_local_mouse_position()
@@ -2127,6 +2733,8 @@ func _input(event: InputEvent) -> void:
 			elif key.begins_with("live-skill:") and mode == "skill":
 				command_index = int(key.split(":")[1])
 				battle.submit_skill(command_index)
+			elif key.begins_with("soul-refuses:") and mode == "target":
+				battle.soul_refuses(souls[int(key.split(":")[1])])
 			elif key.begins_with("live-item:") and mode == "item":
 				command_index = int(key.split(":")[1])
 				if battle.has_method("submit_item"):
@@ -2167,6 +2775,8 @@ func _input(event: InputEvent) -> void:
 				battle.move_absorb_cursor(1)
 		elif mode == "plan" and event.keycode == KEY_BACKSPACE:
 			battle.undo_plan()
+		elif mode == "plan" and event.keycode == KEY_R:
+			battle.repeat_plan()
 		elif mode == "plan" and event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			plan_index = _grid_step(plan_index, plan_options.size(), event.keycode)
 		elif mode == "react" and event.keycode in [KEY_UP, KEY_DOWN]:

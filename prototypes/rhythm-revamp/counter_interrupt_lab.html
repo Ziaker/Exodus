@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laboratório de Interrupção no Contra-Ataque — Exodus (Offline)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; background: #10070a; color: #f7f3ed; font-family: system-ui, -apple-system, Segoe UI, sans-serif; font-size: 13px; user-select: none; }
+    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(240,225,228,0.16); }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button { font-size: 12px; padding: 4px 9px; border-radius: 5px; border: 1px solid rgba(240,225,228,0.25); background: #1c0d13; color: #f7f3ed; cursor: pointer; }
+    .on { background: #36aa6d; color: #0e0609; border-color: #81e6a8; font-weight: 700; }
+    .off { opacity: 0.72; color: rgba(247,243,237,0.72); }
+    .err { background: #bb3d48; color: #f7f3ed; border-color: #ff6b6b; font-weight: 700; }
+    .sec { background: #d0aa64; color: #12090d; border-color: #d0aa64; font-weight: 700; }
+    .stage-box { border: 1px solid rgba(240,225,228,0.28); border-radius: 6px; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 340px; cursor: crosshair; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 84px; accent-color: #81e6a8; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row">
+      <div class="grp">
+        <button id="preset-today">Como é Hoje (Tudo OFF)</button>
+        <button id="preset-all" class="on">Tudo Ligado (Recomendado)</button>
+      </div>
+      <div class="grp">
+        <button data-style="0" class="style-btn sec">Op.1 Rabisco</button>
+        <button data-style="1" class="style-btn">Op.2 Duat</button>
+        <button data-style="2" class="style-btn">Op.3 Pinça</button>
+      </div>
+      <div class="grp">
+        <button data-agi="equal" class="agi-btn sec">AGI Igual</button>
+        <button data-agi="fast_enemy" class="agi-btn">Inimigo Rápido</button>
+        <button data-agi="fast_hero" class="agi-btn">Herói Rápido</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <button data-lever="widerGap" class="lever-btn on">1. Janela + Ponteiro</button>
+      <button data-lever="crossMark" class="lever-btn on">2. Marca de Encontro</button>
+      <button data-lever="slowMo" class="lever-btn on">3. Câmera Lenta</button>
+      <button data-lever="fairAi" class="lever-btn on">4. IA Espera Encontro</button>
+      <button data-lever="tieBreak" class="lever-btn on">5. Desempate SP/AGI</button>
+    </div>
+
+    <div class="stage-box"><canvas id="lab"></canvas></div>
+
+    <div class="row" style="border-bottom:none;">
+      <div class="grp">
+        <button id="hit-btn" style="border-color:#d0aa64;font-weight:700;">Bater (Z / Espaço)</button>
+        <button id="pause-btn">Pausar</button>
+        <label style="display:flex;align-items:center;gap:6px;color:rgba(247,243,237,0.75);">
+          <span>PTR</span>
+          <input id="sl-ptr" type="range" min="2" max="14" step="1" value="6" />
+          <span id="val-ptr" class="mono">6px</span>
+        </label>
+      </div>
+      <span id="score-readout" class="mono" style="color:rgba(247,243,237,0.75);">Tentativas: 0 · Perfect +16SP: 0 · Normal +4SP: 0</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('lab'), ctx = canvas.getContext('2d');
+      const PAL = { bgTop: '#16090d', bgBot: '#240f16', ink: '#1b1512', ivory: '#f7f3ed', ivorySoft: 'rgba(247,243,237,0.58)', linenLight: '#efe6c9', linenDark: '#a8976c', gold: '#d0aa64', goldDeep: '#7d5f2d', point: '#81e6a8', red: '#ff4949', amber: '#f6c25b' };
+      const AGI_SPEEDS = { equal: 1.0, fast_enemy: 1.6, fast_hero: 0.72 };
+      const state = {
+        style: 0, agi: 'equal', ptrPx: 6, paused: false,
+        levers: { widerGap: true, crossMark: true, slowMo: true, fairAi: true, tieBreak: true },
+        simTime: 0, passElapsed: 0, whiteDur: 1.05, holdTimer: 0, lastTs: 0, lastRailWidth: 420, passSeed: 1,
+        counter: null, stats: { tries: 0, perfects: 0, normals: 0 },
+      };
+
+      function resetPass() {
+        state.passSeed++; state.passElapsed = 0; state.holdTimer = 0;
+        const speed = AGI_SPEEDS[state.agi] || 1.0, whiteDur = state.whiteDur, redDur = whiteDur / speed;
+        const tCross = (whiteDur * redDur) / (whiteDur + redDur), uCross = redDur / (whiteDur + redDur);
+        const rSeed = Math.abs(Math.sin(state.passSeed * 12.9898 + 0.5));
+        const aiTime = !state.levers.fairAi ? (0.10 + 0.78 * rSeed) * redDur : (rSeed < 0.85 ? tCross + 0.08 + (redDur - (tCross + 0.11)) * (rSeed / 0.85) : Math.max(0.10, tCross - 0.06));
+        state.counter = { redDur, tCross, uCross, aiTime: Math.min(redDur * 0.94, Math.max(0.08, aiTime)), playerStop: -1, redStop: -1, playerZone: null, redZone: null, clash: false, verdict: '', verdictColor: PAL.ivory, hint: '', slowActive: false };
+      }
+
+      function enemyPos() { const cs = state.counter; return !cs ? 1 : (cs.redStop >= 0 ? cs.redStop : Math.max(0, 1 - state.passElapsed / cs.redDur)); }
+      function playerPos() { const cs = state.counter; return !cs ? 0 : (cs.playerStop >= 0 ? cs.playerStop : Math.min(1, Math.max(0, state.passElapsed / state.whiteDur))); }
+      function getClashGaps(railW) {
+        const ptrHalf = (state.ptrPx / Math.max(120, railW)) * 0.5, wideGap = Math.max(0.06, ptrHalf + (4 / Math.max(120, railW)) * 0.5 + 0.018);
+        return { active: state.levers.widerGap ? wideGap : 0.02, wideGap, baseGap: 0.02, ptrHalf };
+      }
+      function evalZone(pos, ptrHalf) { const d = Math.abs(pos - 0.5); return d <= 0.055 + ptrHalf ? 'POINT' : d <= 0.155 + ptrHalf ? 'BLAST' : 'TRILHA'; }
+      function zoneRank(z) { return z === 'POINT' ? 2 : z === 'BLAST' ? 1 : 0; }
+
+      function resolveVerdict() {
+        const cs = state.counter; if (!cs || cs.playerStop < 0 || cs.redStop < 0) return;
+        if (cs.clash) { cs.verdict = 'PERFECT INTERRUPT! +16 SP (inimigo paralisado)'; cs.verdictColor = PAL.amber; state.stats.perfects++; updateScore(); return; }
+        const pr = zoneRank(cs.playerZone), er = zoneRank(cs.redZone);
+        if (pr > er) { cs.verdict = 'INTERROMPEU (' + cs.playerZone + ' > ' + cs.redZone + ') · +4 SP'; cs.verdictColor = PAL.point; state.stats.normals++; }
+        else if (er > pr) { cs.verdict = 'INIMIGO VENCEU (' + cs.redZone + ' > ' + cs.playerZone + ')'; cs.verdictColor = PAL.red; }
+        else if (pr === 2 && state.levers.tieBreak) { cs.verdict = 'INTERROMPEU! +4 SP (desempate SP/AGI em POINT)'; cs.verdictColor = PAL.point; state.stats.normals++; }
+        else { cs.verdict = 'EMPATE (' + cs.playerZone + ') · os dois acertam'; cs.verdictColor = PAL.gold; if (pr === 2 && !state.levers.tieBreak && !cs.hint) cs.hint = 'Empatou em POINT (ligue nº 5 para vencer no desempate)'; }
+        updateScore();
+      }
+
+      function triggerPress() {
+        if (state.holdTimer > 0) { resetPass(); return; }
+        const cs = state.counter; if (!cs || cs.playerStop >= 0) return;
+        const w = playerPos(), r = enemyPos(), bothMoving = cs.redStop < 0 && state.passElapsed < cs.redDur && state.passElapsed < state.whiteDur;
+        const gaps = getClashGaps(state.lastRailWidth), diff = Math.abs(w - r), isClash = bothMoving && diff <= gaps.active;
+        cs.playerStop = w; cs.playerZone = isClash ? 'POINT' : evalZone(w, gaps.ptrHalf); state.stats.tries++;
+        if (isClash) { cs.clash = true; cs.redStop = r; cs.redZone = 'POINT'; }
+        else if (!bothMoving && cs.redStop >= 0 && state.passElapsed <= cs.tCross + 0.14 && !state.levers.fairAi) cs.hint = 'IA parou antes do encontro (ligue nº 4 para evitar)';
+        else if (bothMoving && !state.levers.widerGap && diff <= gaps.wideGap) cs.hint = 'Quase! Ligue nº 1 (Janela + Ponteiro) e teria sido Perfect!';
+        if (cs.redStop >= 0) { resolveVerdict(); state.holdTimer = 1.0; }
+        updateScore();
+      }
+
+      function jitter(seed, amp) { const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return ((s - Math.floor(s)) - 0.5) * 2 * amp; }
+      function roundedRectPath(x, y, w, h, r) {
+        const rr = Math.min(r, w * 0.5, h * 0.5); ctx.beginPath(); ctx.moveTo(x + rr, y);
+        ctx.lineTo(x + w - rr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+        ctx.lineTo(x + w, y + h - rr); ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+        ctx.lineTo(x + rr, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+        ctx.lineTo(x, y + rr); ctx.quadraticCurveTo(x, y, x + rr, y); ctx.closePath();
+      }
+      function drawInkRect(x, y, w, h, fill, stroke, lw = 1) { if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1)); } }
+      function drawEnemyBackdrop(cx, topY, height) {
+        ctx.save(); ctx.translate(cx, topY + height * 0.52); const p = 1 + Math.sin(state.simTime * 5) * 0.02; ctx.scale(p, p);
+        ctx.fillStyle = '#090305'; ctx.beginPath(); ctx.moveTo(-48, height * 0.44); ctx.lineTo(-35, -height * 0.14); ctx.lineTo(-54, -height * 0.34); ctx.lineTo(-19, -height * 0.24); ctx.lineTo(0, -height * 0.43); ctx.lineTo(19, -height * 0.24); ctx.lineTo(54, -height * 0.34); ctx.lineTo(35, -height * 0.14); ctx.lineTo(48, height * 0.44); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ff4949'; ctx.fillRect(-13, -height * 0.14, 6, 3.5); ctx.fillRect(7, -height * 0.14, 6, 3.5); ctx.restore();
+      }
+      function drawSwallowtailRibbon(x, y, w, h, fill, stroke, notch) {
+        const nh = h * 0.5; ctx.beginPath(); ctx.moveTo(x - notch, y); ctx.lineTo(x + w + notch, y); ctx.lineTo(x + w, y + nh); ctx.lineTo(x + w + notch, y + h); ctx.lineTo(x - notch, y + h); ctx.lineTo(x, y + nh); ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+      }
+      function drawRail(rx, midY, railW, isEnemy, frame10, pos, ptrPx) {
+        const pointHalf = 0.055, blastHalf = 0.155, c = 0.5, colorMain = isEnemy ? PAL.red : (state.style === 1 ? PAL.linenLight : PAL.ivory);
+        if (state.style === 0) {
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.beginPath(); for (let i = 0; i <= 20; i++) { const px = rx + (i / 20) * railW, py = midY + jitter(frame10 * 31 + i * 7 + pass * 101 + (isEnemy ? 17 : 0), pass === 0 ? 1.8 : 1.1); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+            ctx.strokeStyle = pass === 0 ? PAL.ink : PAL.ivorySoft; ctx.lineWidth = pass === 0 ? 5.5 : 1.8; ctx.lineCap = 'round'; ctx.stroke();
+          }
+          const bx0 = rx + (c - blastHalf) * railW, bw = blastHalf * 2 * railW, px0 = rx + (c - pointHalf) * railW, pw = pointHalf * 2 * railW;
+          const hatch = Math.max(5, Math.round(bw / 6));
+          for (let h = 0; h < hatch; h++) {
+            const hx = bx0 + (h + 0.5) * (bw / hatch), jx = jitter(frame10 * 13 + h * 5, 1.3), jy = jitter(frame10 * 19 + h * 9, 1.4);
+            ctx.beginPath(); ctx.moveTo(hx - 3 + jx, midY + 8 - jy); ctx.lineTo(hx + 3 - jx, midY - 8 + jy); ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3.2; ctx.stroke(); ctx.strokeStyle = isEnemy ? '#d98a5b' : PAL.gold; ctx.lineWidth = 1.6; ctx.stroke();
+          }
+          const loops = Math.max(4, Math.round(pw / 8));
+          for (let k = 0; k < loops; k++) {
+            ctx.beginPath(); ctx.moveTo(px0 + jitter(frame10 * 23 + k * 11, 1.5), midY + jitter(frame10 * 37 + k * 3, 3.6)); ctx.lineTo(px0 + pw + jitter(frame10 * 29 + k * 17, 1.5), midY + jitter(frame10 * 41 + k * 7, 3.6));
+            ctx.strokeStyle = PAL.ink; ctx.lineWidth = 4.8; ctx.stroke(); ctx.strokeStyle = isEnemy ? '#ff8b7a' : PAL.point; ctx.lineWidth = 2.1; ctx.stroke();
+          }
+          const ptrX = rx + pos * railW; ctx.fillStyle = PAL.ink; ctx.fillRect(ptrX - ptrPx * 0.5 - 1.5, midY - 14, ptrPx + 3, 28); ctx.fillStyle = colorMain; ctx.fillRect(ptrX - ptrPx * 0.5, midY - 12, ptrPx, 24);
+        } else if (state.style === 1) {
+          const h = 12; drawSwallowtailRibbon(rx, midY - h * 0.5, railW, h, '#241b17', PAL.linenDark, 8);
+          drawSwallowtailRibbon(rx + (c - blastHalf) * railW, midY - h * 0.42, blastHalf * 2 * railW, h * 0.84, isEnemy ? '#944a3a' : PAL.goldDeep, isEnemy ? '#ff8b7a' : PAL.linenLight, 4);
+          roundedRectPath(rx + (c - pointHalf) * railW, midY - h * 0.48, pointHalf * 2 * railW, h * 0.96, 5);
+          ctx.fillStyle = isEnemy ? '#ff5959' : PAL.point; ctx.fill(); ctx.strokeStyle = PAL.linenLight; ctx.lineWidth = 1.4; ctx.stroke();
+          const ptrX = rx + pos * railW, halfP = ptrPx * 0.5; ctx.fillStyle = PAL.ink; ctx.fillRect(ptrX - halfP - 1, midY - 13, ptrPx + 2, 26); ctx.fillStyle = colorMain; ctx.fillRect(ptrX - halfP, midY - 11, ptrPx, 22);
+        } else {
+          const dir = isEnemy ? 1 : -1; drawInkRect(rx, midY - 1, railW, 2, 'rgba(247,243,237,0.35)', PAL.ink, 0.8);
+          drawInkRect(rx + (c - blastHalf) * railW, dir < 0 ? midY - 8 : midY, blastHalf * 2 * railW, 8, isEnemy ? '#b85042' : PAL.gold, PAL.ink, 1);
+          drawInkRect(rx + (c - pointHalf) * railW, dir < 0 ? midY - 14 : midY, pointHalf * 2 * railW, 14, isEnemy ? '#ff5454' : PAL.point, PAL.ivory, 1.1);
+          const ptrX = rx + pos * railW, halfP = Math.max(1, ptrPx * 0.5), leftJ = ptrX - halfP, rightJ = ptrX + halfP;
+          ctx.fillStyle = isEnemy ? 'rgba(255,73,73,0.36)' : 'rgba(247,243,237,0.34)'; ctx.fillRect(leftJ, midY - 13, ptrPx, 26);
+          ctx.strokeStyle = isEnemy ? PAL.red : PAL.ivory; ctx.lineWidth = 1.6; ctx.beginPath();
+          ctx.moveTo(leftJ + 3, midY - 14); ctx.lineTo(leftJ, midY - 14); ctx.lineTo(leftJ, midY + 14); ctx.lineTo(leftJ + 3, midY + 14);
+          ctx.moveTo(rightJ - 3, midY - 14); ctx.lineTo(rightJ, midY - 14); ctx.lineTo(rightJ, midY + 14); ctx.lineTo(rightJ - 3, midY + 14); ctx.stroke();
+        }
+      }
+      function drawPill(x, y, text, color, bg = 'rgba(10,4,7,0.9)', center = false) {
+        ctx.save(); ctx.font = 'bold 11px ui-monospace, Menlo, monospace'; const pw = ctx.measureText(text).width + 12, bx = center ? x - pw * 0.5 : x;
+        drawInkRect(bx, y, pw, 18, bg, color, 1); ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + 6, y + 9.5); ctx.restore(); return pw;
+      }
+
+      function render() {
+        const dpr = window.devicePixelRatio || 1, rect = canvas.getBoundingClientRect(), w = Math.max(320, Math.round(rect.width)), h = Math.max(200, Math.round(rect.height));
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+        ctx.save(); ctx.scale(dpr, dpr);
+        const grad = ctx.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, PAL.bgTop); grad.addColorStop(1, PAL.bgBot); ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+        const rx = 34, railW = Math.max(180, w - 68); state.lastRailWidth = railW;
+        drawEnemyBackdrop(w * 0.5, 8, h - 32);
+
+        const cs = state.counter, topY = Math.round(h * 0.33), botY = Math.round(h * 0.62), midGapY = (topY + botY) * 0.5;
+        const rPos = enemyPos(), wPos = playerPos(), gaps = getClashGaps(railW);
+        const bothMoving = cs && cs.redStop < 0 && cs.playerStop < 0 && state.holdTimer <= 0;
+        const inWindow = (cs && cs.clash) || (bothMoving && Math.abs(wPos - rPos) <= gaps.active), frame10 = Math.floor(state.simTime * 10);
+
+        if (cs && cs.slowActive && bothMoving) { ctx.strokeStyle = 'rgba(246,194,91,0.72)'; ctx.lineWidth = 2; ctx.strokeRect(2, 2, w - 4, h - 4); }
+        ctx.save(); ctx.font = 'bold 11px ui-monospace, monospace'; ctx.textBaseline = 'bottom'; ctx.fillStyle = cs && cs.redStop >= 0 ? PAL.gold : '#ff8b7a';
+        ctx.fillText(cs && cs.clash ? 'INIMIGO ← INTERROMPIDO!' : cs && cs.redStop >= 0 ? `INIMIGO ← PAROU (${cs.redZone})` : 'INIMIGO ← MOVENDO', rx, topY - 18);
+        ctx.textBaseline = 'top'; ctx.fillStyle = cs && cs.playerStop >= 0 ? PAL.point : PAL.ivory;
+        ctx.fillText(cs && cs.playerStop >= 0 ? `HERÓI → PAROU (${cs.playerZone})` : 'HERÓI → MOVENDO (aperte Z / clique no encontro!)', rx, botY + 18); ctx.restore();
+
+        if (state.levers.crossMark && cs) {
+          const crossX = rx + cs.uCross * railW, halfZonePx = gaps.active * 0.5 * railW;
+          ctx.save(); ctx.fillStyle = inWindow ? 'rgba(246,194,91,0.16)' : 'rgba(246,194,91,0.06)'; ctx.fillRect(crossX - halfZonePx, topY - 14, halfZonePx * 2, (botY - topY) + 28);
+          ctx.strokeStyle = inWindow ? PAL.amber : 'rgba(246,194,91,0.6)'; ctx.lineWidth = inWindow ? 2.2 : 1.4;
+          ctx.beginPath(); ctx.moveTo(crossX, midGapY - 11); ctx.lineTo(crossX + 7, midGapY); ctx.lineTo(crossX, midGapY + 11); ctx.lineTo(crossX - 7, midGapY); ctx.closePath(); ctx.stroke();
+          ctx.fillStyle = inWindow ? PAL.amber : 'rgba(246,194,91,0.78)'; ctx.font = 'bold 10px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(inWindow ? 'ENCONTRO AGORA!' : `PONTO DE ENCONTRO (${Math.round(cs.uCross * 100)}%)`, crossX + (crossX < w * 0.5 ? 76 : -76), midGapY); ctx.restore();
+        }
+        if (inWindow && (state.levers.crossMark || (cs && cs.clash))) {
+          const ex = rx + rPos * railW, wx = rx + wPos * railW;
+          ctx.save(); ctx.strokeStyle = PAL.amber; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(ex, topY + 6); ctx.lineTo((ex + wx) * 0.5 + jitter(frame10 * 5, 4), midGapY); ctx.lineTo(wx, botY - 6); ctx.stroke(); ctx.restore();
+        }
+        drawRail(rx, topY, railW, true, frame10, rPos, 4); drawRail(rx, botY, railW, false, frame10, wPos, state.ptrPx);
+        const msApprox = Math.round((gaps.active / (1 + (AGI_SPEEDS[state.agi] || 1))) * state.whiteDur * 1000);
+        drawPill(w - 154, 10, `JANELA: ~${msApprox} ms`, state.levers.widerGap ? PAL.point : PAL.gold);
+        if (cs && cs.slowActive && bothMoving) drawPill(w * 0.5, 10, 'CÂMERA LENTA 0.55×', PAL.amber, '#2b1c07', true);
+        if (cs && cs.verdict) { const bw = drawPill(14, h - 28, cs.verdict, cs.verdictColor); if (cs.hint && 18 + bw < w - 120) drawPill(18 + bw, h - 28, cs.hint, PAL.amber, '#2b1c07'); }
+        else drawPill(14, h - 28, inWindow ? 'APERTE Z AGORA PARA PERFECT INTERRUPT (+16 SP)!' : 'Espere o ponteiro vermelho e o branco se aproximarem e aperte Z ou clique.', inWindow ? PAL.amber : PAL.ivorySoft);
+        ctx.restore();
+      }
+
+      function tick(ts) {
+        if (!state.lastTs) state.lastTs = ts; const rawDt = Math.min(0.05, (ts - state.lastTs) / 1000); state.lastTs = ts;
+        if (!state.paused) {
+          state.simTime += rawDt; const cs = state.counter;
+          if (state.holdTimer > 0) { state.holdTimer -= rawDt; if (state.holdTimer <= 0) resetPass(); }
+          else if (cs) {
+            const bothMoving = cs.redStop < 0 && cs.playerStop < 0, near = bothMoving && Math.abs(playerPos() - enemyPos()) <= 0.11;
+            cs.slowActive = state.levers.slowMo && near; const dt = cs.slowActive ? rawDt * 0.55 : rawDt;
+            state.passElapsed += dt;
+            if (cs.redStop < 0 && state.passElapsed >= cs.aiTime) {
+              const r = Math.max(0, 1 - cs.aiTime / cs.redDur); cs.redStop = r; cs.redZone = evalZone(r, (4 / Math.max(120, state.lastRailWidth)) * 0.5);
+              if (cs.playerStop >= 0) { resolveVerdict(); state.holdTimer = 1.0; }
+            }
+            if (state.passElapsed >= state.whiteDur) {
+              if (cs.playerStop < 0) { cs.playerStop = 1; cs.playerZone = 'TRILHA'; } if (cs.redStop < 0) { cs.redStop = 0; cs.redZone = 'TRILHA'; }
+              resolveVerdict(); state.holdTimer = 0.9;
+            }
+          }
+        }
+        render(); requestAnimationFrame(tick);
+      }
+
+      function syncUI() {
+        document.querySelectorAll('.lever-btn').forEach((b) => { b.className = 'lever-btn ' + (state.levers[b.dataset.lever] ? 'on' : 'off'); });
+        document.querySelectorAll('.style-btn').forEach((b) => { b.className = 'style-btn' + (Number(b.dataset.style) === state.style ? ' sec' : ''); });
+        document.querySelectorAll('.agi-btn').forEach((b) => { b.className = 'agi-btn' + (b.dataset.agi === state.agi ? ' sec' : ''); });
+        const allOn = Object.values(state.levers).every(Boolean), allOff = Object.values(state.levers).every((v) => !v);
+        document.getElementById('preset-today').className = allOff ? 'err' : '';
+        document.getElementById('preset-all').className = allOn ? 'on' : '';
+        document.getElementById('pause-btn').textContent = state.paused ? 'Retomar' : 'Pausar';
+      }
+      function updateScore() { document.getElementById('score-readout').textContent = `Tentativas: ${state.stats.tries} · Perfect +16SP: ${state.stats.perfects} · Normal +4SP: ${state.stats.normals}`; }
+      document.getElementById('preset-today').addEventListener('click', () => { Object.keys(state.levers).forEach((k) => { state.levers[k] = false; }); resetPass(); syncUI(); });
+      document.getElementById('preset-all').addEventListener('click', () => { Object.keys(state.levers).forEach((k) => { state.levers[k] = true; }); resetPass(); syncUI(); });
+      document.querySelectorAll('.lever-btn').forEach((b) => b.addEventListener('click', () => { state.levers[b.dataset.lever] = !state.levers[b.dataset.lever]; resetPass(); syncUI(); }));
+      document.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => { state.style = Number(b.dataset.style); syncUI(); }));
+      document.querySelectorAll('.agi-btn').forEach((b) => b.addEventListener('click', () => { state.agi = b.dataset.agi; resetPass(); syncUI(); }));
+      document.getElementById('sl-ptr').addEventListener('input', (e) => { state.ptrPx = Number(e.target.value); document.getElementById('val-ptr').textContent = state.ptrPx + 'px'; });
+      document.getElementById('hit-btn').addEventListener('click', triggerPress);
+      document.getElementById('pause-btn').addEventListener('click', () => { state.paused = !state.paused; syncUI(); });
+      canvas.addEventListener('pointerdown', triggerPress);
+      window.addEventListener('keydown', (e) => { if (!e.repeat && (e.code === 'KeyZ' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); triggerPress(); } });
+      syncUI(); updateScore(); resetPass(); requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

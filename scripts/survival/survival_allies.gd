@@ -5,7 +5,7 @@ extends RefCounted
 ## Especificação completa: docs/plans/2026-11-26-survival-aliados.md.
 ##
 ## Um aliado é um dicionário guardado na run (grupo ou reserva):
-##   uid, kind ("demon" | "human" | "yoch"), id, name, picture, stats {7 atributos},
+##   uid, kind ("demon" | "human" | "yoch" | "anubis" | "fallen"), id, name, picture, stats {7 atributos},
 ##   skills [String], spells [String] (rezas do Yoch que ele conhece), hp, en, pp, down,
 ##   relics [String], fights, auto.
 
@@ -19,6 +19,15 @@ const YOCH_NOTICE := "YOCH IS SOMEWHERE IN THIS STRATUM"
 ## Arte do Yoch no mapa: o battler do Masakado pintado de amarelo chapado (criador 2026-11-26).
 const YOCH_PICTURE := "res://assets/graphics/battlers/Zealot Masakado.png"
 const YOCH_INK := Color(1.0, 0.86, 0.0)
+## D-193 Anúbis: 15% por estrato, como o Yoch; arte com a cor normal.
+const ANUBIS_CHANCE := 0.15
+const ANUBIS_NOTICE := "ANPU IS SOMEWHERE IN THIS STRATUM"
+const ANUBIS_PICTURE := "res://assets/graphics/battlers/Avatar Anubis.png"
+## Quem entra no grupo uma única vez por run, falando no mapa.
+const COMPANION_ROLES := ["recruit", "yoch", "anubis", "fallen"]
+## D-205: numa run do Anpu o Fallen aparece como o Anpu aparece na run do Fallen (mesma chance,
+## mesma célula, de graça).
+const FALLEN_NOTICE := "FALLEN IS SOMEWHERE IN THIS STRATUM"
 ## Encontros de recrutamento por estrato: 0 (15%), 1 (35%), 2 (35%), 3 (15%).
 const ENCOUNTER_WEIGHTS := [15, 35, 35, 15]
 ## 75% demônio do estrato / 25% humano.
@@ -77,7 +86,8 @@ static func stats_like_battle(id: String, fallen_sp: int) -> Dictionary:
 		return {}
 	var s := to_stats(def.stats)
 	var stratum := maxi(1, SurvivalStrata.stratum_of(id))
-	SurvivalData.follow_hero(s, fallen_sp, SurvivalStrata.par_sp(stratum))
+	var par := SurvivalStrata.par_sp(stratum)
+	SurvivalData.follow_hero(s, SurvivalData.foe_reference_sp(fallen_sp, par), par)
 	return stats_dict(s)
 
 
@@ -106,7 +116,8 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 		"kind": "human" if human else "demon",
 		"id": id,
 		"name": String(def.get("name", id)),
-		"picture": String(def.get("picture", "")),
+		# D-195: o aliado humano é o mesmo cultista visto no mapa.
+		"picture": SurvivalData.cultist_picture(seed, id) if human else String(def.get("picture", "")),
 		"stats": stats.duplicate(),
 		"skills": skills,
 		"spells": spells,
@@ -126,6 +137,28 @@ static func yoch_member(uid: String) -> Dictionary:
 		"stats": {}, "skills": [],
 		"spells": ["refuah", "haganah", "raam"], "hp": -1, "en": 0,
 		"pp": int(SurvivalData.YOCH_BASE.pp), "down": false, "relics": [], "fights": 0, "auto": false,
+	}
+
+
+## D-193: usa EN e tem ES; cresce como os demais aliados.
+static func anubis_member(uid: String) -> Dictionary:
+	var stats: Dictionary = SurvivalData.ANUBIS_BASE.duplicate()
+	return {
+		"uid": uid, "kind": "anubis", "id": "anubis", "name": "ANPU", "picture": ANUBIS_PICTURE,
+		"stats": stats, "skills": SurvivalData.ANUBIS_SKILLS.duplicate(), "spells": [],
+		"hp": int(stats.max_hp), "en": int(stats.max_en),
+		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false,
+	}
+
+
+## D-205: o Fallen aliado usa EN, tem ABSORB, não tem ES e cresce como os demais.
+static func fallen_member(uid: String) -> Dictionary:
+	var stats: Dictionary = SurvivalData.FALLEN_ALLY_BASE.duplicate()
+	return {
+		"uid": uid, "kind": "fallen", "id": "fallen", "name": "FALLEN", "picture": SurvivalData.FALLEN_PICTURE,
+		"stats": stats, "skills": [], "spells": [],
+		"hp": int(stats.max_hp), "en": int(stats.max_en),
+		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false,
 	}
 
 
@@ -167,6 +200,7 @@ static func member_stats(m: Dictionary, fallen_sp: int) -> UnitStats:
 		s = yoch_base_stats(fallen_sp)
 	else:
 		s = to_stats(m.get("stats", {}))
+	s.es_bearer = String(m.get("kind", "")) == "anubis"
 	SurvivalRelics.apply_all(s, m.get("relics", []))
 	if String(m.get("kind", "")) in ["yoch", "human"]:
 		s.max_en = 0
@@ -196,10 +230,10 @@ static func encounter_count(seed: int, stratum: int) -> int:
 
 ## Encontros de recrutamento do estrato nas células livres do layout (depois dos eventos).
 ## Cada um: {id, kind, candidate (id do demônio/humano), item (se pede item), cell}.
-## A última célula livre fica para o Yoch quando ele está no estrato.
-static func encounters(seed: int, stratum: int) -> Array:
-	var spare: Array = SurvivalStrata.layout(seed, stratum).get("spare", [])
-	var count := mini(encounter_count(seed, stratum), maxi(0, spare.size() - 1))
+## As duas últimas células livres ficam para o Yoch (última) e o Anúbis (penúltima).
+static func encounters(seed: int, stratum: int, authored_second := false) -> Array:
+	var spare: Array = SurvivalStrata.layout(seed, stratum, authored_second).get("spare", [])
+	var count := mini(encounter_count(seed, stratum), maxi(0, spare.size() - 2))
 	var demons := SurvivalStrata.ids_for(stratum)
 	demons.erase(SurvivalStrata.warden_of(stratum))
 	var humans := SurvivalData.human_unit_ids(stratum)
@@ -220,18 +254,32 @@ static func encounters(seed: int, stratum: int) -> Array:
 	return out
 
 
-static func yoch_cell(seed: int, stratum: int) -> Vector2i:
-	var spare: Array = SurvivalStrata.layout(seed, stratum).get("spare", [])
+static func yoch_cell(seed: int, stratum: int, authored_second := false) -> Vector2i:
+	var spare: Array = SurvivalStrata.layout(seed, stratum, authored_second).get("spare", [])
 	return spare[spare.size() - 1] if not spare.is_empty() else Vector2i(-1, -1)
+
+
+## D-193: Anúbis no estrato? 15% por estrato, sorteio independente do Yoch.
+static func anubis_in_stratum(seed: int, stratum: int) -> bool:
+	return _rng(seed, stratum * 67_867 + 29).randf() < ANUBIS_CHANCE
+
+
+static func anubis_cell(seed: int, stratum: int, authored_second := false) -> Vector2i:
+	var spare: Array = SurvivalStrata.layout(seed, stratum, authored_second).get("spare", [])
+	return spare[spare.size() - 2] if spare.size() >= 2 else Vector2i(-1, -1)
 
 
 # ------------------------------------------------------------------ santuário
 
-## 2 demônios do estrato atual (sem guardião) para contratar, pela semente.
-static func hire_stock(seed: int, stratum: int) -> Array[String]:
-	var ids := SurvivalStrata.ids_for(stratum)
-	ids.erase(SurvivalStrata.warden_of(stratum))
-	var r := _rng(seed, stratum * 15_485_863 + 3)
+## D-183 (criador 2026-11-28): personagens iniciais para ajudar a aventura, não aliados já vistos:
+## 2 demônios de tier 1 (nunca guardião) sorteados UMA vez por run (o estrato não muda a oferta).
+static func hire_stock(seed: int, _stratum: int = 1) -> Array[String]:
+	var ids: Array[String] = []
+	for d in SurvivalData.DEMONS:
+		if int(d.tier) == 1 and not SurvivalStrata.is_warden(String(d.id)):
+			ids.append(String(d.id))
+	ids.sort()
+	var r := _rng(seed, 15_485_863 + 3)
 	for i in range(ids.size() - 1, 0, -1):
 		var j := r.randi_range(0, i)
 		var t: String = ids[i]

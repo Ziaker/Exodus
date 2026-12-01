@@ -351,10 +351,9 @@ func _draw_raam() -> void:
 func play_tahorah(target: BattleUnit) -> void:
 	if hud == null:
 		return
-	var index: int = hud.players.find(target)
-	if index < 0:
+	var card: Rect2 = hud.ally_rect(target)
+	if card.size == Vector2.ZERO:
 		return
-	var card: Rect2 = hud.status_rect(index)
 	var debuffs: Array[Dictionary] = []
 	for _i in 10:
 		debuffs.append({
@@ -405,10 +404,9 @@ func play_magen(allies: Array) -> void:
 func play_gevurah(target: BattleUnit) -> void:
 	if hud == null:
 		return
-	var index: int = hud.players.find(target)
-	if index < 0:
+	var card: Rect2 = hud.ally_rect(target)
+	if card.size == Vector2.ZERO:
 		return
-	var card: Rect2 = hud.status_rect(index)
 	var in_letters: Array[Dictionary] = []
 	for i in 18:
 		in_letters.append({
@@ -432,10 +430,9 @@ func play_gevurah(target: BattleUnit) -> void:
 func play_zohar(target: BattleUnit) -> void:
 	if hud == null:
 		return
-	var index: int = hud.players.find(target)
-	if index < 0:
+	var card: Rect2 = hud.ally_rect(target)
+	if card.size == Vector2.ZERO:
 		return
-	var card: Rect2 = hud.status_rect(index)
 	var beams: Array[Dictionary] = []
 	for i in 16:
 		beams.append({
@@ -706,10 +703,10 @@ func _draw_mishpat() -> void:
 func _unit_rect(unit: BattleUnit) -> Rect2:
 	if hud == null or unit == null:
 		return Rect2()
-	var idx: int = hud.players.find(unit)
-	if idx >= 0:
-		return hud.status_rect(idx)
-	idx = hud.opponents.find(unit)
+	var own: Rect2 = hud.ally_rect(unit)
+	if own.size != Vector2.ZERO:
+		return own
+	var idx: int = hud.opponents.find(unit)
 	if idx >= 0:
 		return hud.enemy_sprite_rect(idx)
 	return Rect2()
@@ -719,10 +716,9 @@ func _unit_rect(unit: BattleUnit) -> Rect2:
 func play_refuah(target: BattleUnit, extra_pp: int = 0) -> void:
 	if hud == null:
 		return
-	var index: int = hud.players.find(target)
-	if index < 0:
+	var card: Rect2 = hud.ally_rect(target)
+	if card.size == Vector2.ZERO:
 		return
-	var card: Rect2 = hud.status_rect(index)
 	var extra := maxi(0, extra_pp)
 	var count := 18 + extra * 8
 	var helix: Array[Dictionary] = []

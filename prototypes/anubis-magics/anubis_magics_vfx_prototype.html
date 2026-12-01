@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <title>EXODUS — Anúbis: 4 magias, VFX 100% 2D egípcia</title>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-2 space-y-2 select-none text-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+      <div class="flex flex-wrap items-center gap-1">
+        <button data-skill="inpu" class="sk-btn px-2 py-1 rounded border border-[var(--border)] font-medium transition">1 · INPU <span class="opacity-70 font-normal">embalar</span></button>
+        <button data-skill="khat" class="sk-btn px-2 py-1 rounded border border-[var(--border)] font-medium transition">2 · KHAT <span class="opacity-70 font-normal">guardar</span></button>
+        <button data-skill="duat" class="sk-btn px-2 py-1 rounded border border-[var(--border)] font-medium transition">3 · DUAT <span class="opacity-70 font-normal">conduzir</span></button>
+        <button data-skill="maat" class="sk-btn px-2 py-1 rounded border border-[var(--border)] font-medium transition">4 · MAAT <span class="opacity-70 font-normal">pesar</span></button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        <button id="btn-frieze" class="px-2 py-1 rounded border border-[var(--border)] transition">☥ Cartucho: ON</button>
+        <button id="btn-zahav" class="px-2 py-1 rounded border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+        <button id="btn-phase" class="px-2 py-1 rounded border border-[var(--border)] transition">Fase: Completa</button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-1">Alvo:</span>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded border border-[var(--border)] transition">Aliados (cartões 256×52)</button>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded border border-[var(--border)] transition">Inimigos (3)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] transition">▶ Pause</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] transition">↺ Replay</button>
+        <input id="rng-t" type="range" min="0" max="1000" value="0" class="accent-[var(--primary)] w-32" />
+        <span id="readout-t" class="font-mono tabular-nums text-[var(--muted-foreground)]">0.00s</span>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" /> Loop
+        </label>
+      </div>
+    </div>
+
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="624" class="block mx-auto" style="height:460px;width:auto;max-width:100%;"></canvas>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div class="rounded border border-[var(--card-border)] bg-[var(--card)] p-2">
+        <div class="font-semibold mb-1" id="skill-title">INPU</div>
+        <div id="skill-spec" class="text-[var(--muted-foreground)] leading-relaxed"></div>
+      </div>
+      <div class="rounded border border-[var(--card-border)] bg-[var(--card)] p-2">
+        <div class="font-semibold mb-1">Poder atestado nas fontes</div>
+        <div id="source-text" class="text-[var(--muted-foreground)] leading-relaxed"></div>
+      </div>
+      <div class="rounded border border-[var(--card-border)] bg-[var(--card)] p-2">
+        <div class="font-semibold mb-1">Auditoria</div>
+        <div class="text-[var(--muted-foreground)] leading-relaxed">
+          Protótipo visual, não cânone. D-140: 100% 2D, 10 FPS, zero hebraico, dourado só em ZAHAV.
+          Dual Figuras × Cartões com 0 px sobre o Battle Log. Dono (demônio Animal) e aprovação visual: decisões do criador.
+        </div>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-3 text-[11px] text-[var(--muted-foreground)]">
+      <span id="guard-mode">Modo: —</span><span id="guard-gold">ZAHAV: —</span>
+      <span id="guard-log">Battle Log: —</span><span>Quantização: 10 FPS</span>
+    </div>
+  </div>
+
+<script>
+/* ================================================================
+   EXODUS · Anúbis — efeitos 100% 2D, paleta mineral, 10 FPS
+   Porta a linguagem visual canônica de docs/vfx_refs/animal_egyptian
+   ================================================================ */
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const W = 816, H = 624, INK = '#0a0608', PAPYRUS = '#d4c198', GOLD = '#ffd84a';
+const LOG = { x: 16, y: 450, w: 784, h: 88 };
+
+const SOURCES = {
+  inpu: 'Britannica: Anúbis é o deus dos ritos fúnebres e inventor do embalamento, aplicado primeiro a Osíris. UCL Digital Egypt (Livro dos Mortos 151): Anúbis sobre a múmia, “protetor do Osíris N”; as bandagens recebiam feitiços.',
+  khat: 'Kelsey Museum (Univ. de Michigan): imagens e amuletos de Anúbis em caixões e múmias invocavam seu poder como protetor dos mortos. Rosicrucian Egyptian Museum: protetor de cemitérios e sepulturas; ARCE: divindade boa e protetora.',
+  duat: 'Britannica: “condutor de almas”, identificado com Hermes como Hermanubis. ARCE: guiava almas e reis mortos ao além. Rosicrucian Museum: parte essencial da transição vida → morte → vida.',
+  maat: 'Rosicrucian Museum: Anúbis na Sala das Duas Verdades pesa o coração contra a pena de Ma’at; o coração mais pesado é devorado por Ammit. Britannica: “Pesagem do Coração”.'
+};
+const SKILLS = {
+  inpu: { name:'INPU', root:'jnpw', dur:2.90, hit:0.95, tag:'BOUND', dmg:'-14',
+    spec:'2 ACT / 10 EN · MAGI / 1T · 14 MAGI (+MAK) e BOUND: sem reação ao próximo ataque e age por último por 1 round.',
+    pal:{ main:'#2e6c8a', dark:'#143347', light:'#d4c198', accent:'#a8693c', stone:'#1b1512', hi:'#c9d7cf' } },
+  khat: { name:'KHAT', root:'ḫꜥt', dur:2.60, hit:0.85, tag:'WARD', dmg:'+5',
+    spec:'2 ACT / 12 EN · STAT / 3T · WARD: sobrevive uma vez ao golpe letal com 1 HP no round e perde 1 status negativo.',
+    pal:{ main:'#143347', dark:'#0a0608', light:'#c9d7cf', accent:'#a8693c', stone:'#151710', hi:'#e8ddd0' } },
+  duat: { name:'DUAT', root:'dwꜣt', dur:3.00, hit:1.05, tag:'DUAT', dmg:'-18',
+    spec:'3 ACT / 18 EN · MAGI / 1T · 18 MAGI (+MAK); se o alvo cair: +10 SP ao conjurador e cura 5 HP ao grupo.',
+    pal:{ main:'#2e6c8a', dark:'#101b24', light:'#c9d7cf', accent:'#a8693c', stone:'#101b24', hi:'#9fc5ff' } },
+  maat: { name:'MAAT', root:'mꜣꜥt', dur:2.90, hit:0.95, tag:'MA’AT', dmg:'-12',
+    spec:'2 ACT / 15 EN · STAT / 1T · SP do alvo > SP do conjurador: 12 MAGI + BLIND; senão cura 12 HP do conjurador.',
+    pal:{ main:'#8f7a52', dark:'#1b1512', light:'#c9d7cf', accent:'#9c2d35', stone:'#1b1512', hi:'#f2d9b6' } }
+};
+const state = { skill:'inpu', side:'foes', cartouche:true, zahav:false, phase:'full', playing:true, t:0, last:performance.now() };
+
+/* ---------- primitivas canônicas (do HTML aprovado D-140) ---------- */
+function qt(t){ return Math.floor(t*10)/10; }
+function hash(n){ return (Math.sin(n*127.1+311.7)*43758.5453)%1; }
+function ease(x){ return 1-Math.pow(1-Math.max(0,Math.min(1,x)),3); }
+function fxInk(){ return state.zahav ? GOLD : INK; }
+function poly(pts, fill, lw, col){
+  ctx.beginPath(); pts.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(lw>0){ ctx.lineWidth=lw; ctx.strokeStyle=col||fxInk(); ctx.lineJoin='miter'; ctx.stroke(); }
+}
+function line(pts, col, lw){ ctx.beginPath(); pts.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.lineWidth=lw; ctx.strokeStyle=col||fxInk(); ctx.lineJoin='miter'; ctx.stroke(); }
+function rct(x,y,w,h,fill,lw,col){ poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],fill,lw||0,col); }
+function border(x,y,w,h,pal){
+  rct(x,y,w,h,INK,0);
+  const seg=14, cols=[pal.main,pal.light,pal.accent,pal.dark];
+  let i=0; for(let bx=x+1.5;bx<x+w-1.5;bx+=seg){ const bw=Math.min(seg-1.5,x+w-1.5-bx); if(bw<=0)break; rct(bx,y+1,bw,Math.max(1,h-2),cols[i++%4],0); }
+  if(state.zahav){ rct(x,y,w,1,GOLD,0); rct(x,y+h-1,w,1,GOLD,0); }
+}
+function cartouche(box, unfold, pal, isAlly){
+  if(!state.cartouche || unfold<=0.02) return;
+  const cw=Math.max(8,box.w*unfold), x=box.x+box.w*.5-cw*.5, y=box.y, bh=isAlly?4:7;
+  ctx.save(); ctx.globalAlpha=isAlly?.55:.72; rct(x,y,cw,box.h,'#d8c9a8',0); ctx.globalAlpha=1;
+  ctx.fillStyle='rgba(10,6,8,.07)'; for(let gy=y+bh+3;gy<y+box.h-bh-2;gy+=6) ctx.fillRect(x+3,gy,cw-6,1);
+  border(x,y,cw,bh,pal); border(x,y+box.h-bh,cw,bh,pal);
+  rct(x,y,3,box.h,INK,0); rct(x+cw-3,y,3,box.h,INK,0);
+  rct(x+1,y+bh,1.5,box.h-bh*2,pal.hi,0); rct(x+cw-2.5,y+bh,1.5,box.h-bh*2,pal.hi,0);
+  ctx.restore();
+}
+function eye(x,y,r,pal,closed,pupil){
+  if(closed){ line([[x-r*1.3,y],[x,y+r*.3],[x+r*1.3,y]],fxInk(),2.2); line([[x-r*.8,y-r*.5],[x+r*.8,y+r*.5]],fxInk(),1.6); return; }
+  poly([[x-r*1.4,y],[x-r*.4,y-r*.75],[x+r*.6,y-r*.65],[x+r*1.5,y],[x+r*.5,y+r*.7],[x-r*.5,y+r*.65]],pal.light,1.4);
+  line([[x+r*1.35,y],[x+r*2.1,y+r*.15]],INK,1.5);
+  rct(x-r*.35,y-r*.35,r*.7,r*.7,pupil||INK,0);
+}
+function jackal(x,y,s,pal,closed){
+  const P=(dx,dy)=>[x+dx*s,y+dy*s];
+  // orelhas e focinho em perfil chapado, duas facetas
+  poly([P(-16,20),P(-12,-4),P(-4,-16),P(-1,-36),P(5,-15),P(16,-5),P(12,3),P(24,8),P(10,11),P(7,21)],pal.dark,1.6);
+  poly([P(-12,-4),P(-4,-16),P(-1,-36),P(5,-15),P(2,-6)],pal.main,0);
+  poly([P(12,3),P(24,8),P(10,11)],pal.main,1.2);
+  eye(x+4*s,y-8*s,4.2*s,pal,closed,pal.accent);
+  line([P(14,7),P(22,9)],pal.light,1.2);
+}
+function linen(x,y,w,h,pal,k,alpha){
+  ctx.save(); ctx.globalAlpha=alpha;
+  poly([[x,y],[x+w,y+h*.22],[x+w,y+h*.72],[x,y+h*.5]],pal.light,1.3);
+  poly([[x+w*.18,y+h*.12],[x+w,y+h*.22],[x+w,y+h*.72],[x+w*.18,y+h*.6]],pal.main,0);
+  for(let i=1;i<4;i++) line([[x+i*w/4,y+h*.1],[x+i*w/4,y+h*.62]],pal.dark,1);
+  ctx.restore();
+}
+function ankh(x,y,s,pal){ poly([[x-4*s,y-14*s],[x,y-19*s],[x+4*s,y-14*s],[x+4*s,y-7*s],[x+11*s,y-4*s],[x+8*s,y+5*s],[x+2*s,y+3*s],[x+2*s,y+15*s],[x-2*s,y+15*s],[x-2*s,y+3*s],[x-8*s,y+5*s],[x-11*s,y-4*s],[x-4*s,y-7*s]],pal.light,1.6); }
+function doorway(x,y,w,h,pal,open){
+  poly([[x,y+h],[x,y+h*.22],[x+w*.5,y],[x+w,y+h*.22],[x+w,y+h]],pal.main,1.6);
+  poly([[x,y+h*.22],[x+w*.5,y],[x+w*.5,y+h]],pal.dark,0);
+  if(open>0){ ctx.save(); ctx.globalAlpha=open; rct(x+w*.2,y+h*.42,w*.6,h*.58,INK,1.4); ctx.restore(); }
+}
+function stairs(x,y,w,h,pal,n,prog){
+  for(let i=0;i<n;i++){ const p=(i+1)/(n+1); if(prog<p) continue;
+    const yy=y+h*p, ww=w*(1-p*.55);
+    poly([[x-w*.5+ww*.1,yy],[x+ww*.5,yy],[x+ww*.5,yy+h*.075],[x-w*.5+ww*.1,yy+h*.075]],i%2?pal.main:pal.light,1.2);
+  }
+}
+function scale(x,y,s,pal,tilt){
+  line([[x,y+11*s],[x,y-20*s]],pal.light,2.6);
+  line([[x-24*s,y-15*s+tilt*6*s],[x+24*s,y-15*s-tilt*6*s]],pal.hi,2.6);
+  [-1,1].forEach(sd=>{ const px=x+sd*24*s, py=y-15*s-sd*tilt*6*s;
+    line([[px,py],[px,py+3*s],[px-9*s,py+3*s]],pal.light,1.4);
+    line([[px,py],[px,py+3*s],[px+9*s,py+3*s]],pal.light,1.4);
+  });
+  poly([[x-29*s,y+2*s+tilt*6*s],[x-24*s,y+10*s+tilt*6*s],[x-19*s,y+2*s+tilt*6*s],[x-24*s,y-4*s+tilt*6*s]],pal.accent,1.5);
+  poly([[x+24*s,y+2*s-tilt*6*s],[x+28*s,y-10*s-tilt*6*s],[x+24*s,y-3*s-tilt*6*s],[x+20*s,y-10*s-tilt*6*s]],pal.light,1.5);
+  rct(x-1.5*s,y-21*s,3*s,3*s,pal.main,1.2);
+}
+function ammit(x,y,s,pal,open){
+  poly([[x-18*s,y-12*s],[x-10*s,y+6*s],[x,y-2*s],[x+10*s,y+6*s],[x+18*s,y-12*s],[x+12*s,y+14*s],[x,y+22*s],[x-12*s,y+14*s]],pal.dark,1.6);
+  for(let i=-2;i<=2;i++) poly([[x+i*6*s-2*s,y-6*s],[x+i*6*s,y-6*s+8*s*open],[x+i*6*s+2*s,y-6*s]],pal.hi,1);
+}
+function mark(x,y,s,pal,text){
+  ctx.save(); ctx.font='bold '+Math.round(s)+'px monospace'; ctx.textAlign='center';
+  ctx.fillStyle=INK; ctx.fillRect(x-s*1.3,y-s, s*2.6,s*1.35);
+  rct(x-s*1.3,y-s,s*2.6,s*1.35,null,1.2,state.zahav?GOLD:pal.hi);
+  ctx.fillStyle=pal.hi; ctx.fillText(text,x,y); ctx.restore();
+}
+
+/* ---------- palco ---------- */
+function targets(){
+  if(state.side==='allies') return [0,1,2].map(i=>({x:16+i*268,y:552,w:256,h:52,ally:true,i}));
+  return [0,1,2].map(i=>({x:86+i*250,y:150,w:180,h:176,ally:false,i}));
+}
+function sceneBack(){
+  // Fundo claro de papiro/calcário: tinta e pigmentos minerais legíveis (pedido do criador)
+  ctx.fillStyle='#e8dcc0'; ctx.fillRect(0,0,W,H);
+  poly([[0,150],[240,96],[470,150],[700,80],[816,140],[816,430],[0,430]],'#dfd0ae',0);
+  poly([[0,330],[190,250],[420,330],[650,260],[816,340],[816,450],[0,450]],'#cdbb98',0);
+  ctx.font='bold 13px monospace'; ctx.fillStyle=INK; ctx.fillText('ROUND 01 · Fallen 58 SP',16,22);
+  rct(226,10,360,7,'#b9aa8c',1,INK); rct(228,12,156,3,'#36aa6d',0); rct(384,12,202,3,'#bb3d48',0);
+  ctx.textAlign='right'; ctx.fillStyle='#9c2d35'; ctx.fillText('FOE · 96 SP',800,22); ctx.textAlign='left';
+  rct(LOG.x,LOG.y,LOG.w,LOG.h,'#f1e8d4',1.5,INK);
+  ctx.fillStyle=INK; ctx.font='12px monospace';
+  const s=SKILLS[state.skill], post=state.t>s.hit;
+  ctx.fillText('* Fallen TURN',26,474);
+  ctx.fillText('* '+(post?'':s.name+'  ·  '+s.root+' começa')+' '+(post?'— '+s.name+'  ·  '+s.tag+'!':''),26,496);
+  ctx.fillText('* HIT '+s.hit.toFixed(2)+'s · 10 FPS · '+(state.side==='allies'?'CARTÃO':'FIGURA'),26,518);
+  const pal=s.pal;
+  targets().forEach(t=>cartouche({x:t.x,y:t.y,w:t.w,h:t.h},state.phase==='field'?1:Math.min(1,qt(state.t)/.26),pal,t.ally));
+}
+function sceneActors(){
+  const pal=SKILLS[state.skill].pal;
+  targets().forEach(t=>{
+    if(t.ally){
+      rct(t.x,t.y,t.w,t.h,'#f1e8d4',1.5,INK);
+      ctx.fillStyle=INK; ctx.font='bold 12px monospace'; ctx.fillText(['FALLEN','CERBERUS','YOCH'][t.i],t.x+9,t.y+17);
+      ctx.fillStyle='#2e6c8a'; ctx.fillText('SP 58',t.x+110,t.y+17);
+      ctx.fillStyle='#9c2d35'; ctx.fillText('HP 14/14',t.x+9,t.y+37);
+    } else {
+      poly([[t.x+t.w*.5-42,t.y+t.h],[t.x+t.w*.5-38,t.y+52],[t.x+t.w*.5-24,t.y+18],[t.x+t.w*.5+10,t.y+8],[t.x+t.w*.5+34,t.y+30],[t.x+t.w*.5+40,t.y+t.h]],'#050208',1.5,INK);
+      poly([[t.x+t.w*.5+4,t.y+16],[t.x+t.w*.5+10,t.y+8],[t.x+t.w*.5+18,t.y+17]],pal.main,0);
+      rct(t.x+t.w*.2,t.y+t.h-4,t.w*.6,6,'#0a0608',0);
+    }
+  });
+}
+function fxBox(t){
+  return t.ally ? {x:t.x+t.w*.60,y:t.y+5,w:t.w*.38,h:t.h-11} : {x:t.x,y:t.y,w:t.w,h:t.h};
+}
+function drawFx(t,q){
+  const s=SKILLS[state.skill], pal=s.pal, b=fxBox(t), thin=t.ally;
+  const hit=s.hit, post=q-hit;
+  const inv=post>0&&post<.12, shake=post>0&&post<.28 ? (Math.floor(q*24)%2?1:-1)*5*(1-post/.28) : 0;
+  const field=state.phase==='field'||q>hit+.95;
+  ctx.save();
+  if(thin){ ctx.beginPath(); ctx.rect(t.x,t.y,t.w,t.h); ctx.clip(); ctx.translate(shake*.4,0); }
+  else ctx.translate(shake,0);
+  const cx=b.x+b.w*.5, cy=b.y+b.h*.5;
+
+  if(inv){ ctx.save(); ctx.globalAlpha=.55; rct(b.x,b.y,b.w,b.h,PAPYRUS,0); ctx.restore(); }
+
+  if(state.skill==='inpu'){
+    const n=thin?3:6;
+    for(let i=0;i<n;i++){
+      const p=ease((q-i*.085)/.42); if(p<=0)continue;
+      const y=b.y+b.h*(.18+i*.12), w=b.w*(.55+p*.35);
+      linen(b.x+b.w*.5-w*.5+(i%2?4:-4), y, w, thin?4:7, pal, p, thin?.85:1);
+    }
+    const jp=ease(q/.5); if(jp>0) jackal(cx,b.y+b.h*.22+(1-jp)*-18,thin?.30:.95,pal,q>hit);
+    if(q>=hit){
+      ankh(cx+b.w*.30,cy,thin?.34:1.1,pal);
+      mark(cx,cy+b.h*.20,thin?7:11,pal,s.tag);
+    }
+  } else if(state.skill==='khat'){
+    const n=thin?2:5;
+    for(let i=0;i<n;i++){
+      const p=ease((q-i*.07)/.38); if(p<=0)continue;
+      const x=b.x+(i+.5)*b.w/n, y=b.y+b.h*(.78-.45*p);
+      ctx.save(); ctx.globalAlpha=thin?.85:1;
+      jackal(x,y,thin?.30:.72,pal,false);
+      rct(x-9,y+10,thin?12:24,thin?9:20,pal.stone,1.3);
+      ctx.restore();
+    }
+    if(q>=hit){ border(b.x,b.y,b.w,b.h,pal); mark(cx,cy+b.h*.18,thin?7:11,pal,s.tag); }
+  } else if(state.skill==='duat'){
+    stairs(cx,b.y+b.h*.20,b.w*.8,b.h*.55,pal,thin?3:5,ease(q/.9));
+    doorway(cx-b.w*.16,b.y+b.h*.32,b.w*.32,b.h*.6,pal,ease((q-.35)/.5));
+    const sp=Math.max(0,Math.min(1,(q-.45)/.55));
+    if(sp>0){
+      const sx=b.x+b.w*.16+(b.w*.6)*sp, sy=b.y+b.h*.30+sp*b.h*.42;
+      jackal(sx,sy,thin?.22:.55,pal,false);
+      rct(sx+6*(thin?.4:1),sy+2,thin?5:9,thin?4:7,pal.hi,1);
+    }
+    if(q>=hit) mark(cx,cy+b.h*.20,thin?7:11,pal,s.tag);
+  } else if(state.skill==='maat'){
+    const tilt=q<hit?ease(q/hit)*.9:Math.max(0,1-(q-hit)/.55)*.9;
+    scale(cx,b.y+b.h*.50,thin?.62:1.35,pal,tilt);
+    ammit(cx,b.y+b.h*.86,thin?.25:.6,pal,q>=hit?1:.25);
+    if(q>=hit) mark(cx,cy+b.h*.20,thin?7:11,pal,s.tag);
+  }
+
+  if(field){
+    ctx.save(); ctx.globalAlpha=thin?.62:.85;
+    const x=b.x+b.w-16, y=b.y+b.h-10;
+    if(state.skill==='inpu') linen(x-12,y-5,14,3,pal,1,1);
+    if(state.skill==='khat') jackal(x,y,thin?.18:.35,pal,false);
+    if(state.skill==='duat') doorway(x-8,y-14,10,14,pal,1);
+    if(state.skill==='maat') scale(x,y,thin?.16:.35,pal,0);
+    ctx.restore();
+  }
+  // número de impacto (fora do cartão, como DamageLayer)
+  if(post>0.02&&post<1.1&&!thin){
+    ctx.save(); ctx.globalAlpha=Math.min(1,(post-.02)/.1);
+    ctx.font='bold 17px monospace'; ctx.textAlign='center'; ctx.fillStyle=pal.hi;
+    ctx.fillText(s.dmg,cx,b.y+b.h*.28-post*22); ctx.restore();
+  }
+  ctx.restore();
+}
+function draw(){
+  const q=state.phase==='field'?SKILLS[state.skill].hit+1.0:qt(state.t);
+  sceneBack(); sceneActors(); targets().forEach(t=>drawFx(t,q));
+  ctx.font='11px monospace'; ctx.fillStyle=INK; ctx.textAlign='left';
+  ctx.fillText('q='+q.toFixed(1)+'s · '+(state.zahav?'ZAHAV':'normal')+' · cartucho '+(state.cartouche?'ON':'OFF')+' · '+(state.phase==='field'?'SÓ CAMPO':'COMPLETA'),24,610);
+  document.getElementById('readout-t').textContent=q.toFixed(2)+'s';
+  document.getElementById('rng-t').value=String(Math.round(q/SKILLS[state.skill].dur*1000));
+  document.getElementById('guard-mode').textContent='Modo: '+(state.side==='allies'?'Cartões 256×52 (3)':'Figuras (3)');
+  document.getElementById('guard-gold').textContent='Ouro no HUD/log: '+(state.zahav?'0 (verificado)':'ausente');
+  document.getElementById('guard-log').textContent='Battle Log: 0 px de VFX';
+}
+function tick(now){
+  const dt=(now-state.last)/1000; state.last=now;
+  if(state.playing){ state.t+=dt; if(state.t>=SKILLS[state.skill].dur){ state.loop?state.t=0:(state.t=SKILLS[state.skill].dur,state.playing=false); } }
+  draw(); requestAnimationFrame(tick);
+}
+function sync(){
+  document.querySelectorAll('.sk-btn').forEach(b=>{ const on=b.dataset.skill===state.skill; b.classList.toggle('bg-[var(--secondary)]',on); b.classList.toggle('border-[var(--primary)]',on); });
+  document.querySelectorAll('.side-btn').forEach(b=>{ const on=b.dataset.side===state.side; b.classList.toggle('bg-[var(--secondary)]',on); b.classList.toggle('border-[var(--primary)]',on); });
+  document.getElementById('btn-frieze').textContent='☥ Cartucho: '+(state.cartouche?'ON':'OFF');
+  document.getElementById('btn-zahav').textContent='✦ ZAHAV: '+(state.zahav?'ON':'OFF');
+  document.getElementById('btn-phase').textContent='Fase: '+(state.phase==='full'?'Completa':'Só Campo');
+  document.getElementById('btn-play').textContent=state.playing?'▶ Pause':'▶ Play';
+  document.getElementById('skill-title').textContent=SKILLS[state.skill].name+' · '+SKILLS[state.skill].root;
+  document.getElementById('skill-spec').textContent=SKILLS[state.skill].spec;
+  document.getElementById('source-text').textContent=SOURCES[state.skill];
+}
+document.querySelectorAll('.sk-btn').forEach(b=>b.addEventListener('click',()=>{state.skill=b.dataset.skill;state.t=0;sync();draw();}));
+document.querySelectorAll('.side-btn').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;sync();draw();}));
+document.getElementById('btn-frieze').addEventListener('click',()=>{state.cartouche=!state.cartouche;sync();draw();});
+document.getElementById('btn-zahav').addEventListener('click',()=>{state.zahav=!state.zahav;sync();draw();});
+document.getElementById('btn-phase').addEventListener('click',()=>{state.phase=state.phase==='full'?'field':'full';sync();draw();});
+document.getElementById('btn-play').addEventListener('click',()=>{state.playing=!state.playing;sync();});
+document.getElementById('btn-replay').addEventListener('click',()=>{state.t=0;state.playing=true;sync();});
+document.getElementById('chk-loop').addEventListener('change',e=>state.loop=e.target.checked);
+document.getElementById('rng-t').addEventListener('input',e=>{state.t=Number(e.target.value)/1000*SKILLS[state.skill].dur;state.playing=false;sync();draw();});
+sync(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

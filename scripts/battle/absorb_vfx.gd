@@ -19,6 +19,8 @@ const MASH_LETTERS := 3
 const MASH_STAGGER := 0.05
 const MASH_FLY := 0.6
 const MASH_INK := Color("81e6a8")
+const FAIL_INK := Color("e05a5a")
+const FAIL_TIME := 0.7
 const MASH_SETTLE := 0.4
 const HIT_TIME := 0.35
 const HIT_INK := Color.WHITE
@@ -38,6 +40,10 @@ var time := 0.0
 var font: SystemFont
 var rng := RandomNumberGenerator.new()
 var mash_letters: Array[Dictionary] = []
+## D-182: contagem de apertos e falha para o feedback em tempo real.
+var mash_presses := 0
+var fail_at := -99.0
+var fail_center := Vector2.ZERO
 var pieces: Array[Dictionary] = []
 var impact_at := -99.0
 var impact_center := Vector2.ZERO
@@ -97,11 +103,33 @@ func is_busy() -> bool:
 	return not mash_letters.is_empty() or not pieces.is_empty() or time - impact_at < BREAK_SECONDS
 
 
+## D-205: quem está absorvendo (no Survival pode ser o Fallen aliado).
+var absorber: BattleUnit = null
+
+
+func _own() -> BattleUnit:
+	return absorber if absorber != null else battle._fallen
+
+
 ## One counted mash press against target: green letters leave the intact opponent.
+func reset_mash(who: BattleUnit = null) -> void:
+	absorber = who
+	mash_presses = 0
+	mash_letters.clear()
+	# Um RESIST da absorção anterior não pode piscar sobre o novo alvo.
+	fail_at = -99.0
+
+
+## D-182: o resultado real já moveu o SP; a projeção do mash não pode continuar na barra.
+func stop_projection() -> void:
+	mash_presses = 0
+
+
 func mash_press(target: BattleUnit) -> void:
 	var index: int = hud.opponents.find(target)
 	if index < 0: return
 	mash_target = target
+	mash_presses += 1
 	var points := _opaque_points(index)
 	if points.is_empty(): return
 	letters_sent += MASH_LETTERS
@@ -112,6 +140,15 @@ func mash_press(target: BattleUnit) -> void:
 			"born": time + i * MASH_STAGGER,
 			"spin": rng.randf_range(-2.0, 2.0),
 		})
+
+
+## D-182: falha tem feedback — letras vermelhas saem do alvo e "RESIST" pisca sobre ele.
+func play_fail(target: BattleUnit) -> void:
+	if hud == null: return
+	var index: int = hud.opponents.find(target)
+	if index < 0: return
+	fail_center = hud.enemy_sprite_rect(index).get_center()
+	fail_at = time
 
 
 ## Successful absorption: settle, hit, break into letters at the impact, letters fly to
@@ -140,7 +177,7 @@ func play_break(target: BattleUnit) -> void:
 				"spin": rng.randf_range(-2.0, 2.0),
 			})
 	impact_center = art.get_center() + Vector2(0, -art.size.y * 0.1)
-	card_center = hud.status_rect(0).get_center()
+	card_center = hud.status_rect(maxi(0, hud.players.find(_own()))).get_center()
 	impact_at = time
 	if not hud.broken_units.has(target): hud.broken_units.append(target)
 	await get_tree().create_timer(BREAK_SECONDS).timeout
@@ -163,7 +200,9 @@ func _opaque_points(index: int) -> Array:
 
 func _draw() -> void:
 	if hud == null: return
+	_draw_projected()
 	_draw_mash()
+	_draw_fail()
 	_draw_break()
 	var k := (time - impact_at) / HIT_TIME
 	if k >= 0.0 and k < 1.0:
@@ -172,7 +211,7 @@ func _draw() -> void:
 
 func _draw_mash() -> void:
 	if mash_letters.is_empty() or mash_target == null: return
-	var own: BattleUnit = battle._fallen
+	var own: BattleUnit = _own()
 	var share := float(own.current_sp) / maxf(1.0, own.current_sp + mash_target.current_sp)
 	var track: Rect2 = hud.SP_TRACK
 	var bar_point := Vector2(track.position.x + 1.0 + (track.size.x - 2.0) * share, track.get_center().y)
@@ -182,6 +221,43 @@ func _draw_mash() -> void:
 		var e := k * k * (3.0 - 2.0 * k)
 		var pos: Vector2 = Vector2(letter.from).lerp(bar_point, e)
 		_glyph(letter.glyph, pos, float(letter.spin) * e, lerpf(1.0, 0.25, e), MASH_INK)
+	draw_set_transform(Vector2.ZERO)
+
+
+## D-182: enquanto o mash corre, mostra o ganho projetado (2 SP por aperto, até 10)
+## na barra de SP — o valor real só é aplicado no fim (D-103). O SP sai do alvo e vai
+## para o Fallen, então o denominador da barra (own + foe) não muda.
+func _draw_projected() -> void:
+	if hud.mode != "absorb" or mash_presses <= 0 or mash_target == null: return
+	var own: BattleUnit = _own()
+	if own == null: return
+	var foe_sp := maxi(0, mash_target.current_sp)
+	var gain := mini(mini(mash_presses, BattleMath.ABSORB_MAX_PRESSES) * BattleMath.ABSORB_SP_PER_PRESS, foe_sp)
+	if gain <= 0: return # alvo sem SP: não há ganho para projetar (nem um pixel de pulse)
+	var total := maxf(1.0, float(own.current_sp + foe_sp))
+	var base := float(own.current_sp) / total
+	var projected := float(own.current_sp + gain) / total
+	var inner: Rect2 = hud.SP_TRACK.grow(-1.0)
+	var x0 := inner.position.x + inner.size.x * clampf(base, 0.0, 1.0)
+	var x1 := inner.position.x + inner.size.x * clampf(projected, 0.0, 1.0)
+	var pulse := 0.65 + 0.35 * sin(time * 14.0)
+	draw_rect(Rect2(x0, inner.position.y, maxf(1.0, x1 - x0), inner.size.y), Color(MASH_INK, pulse))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_fail() -> void:
+	var k := (time - fail_at) / FAIL_TIME
+	if k < 0.0 or k >= 1.0: return
+	for i in 5:
+		var dir := Vector2.from_angle(TAU * float(i) / 5.0 + 0.4)
+		var pos := fail_center + dir * (10.0 + 34.0 * _ease_out(k))
+		var glyph := String(ALPHABET[(i * 3 + 1) % ALPHABET.length()])
+		_glyph(glyph, pos, k * 2.4 * (1.0 if i % 2 == 0 else -1.0), 1.0 - 0.5 * k, Color(FAIL_INK, 1.0 - k))
+	# O draw_string tem de sair no espaço da tela: _glyph deixa o transform do último
+	# glifo ativo, o que deslocava o RESIST para longe do alvo.
+	draw_set_transform(Vector2.ZERO)
+	draw_string(font, fail_center + Vector2(-24.0, -34.0 - 8.0 * k), "RESIST", HORIZONTAL_ALIGNMENT_CENTER,
+			64.0, 11, Color(FAIL_INK, 1.0 - k))
 	draw_set_transform(Vector2.ZERO)
 
 

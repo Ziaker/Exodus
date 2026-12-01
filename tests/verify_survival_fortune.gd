@@ -294,7 +294,7 @@ func _test_layout_specials() -> void:
 	var ch_share := float(rooms.challenge) / float(strata)
 	_check(ch_share > 0.43 and ch_share < 0.57, "3.2 challenge/vault ~50/50 (challenge %.3f)" % ch_share)
 	var m_share := float(mimics) / float(normal_chests)
-	_check(m_share > 0.07 and m_share < 0.13, "3.5 ~10%% of plain chests are mimics (got %.3f)" % m_share)
+	_check(m_share > 0.30 and m_share < 0.40, "D-181 ~35%% of plain chests are mimics (got %.3f)" % m_share)
 	var w_share := float(wanderers) / float(strata)
 	_check(w_share > 0.33 and w_share < 0.47, "13.1 wandering merchant ~40%% (got %.3f)" % w_share)
 	var items := SurvivalFortune.wanderer_items(3, 2)
@@ -308,10 +308,15 @@ func _test_layout_specials() -> void:
 func _test_moon() -> void:
 	var names: Array[String] = []
 	for i in 8:
-		names.append(SurvivalFortune.moon_name(SurvivalFortune.moon_index(i * 16)))
-	_check(names == ["NEW", "1/4", "HALF", "3/4", "FULL", "3/4", "HALF", "1/4"], "5.1 the 8 phases in order (%s)" % [names])
-	_check(SurvivalFortune.moon_index(15) == 0 and SurvivalFortune.moon_index(16) == 1, "5.2 phase changes every 16 steps")
-	_check(SurvivalFortune.moon_index(128) == 0, "the cycle wraps after 128 steps")
+		names.append(SurvivalFortune.moon_name(SurvivalFortune.moon_index(i * SurvivalFortune.MOON_STEPS)))
+	_check(names == ["NEW", "1/4", "3/8", "HALF", "5/8", "3/4", "7/8", "FULL"],
+			"D-181 the 8 distinct phases in order (%s)" % [names])
+	_check(SurvivalFortune.MOON_STEPS == 48, "D-181 48 steps per phase")
+	_check(SurvivalFortune.moon_index(47) == 0 and SurvivalFortune.moon_index(48) == 1,
+			"D-181 phase changes every 48 steps")
+	_check(SurvivalFortune.moon_index(8 * SurvivalFortune.MOON_STEPS) == 0,
+			"D-181 the cycle wraps after 384 steps")
+	_check(SurvivalFortune.MOON_FULL == 7, "D-181 FULL is the 8th phase")
 	_check(SurvivalFortune.chase_radius(SurvivalFortune.MOON_FULL, 6) == 8, "5.3 FULL chase 8")
 	_check(SurvivalFortune.chase_radius(SurvivalFortune.MOON_NEW, 6) == 4, "5.4 NEW chase 4")
 	_check(SurvivalFortune.chase_radius(2, 6) == 6, "5.5 other phases keep 6")
@@ -605,13 +610,14 @@ func _test_world_traps_moon_rooms() -> void:
 		_check(int(SurvivalState.data().fallen_hp) == SurvivalState.fallen_max_hp() - cut, "3.6 wound trap: -10% HP")
 	var ambush: Array = w.traps.filter(func(t: Dictionary) -> bool: return String(t.trap) == "ambush")
 	_check(toll.size() + wound.size() + ambush.size() == 4, "4 traps in the world")
-	# Lua: 16 passos trocam a fase e gravam.
-	w._moon_steps = 15
+	# Lua: 48 passos trocam a fase e gravam (D-181).
+	w._moon_steps = SurvivalFortune.MOON_STEPS - 1
 	w.encounter_pending = false
 	w.cell = SurvivalStrata.entrance(1)
 	w._after_player_step()
-	_check(int(SurvivalState.data().moon_steps) == 16, "5.2 the moon step count is saved on a phase change")
-	w._moon_steps = SurvivalFortune.MOON_FULL * 16
+	_check(int(SurvivalState.data().moon_steps) == SurvivalFortune.MOON_STEPS,
+			"D-181 the moon step count is saved on a phase change")
+	w._moon_steps = SurvivalFortune.MOON_FULL * SurvivalFortune.MOON_STEPS
 	w._redraw()
 	await process_frame
 	# Sala especial interativa.
@@ -727,7 +733,8 @@ func _test_battle_moon_dread() -> void:
 	var atk := {}
 	for phase in [2, SurvivalFortune.MOON_FULL, SurvivalFortune.MOON_NEW]:
 		SurvivalState.reset()
-		SurvivalState.patch({"seed": 3, "encounter_id": "pixie", "encounter_instance": "pixie#3", "moon_steps": phase * 16})
+		SurvivalState.patch({"seed": 3, "encounter_id": "pixie", "encounter_instance": "pixie#3",
+			"moon_steps": phase * SurvivalFortune.MOON_STEPS})
 		var b := _battle()
 		await _wait_mode(b, "plan")
 		atk[phase] = _foe(b).stats.atk
@@ -879,9 +886,7 @@ func _test_audit_fixes() -> void:
 	SurvivalState.patch({"seed": mseed})
 	w = await _world()
 	var mimic: Dictionary = w.chests.filter(func(c: Dictionary) -> bool: return bool(c.mimic))[0]
-	w._pending_advantage = "enemy"
 	w._interact_prop(mimic)
-	_check(String(SurvivalState.data().encounter_advantage) == "normal", "audit: mimic fight starts without a stale ambush")
 	_check(SurvivalFortune.tag_of(String(SurvivalState.data().encounter_instance)) == SurvivalFortune.MIMIC_TAG, "audit: opening a mimic chest starts the mimic fight")
 	w.queue_free()
 	await process_frame

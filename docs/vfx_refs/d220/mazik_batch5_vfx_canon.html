@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 select-none">
+    <!-- Barra 1: 3 Magias Mazik Canônicas D-220 (D-125/D-137 Rabisco 12 FPS + Moiré 5×5 + Warp · ALLY×0.72) -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1">
+        <button data-skill="thunder_call" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#3d5894"></span>
+          <span>1 · Thunder Call</span>
+          <span class="opacity-75 font-normal">Mazik · 3T</span>
+        </button>
+        <button data-skill="soul_leech" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/25" style="background:#a81c2e"></span>
+          <span>2 · Soul Leech</span>
+          <span class="opacity-75 font-normal">Mazik PHYS</span>
+        </button>
+        <button data-skill="ember_ignoma" data-zahav="1" class="sk-btn inline-flex items-center gap-1.5 px-2 py-1 rounded font-medium border border-[var(--border)] transition">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-[#ffd84a]" style="background:#d95b16"></span>
+          <span>✦ 3 · Ember Ignoma</span>
+          <span class="opacity-75 font-normal">ZAHAV Mazik</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-zahav" title="Pré-visualizar outline dourado ZAHAV" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+      </div>
+    </div>
+
+    <!-- Barra 2: Modo Dual Obrigatório (Inimigos vs 3 Aliados Survival 256×52) -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-0.5">Alvo / Usuário:</span>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Inimigos (figuras)</button>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Aliados (cartão 256×52)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">⏸</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">↻ Replay</button>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
+        <button id="btn-speed" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono tabular-nums text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1.0×</button>
+      </div>
+    </div>
+
+    <!-- Palco EXODUS 816x360 -->
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="360" class="block w-full h-auto"></canvas>
+    </div>
+
+    <!-- Rodapé -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="pal-swatches" class="inline-flex items-center gap-1 shrink-0"></span>
+        <span id="caption-text" class="truncate"></span>
+      </div>
+      <span id="badge-text" class="font-mono text-[11px] opacity-85 shrink-0"></span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const ALLY_CARD_SCALE = 0.72; // D-137 / AGENTS.md obrigação 13 (-28% nos cartões para Grotesco/Rabisco)
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const GROT_PALS = {
+      storm:     { accent: '#3d5894', hi: '#dde6f5', deep: '#0c1224' },
+      blood:     { accent: '#a81c2e', hi: '#efe6d5', deep: '#24050a' },
+      zahavFire: { accent: '#d95b16', hi: '#ffd84a', deep: '#290d04' }
+    };
+
+    const SKILLS = {
+      thunder_call: {
+        label: 'THUNDER CALL',
+        title: 'THUNDER CALL (2ACT/9EN/MAGI/3T) · Mazik Rabisco + Moiré 5×5 + Warp · 10 MAGI (+MAK), 1 ou 2 raios aleatórios (STORM)',
+        badge: 'D-125 RABISCO+MOIRÉ · ALLY×0.72 · 2ACT/9EN · 1–2 RAIOS',
+        duration: 2.75,
+        logFoe:  ['Abyssal storm gashes split the sky over all 3 foes!', 'THUNDER CALL! Double STORM bolt tears through the center foe!'],
+        logAlly: ['Abyssal storm gashes crackle directly over the party!', 'THUNDER CALL! 1–2 jagged STORM bolts strike all 3 hero cards!']
+      },
+      soul_leech: {
+        label: 'SOUL LEECH',
+        title: 'SOUL LEECH (2ACT/4EN/PHYS/1T) · Mazik Rabisco + Moiré 5×5 + Warp · 15+ATK PHYS & cura (5 + 50% ATK) de HP no usuário',
+        badge: 'D-125 RABISCO+MOIRÉ · ALLY×0.72 · 2ACT/4EN · PHYS 1T + CURA',
+        duration: 2.70,
+        logFoe:  ['Grotesque blood-maw jaws lock onto the target over a feverish Moiré!', 'SOUL LEECH! 15+ATK PHYS — crimson strands feed +12 HP to FALLEN!'],
+        logAlly: ['Grotesque blood-maw jaws slam down onto YOCH\'s card!', 'SOUL LEECH! YOCH takes 15+ATK PHYS — blood strands heal the foe!']
+      },
+      ember_ignoma: {
+        label: 'EMBER IGNOMA',
+        title: 'EMBER IGNOMA [ZAHAV MAZIK] (2ACT/15EN/MAGI/3T) · ZAHAV de Mazik de Ignoma (zero hebraico) · 20 MAGI (+MAK), 50% BURN + DETONATE',
+        badge: 'D-125 ZAHAV MAZIK · ZERO HEBRAICO · ALLY×0.72 · 2ACT/15EN · DETONATE',
+        duration: 2.95,
+        logFoe:  ['Three ZAHAV-outlined Ignoma fireballs arc across the dark stage!', 'EMBER IGNOMA! 20 MAGI (+MAK) — burning foe DETONATES in golden flames!'],
+        logAlly: ['Three ZAHAV-outlined Ignoma fireballs dive onto all 3 hero cards!', 'EMBER IGNOMA! 20 MAGI (+MAK) & DETONATE! Marks clear of Battle Log!']
+      }
+    };
+
+    const FOES = [
+      { id: 'A', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'FALLEN', name: '▸ FALLEN', rx: 14,  ry: 298, rw: 256, rh: 52, hp: 72, maxHp: 100, resLabel: 'EN', res: 26, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',   name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74,  resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'PIXIE',  name: 'PIXIE',    rx: 546, ry: 298, rw: 256, rh: 52, hp: 56, maxHp: 56,  resLabel: 'EN', res: 32, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let activeSkill = 'thunder_call';
+    let targetSide = 'foes';
+    let zahavPreview = false;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+    let fx = {};
+
+    function hash(n) {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    }
+
+    function isZahavActive() {
+      return activeSkill === 'ember_ignoma' || zahavPreview;
+    }
+
+    function activeGrotesquePal() {
+      const z = isZahavActive();
+      if (activeSkill === 'ember_ignoma') return GROT_PALS.zahavFire;
+      if (activeSkill === 'soul_leech') {
+        return z ? { accent: '#a81c2e', hi: '#ffd84a', deep: '#26080d' } : GROT_PALS.blood;
+      }
+      return z ? { accent: '#3d5894', hi: '#ffd84a', deep: '#0c1224' } : GROT_PALS.storm;
+    }
+
+    function initSkill(id) {
+      activeSkill = id;
+      t = 0;
+      fx = {};
+      if (id === 'soul_leech') {
+        fx.splats = Array.from({ length: 9 }, (_, i) => {
+          const a = -Math.PI + (i / 8) * Math.PI * 1.9 + (hash(i * 19) - 0.5) * 0.25;
+          const sp = 68 + hash(i * 31) * 110;
+          return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 24, r: 3.4 + hash(i * 13) * 4.4 };
+        });
+        fx.strands = Array.from({ length: 12 }, (_, i) => ({
+          ox: (hash(i * 17) - 0.5) * 34,
+          oy: (hash(i * 23) - 0.5) * 34,
+          arc: (hash(i * 29) - 0.5) * 68,
+          delay: 0.64 + (i / 12) * 0.30,
+          life: 0.70
+        }));
+      } else if (id === 'thunder_call') {
+        fx.sparks = Array.from({ length: 8 }, (_, i) => {
+          const a = (i / 8) * Math.PI * 2 + hash(i * 13) * 0.4;
+          const sp = 62 + hash(i * 29) * 90;
+          return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 16, r: 2.8 + hash(i * 7) * 3.4 };
+        });
+      } else if (id === 'ember_ignoma') {
+        fx.embers = Array.from({ length: 12 }, (_, i) => {
+          const a = -Math.PI + (i / 11) * Math.PI * 1.9;
+          const sp = 75 + hash(i * 37) * 115;
+          return { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, r: 3.2 + hash(i * 11) * 4.2 };
+        });
+      }
+      updateUI();
+    }
+
+    function updateUI() {
+      const sk = SKILLS[activeSkill];
+      const zOn = isZahavActive();
+
+      document.querySelectorAll('.sk-btn').forEach(btn => {
+        const on = btn.dataset.skill === activeSkill;
+        const zBtn = btn.dataset.zahav === '1';
+        if (on) {
+          btn.style.backgroundColor = zBtn ? '#a16207' : 'var(--primary)';
+          btn.style.color = '#ffffff';
+          btn.style.borderColor = zBtn ? '#ffd84a' : 'var(--primary)';
+        } else {
+          btn.style.backgroundColor = 'var(--card)';
+          btn.style.color = zBtn ? '#eab308' : 'var(--foreground)';
+          btn.style.borderColor = 'var(--border)';
+        }
+      });
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const on = btn.dataset.side === targetSide;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+
+      const zb = document.getElementById('btn-zahav');
+      zb.textContent = activeSkill === 'ember_ignoma' ? '✦ ZAHAV: INATO' : (zahavPreview ? '✦ ZAHAV: ON' : '✦ ZAHAV: OFF');
+      zb.style.backgroundColor = zOn ? '#a16207' : 'var(--card)';
+      zb.style.color = zOn ? '#ffffff' : 'var(--muted-foreground)';
+      zb.style.borderColor = zOn ? '#ffd84a' : 'var(--border)';
+
+      document.getElementById('btn-play').textContent = paused ? '▶' : '⏸';
+      const gp = activeGrotesquePal();
+      const sw = [['deep', gp.deep], ['accent', gp.accent], ['hi', gp.hi]];
+      document.getElementById('pal-swatches').innerHTML = sw.map(([n, h]) =>
+        `<span title="${n}: ${h}" class="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px]">` +
+        `<span class="inline-block w-2 h-2 border border-white/20" style="background:${h}"></span>${h}</span>`
+      ).join('');
+      document.getElementById('caption-text').textContent = sk.title;
+      document.getElementById('badge-text').textContent = (targetSide === 'allies' ? 'ALIADOS 256×52 · ' : 'INIMIGOS · ') + sk.badge;
+    }
+
+    // ==================== PRIMITIVAS CANÔNICAS: GROTESCO / RABISCO (D-125 / D-131 / D-139) ====================
+    function drawHypnoticField(cx, cy, rx, ry, env, time, pal, darkBias = false, allowOverCards = false, minY = 22) {
+      if (env <= 0.02 || rx <= 2 || ry <= 2) return;
+      ctx.save();
+      const step = 5;
+      const maxY = allowOverCards ? H : 246;
+      const x0 = Math.max(0, ((cx - rx) / step | 0) * step);
+      const y0 = Math.max(minY, ((cy - ry) / step | 0) * step);
+      const x1 = Math.min(W, ((cx + rx) / step | 0) * step);
+      const y1 = Math.min(maxY, ((cy + ry) / step | 0) * step);
+      const irx2 = 1 / (rx * rx + 1), iry2 = 1 / (ry * ry + 1);
+      const thr = darkBias ? 0.26 : 0.30;
+      const hiThr = darkBias ? 1.55 : 1.30;
+      const accThr = darkBias ? 0.85 : 0.72;
+      for (let y = y0; y < y1; y += step) {
+        const dy = y - cy;
+        for (let x = x0; x < x1; x += step) {
+          const dx = x - cx;
+          const norm = dx * dx * irx2 + dy * dy * iry2;
+          if (norm > 1) continue;
+          const fall = 1 - Math.sqrt(norm);
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const ang = Math.atan2(dy, dx);
+          const v = Math.sin(dist * 0.21 - time * 14 + Math.sin(ang * 4 + time * 5) * 2.1)
+                  + Math.cos((dx * 0.1 - dy * 0.08) + Math.sin(y * 0.08 + time * 8) * 1.9);
+          if (v * fall * env > thr) {
+            ctx.fillStyle = v > hiThr ? pal.hi : (v > accThr ? pal.accent : (darkBias ? '#030106' : '#050208'));
+            ctx.globalAlpha = Math.min(0.92, env * fall * 1.42);
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function sketchyPoly(pts, fIdx, jitter = 2.4, close = true) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        const jx = (hash(fIdx * 31 + i * 7) - 0.5) * jitter * 2;
+        const jy = (hash(fIdx * 47 + i * 13) - 0.5) * jitter * 2;
+        if (i === 0) ctx.moveTo(x + jx, y + jy); else ctx.lineTo(x + jx, y + jy);
+      });
+      if (close) ctx.closePath();
+    }
+
+    function drawSketchShape(pts, fIdx, pal, jitter = 2.4, fillCol = '#050208', lineW = 2.0) {
+      sketchyPoly(pts, fIdx, jitter, true);
+      if (fillCol) { ctx.fillStyle = fillCol; ctx.fill(); }
+      ctx.strokeStyle = pal.hi;
+      ctx.lineWidth = lineW;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+      sketchyPoly(pts, fIdx + 77, jitter * 1.45, true);
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = Math.max(1.1, lineW * 0.65);
+      ctx.stroke();
+    }
+
+    function drawSketchLine(pts, fIdx, col, lineW = 2.0, jitter = 2.0) {
+      sketchyPoly(pts, fIdx, jitter, false);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lineW;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    // Chama canônica de Ignoma (11 vértices assimétricos + língua interna, SEM olho — copiada de d124_skills_vfx_v3.html)
+    function drawSketchFlame(cx, cy, scale, fIdx, pal, fillCol = '#290d04') {
+      const baseW = 24 * scale;
+      const pts = [
+        [cx - baseW * 0.60, cy + 16 * scale],
+        [cx - baseW,        cy + 2 * scale],
+        [cx - baseW * 0.78, cy - 16 * scale],
+        [cx - baseW * 0.42, cy - 6 * scale],
+        [cx - baseW * 0.28, cy - 36 * scale],
+        [cx,                cy - 16 * scale],
+        [cx + baseW * 0.14, cy - 44 * scale],
+        [cx + baseW * 0.34, cy - 14 * scale],
+        [cx + baseW * 0.68, cy - 28 * scale],
+        [cx + baseW * 0.92, cy + 4 * scale],
+        [cx + baseW * 0.55, cy + 18 * scale]
+      ];
+      drawSketchShape(pts, fIdx, pal, 3.2 * Math.min(1.4, scale), fillCol, Math.max(1.5, 2.2 * Math.min(1.2, scale)));
+      const inner = pts.map(([x, y]) => [cx + (x - cx) * 0.52, cy + 4 * scale + (y - cy) * 0.55]);
+      sketchyPoly(inner, fIdx + 19, 2.0 * Math.min(1.2, scale), true);
+      ctx.fillStyle = pal.accent;
+      ctx.fill();
+    }
+
+    // ==================== PALCO EXODUS, WARP & HUD (IDÊNTICO AO D-139) ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(4, 1, 8, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(245, 245, 140, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function drawFoe(foe, inv, warpAmp, tags, dmgLabel, roleText = null, ox = 0) {
+      ctx.save();
+      const x = foe.x + ox, y = foe.y;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(x - foe.w * 0.52, y + foe.h * 0.51, foe.w * 1.04, 6);
+
+      const parts = [
+        [-foe.w * 0.24, -foe.h * 0.52, foe.w * 0.48, foe.h * 0.22],
+        [-foe.w * 0.30, -foe.h * 0.62, foe.w * 0.12, foe.h * 0.16],
+        [ foe.w * 0.18, -foe.h * 0.62, foe.w * 0.12, foe.h * 0.16],
+        [-foe.w * 0.44, -foe.h * 0.26, foe.w * 0.88, foe.h * 0.46],
+        [-foe.w * 0.56, -foe.h * 0.16, foe.w * 0.12, foe.h * 0.28],
+        [ foe.w * 0.44, -foe.h * 0.16, foe.w * 0.12, foe.h * 0.28],
+        [-foe.w * 0.18,  foe.h * 0.20, foe.w * 0.36, foe.h * 0.32]
+      ];
+      ctx.fillStyle = inv ? '#e8ddd0' : '#050208';
+      if (warpAmp > 0.3) {
+        for (let sy = -foe.h * 0.62; sy < foe.h * 0.54; sy += 3.5) {
+          const wx = Math.sin(sy * 0.18 + t * 20) * warpAmp + Math.cos(sy * 0.09 - t * 12) * warpAmp * 0.5;
+          parts.forEach(([px, py, pw, ph]) => {
+            if (sy >= py && sy < py + ph) ctx.fillRect(x + px + wx, y + sy, pw, 4);
+          });
+        }
+      } else {
+        parts.forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      }
+
+      if (roleText) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = roleText.col;
+        ctx.fillText(roleText.text, x, y - foe.h * 0.68);
+      }
+      if (tags && tags.length) {
+        ctx.textAlign = 'center';
+        tags.forEach((tg, idx) => {
+          ctx.font = 'bold 10px monospace';
+          ctx.fillStyle = tg.col;
+          ctx.fillText(tg.text, x, y + foe.h * 0.68 + idx * 12);
+        });
+      }
+      if (dmgLabel) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillStyle = '#050208';
+        ctx.fillText(dmgLabel.text, x + 1, y - 28 - dmgLabel.rise + 1);
+        ctx.fillStyle = dmgLabel.col || '#e8ddd0';
+        ctx.fillText(dmgLabel.text, x, y - 28 - dmgLabel.rise);
+      }
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, isZahav, allyState = {}) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172', 14, 15);
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isZahav ? '#ffd84a' : '#e8ddd0';
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log (y = 252..290)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.92)';
+      ctx.fillRect(14, 252, W - 28, 38);
+      ctx.fillStyle = isZahav ? 'rgba(255, 216, 74, 0.5)' : 'rgba(232, 221, 208, 0.26)';
+      ctx.fillRect(14, 252, W - 28, 1);
+      ctx.fillRect(14, 289, W - 28, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isZahav ? '#ffd84a' : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const warp = st.warp || 0;
+        const inv = !!st.inv;
+        const ox = warp > 0.3 ? Math.sin(t * 42 + idx) * warp * 0.75 : (st.ox || 0);
+        const oy = warp > 0.3 ? Math.cos(t * 36 + idx) * warp * 0.40 : 0;
+        const x = al.rx + ox, y = al.ry + oy;
+
+        ctx.save();
+        ctx.fillStyle = inv ? 'rgba(232, 221, 208, 0.85)' : 'rgba(14, 10, 26, 0.94)';
+        ctx.fillRect(x, y, al.rw, al.rh);
+        ctx.strokeStyle = st.isTarget ? (isZahav ? '#ffd84a' : '#e8b954') : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+        const roleCol = st.isTarget ? '#f2c94c' : (idx === 0 ? '#7de08b' : null);
+        if (roleCol && !inv) {
+          ctx.fillStyle = roleCol;
+          ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+          ctx.fillStyle = roleCol + '1e';
+          ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+        }
+
+        const hpVal = Math.max(1, Math.min(al.maxHp, al.hp + (st.hpDelta || 0)));
+        const resVal = Math.max(0, Math.min(al.maxRes, al.res + (st.resDelta || 0)));
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+        ctx.fillText(al.name, x + 12, y + 20);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+        ctx.textAlign = 'right';
+        ctx.fillText('ACT ●●○○', x + al.rw - 10, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = inv ? '#090512' : ((st.hpDelta || 0) < 0 ? '#ff6b6b' : ((st.hpDelta || 0) > 0 ? '#7de08b' : '#f09494'));
+        ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+        ctx.fillStyle = inv ? '#090512' : ((st.resDelta || 0) > 0 ? '#4e9fd1' : al.resCol);
+        ctx.fillText(`${al.resLabel} ${resVal}/${al.maxRes}`, x + 122, y + 40);
+        ctx.restore();
+      });
+    }
+
+    function drawAllyDmg(al, dmgLabel, oy = 0) {
+      if (!dmgLabel) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = '#050208';
+      ctx.fillText(dmgLabel.text, al.x + 1, al.ry - 6 - dmgLabel.rise * 0.34 + oy + 1);
+      ctx.fillStyle = dmgLabel.col || '#e8ddd0';
+      ctx.fillText(dmgLabel.text, al.x, al.ry - 6 - dmgLabel.rise * 0.34 + oy);
+      ctx.restore();
+    }
+
+    function drawAllyTags(al, tags) {
+      if (!tags || !tags.length) return;
+      ctx.save();
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'right';
+      tags.forEach((tg, i) => {
+        ctx.fillStyle = '#050208';
+        ctx.fillText(tg.text, al.rx + al.rw - 7, al.ry + al.rh - 5 - i * 11);
+        ctx.fillStyle = tg.col;
+        ctx.fillText(tg.text, al.rx + al.rw - 8, al.ry + al.rh - 6 - i * 11);
+      });
+      ctx.restore();
+    }
+
+    // ==================== 1. THUNDER CALL (D-125 RABISCO + MOIRÉ SINUSOIDAL 5×5 + WARP · STORM 1–2 RAIOS) ====================
+    function renderThunderCall() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const hit1 = 0.48, hit2 = 0.96;
+      const post1 = Math.max(0, t - hit1), post2 = Math.max(0, t - hit2);
+      const env1 = post1 > 0 ? Math.max(0, 1 - post1 / 0.85) : 0;
+      const env2 = post2 > 0 ? Math.max(0, 1 - post2 / 0.85) : 0;
+      const inv1 = post1 > 0 && post1 < 0.13, inv2 = post2 > 0 && post2 < 0.13;
+      const warp1 = env1 * 8 * k, warp2 = env2 * 10 * k;
+      const shake1 = post1 > 0 && post1 < 0.24 ? (1 - post1 / 0.24) * 7 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+      const shake2 = post2 > 0 && post2 < 0.24 ? (1 - post2 / 0.24) * 8 * k * ((fIdx % 2 === 0) ? -1 : 1) : 0;
+
+      const dmg1 = post1 > 0.02 && post1 < 1.3 ? { text: '-24', col: pal.hi, rise: Math.min(30, post1 * 28) } : null;
+      const dmg2 = post2 > 0.02 && post2 < 1.3 ? { text: '-24 (-48 STORM)', col: pal.hi, rise: Math.min(32, post2 * 28) } : dmg1;
+      const logLine = post1 > 0.02
+        ? (isAlly ? SKILLS.thunder_call.logAlly[1] : SKILLS.thunder_call.logFoe[1])
+        : (isAlly ? SKILLS.thunder_call.logAlly[0] : SKILLS.thunder_call.logFoe[0]);
+
+      const drawStrike = (tx, ty, reachH, boltSeed, active, doubleBolt, moireEnv) => {
+        if (moireEnv > 0.02) {
+          drawHypnoticField(tx, ty, 78 * k, 64 * k, moireEnv, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        if (!active) return;
+        const topY = ty - reachH;
+        const gash = [
+          [tx - 46 * k, topY], [tx - 18 * k, topY - 12 * k], [tx + 8 * k, topY - 8 * k],
+          [tx + 46 * k, topY + 2 * k], [tx + 20 * k, topY + 12 * k], [tx - 16 * k, topY + 9 * k]
+        ];
+        drawSketchShape(gash, fIdx + boltSeed, pal, 2.8 * k, '#050208', Math.max(1.4, 2.0 * k));
+
+        const drawBoltShape = (ox, seedOff) => {
+          const left = [], right = [];
+          const steps = 6;
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const zig = (i === 0 || i === steps) ? 0 : ((hash((fIdx + seedOff) * 19 + i * 11) - 0.5) * 32 * k);
+            const hw = (1 - u * 0.58) * 9.5 * k;
+            const px = tx + ox + zig, py = topY + 4 * k + u * (reachH - 4 * k);
+            left.push([px - hw, py]);
+            right.unshift([px + hw, py]);
+          }
+          drawSketchShape(left.concat(right), fIdx + seedOff, pal, 2.6 * k, '#050208', Math.max(1.5, 2.2 * k));
+          const branchX = tx + ox + (left[2][0] - tx) * 0.5;
+          const branchY = topY + reachH * 0.42;
+          drawSketchLine([[branchX, branchY], [branchX + (seedOff % 2 === 0 ? 22 : -22) * k, branchY + 18 * k], [branchX + (seedOff % 2 === 0 ? 34 : -34) * k, branchY + 34 * k]], fIdx + seedOff + 9, pal.hi, Math.max(1.2, 1.8 * k), 2.0 * k);
+        };
+
+        drawBoltShape(0, boltSeed);
+        if (doubleBolt) drawBoltShape(14 * k, boltSeed + 13);
+
+        if (post1 > 0 && post1 < 0.45) {
+          const sp = post1;
+          fx.sparks.forEach((s, idx) => {
+            const sx = tx + s.vx * sp * k, sy = ty + s.vy * sp * k + 110 * sp * sp * k;
+            const pts = [[sx - s.r * k, sy], [sx + s.r * k, sy - s.r * k], [sx, sy + s.r * k]];
+            drawSketchShape(pts, fIdx + idx + boltSeed, pal, 1.4 * k, '#050208', Math.max(1.2, 1.5 * k));
+          });
+        }
+      };
+
+      if (!isAlly) {
+        const dark = t < 2.1 ? Math.sin(Math.min(1, t / 1.8) * Math.PI) * 0.24 : 0;
+        drawExodusBg(t, dark);
+        FOES.forEach((f, idx) => {
+          const isTwo = idx === 1;
+          drawFoe(f, isTwo ? (inv1 || inv2) : inv1, isTwo ? Math.max(warp1, warp2) : warp1, null, isTwo ? dmg2 : dmg1,
+            { text: isTwo ? 'STORM ×2 RAIOS' : 'STORM ×1', col: pal.hi }, isTwo ? (shake1 + shake2) : shake1);
+        });
+
+        const a1 = t > 0.26 && t < 1.15;
+        const a2 = t > 0.78 && t < 1.72;
+        drawStrike(FOES[0].x, FOES[0].y + 18, 122, 1, a1, false, env1);
+        drawStrike(FOES[1].x, FOES[1].y + 18, 130, 5, a1 || a2, a2, Math.max(env1, env2));
+        drawStrike(FOES[2].x, FOES[2].y + 18, 122, 9, a1, false, env1);
+        drawHud(logLine, `THUNDER CALL · MAZIK 3T`, zOn, {});
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, false, 0, null, null, idx === 1 ? { text: 'CASTING (3T)', col: pal.hi } : null));
+
+        const allyState = {};
+        ALLIES.forEach((_, idx) => {
+          const isTwo = idx === 1;
+          allyState[idx] = {
+            isTarget: true,
+            inv: isTwo ? (inv1 || inv2) : inv1,
+            warp: isTwo ? Math.max(warp1, warp2) : warp1,
+            hpDelta: post1 > 0.02 ? (isTwo && post2 > 0 ? -48 : -24) : 0
+          };
+        });
+        drawHud(logLine, `THUNDER CALL · ALLY×0.72`, zOn, allyState);
+
+        const a1 = t > 0.26 && t < 1.15;
+        const a2 = t > 0.78 && t < 1.72;
+        ALLIES.forEach((al, idx) => {
+          const isTwo = idx === 1;
+          drawStrike(al.x + shake1, al.ry + al.rh * 0.56, 86 * k, idx * 4 + 1, isTwo ? (a1 || a2) : a1, isTwo && a2, isTwo ? Math.max(env1, env2) : env1);
+          drawAllyDmg(al, isTwo ? dmg2 : dmg1, isTwo ? -14 : 0);
+        });
+      }
+    }
+
+    // ==================== 2. SOUL LEECH (D-125 RABISCO + MOIRÉ + WARP · PHYS 1T + CURA 5+50%ATK) ====================
+    function renderSoulLeech() {
+      const pal = activeGrotesquePal();
+      const zOn = isZahavActive();
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const biteT = 0.56;
+      const post = Math.max(0, t - biteT);
+      const healPost = Math.max(0, t - 1.18);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.05) : Math.min(1, t / biteT) * 0.65;
+      const inv = post > 0 && post < 0.14;
+      const warpAmp = post > 0 ? Math.max(0, 1 - post / 0.65) * 9 * k : 0;
+      const shake = post > 0 && post < 0.26 ? (1 - post / 0.26) * 8 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0;
+
+      const dmgObj = post > 0.02 && post < 1.35 ? { text: '-29 PHYS', col: pal.hi, rise: Math.min(32, post * 28) } : null;
+      const healObj = healPost > 0.02 && healPost < 1.35 ? { text: '+12 HP', col: '#7de08b', rise: Math.min(26, healPost * 24) } : null;
+      const logLine = post > 0.02
+        ? (isAlly ? SKILLS.soul_leech.logAlly[1] : SKILLS.soul_leech.logFoe[1])
+        : (isAlly ? SKILLS.soul_leech.logAlly[0] : SKILLS.soul_leech.logFoe[0]);
+
+      const drawBiteAndDrain = (tx, ty, ux, uy) => {
+        if (env > 0.02) {
+          drawHypnoticField(tx, ty, 88 * k, 68 * k, env, t, pal, false, isAlly, isAlly ? 290 : 22);
+        }
+        if (t < 1.48) {
+          const openP = t < biteT ? 1 - Math.pow(t / biteT, 2) : Math.min(0.45, Math.max(0, (post - 0.14) / 0.8));
+          const gap = (48 * openP) * k;
+          const mW = 48 * k;
+          const topPts = [
+            [tx - mW * 1.10, ty - gap - 18 * k], [tx - mW * 0.62, ty - gap - 32 * k],
+            [tx, ty - gap - 36 * k], [tx + mW * 0.65, ty - gap - 28 * k], [tx + mW * 1.12, ty - gap - 14 * k],
+            [tx + mW * 0.72, ty - gap + 14 * k], [tx + mW * 0.36, ty - gap - 2 * k],
+            [tx + mW * 0.06, ty - gap + 18 * k], [tx - mW * 0.28, ty - gap - 2 * k], [tx - mW * 0.68, ty - gap + 15 * k]
+          ];
+          const botPts = [
+            [tx - mW * 1.05, ty + gap + 14 * k], [tx - mW * 0.64, ty + gap - 14 * k],
+            [tx - mW * 0.26, ty + gap + 3 * k], [tx + mW * 0.08, ty + gap - 16 * k],
+            [tx + mW * 0.42, ty + gap + 4 * k], [tx + mW * 0.76, ty + gap - 12 * k],
+            [tx + mW * 1.08, ty + gap + 18 * k], [tx + mW * 0.56, ty + gap + 32 * k],
+            [tx, ty + gap + 35 * k], [tx - mW * 0.60, ty + gap + 30 * k]
+          ];
+          drawSketchShape(topPts, fIdx, pal, 2.4 * k, '#050208', Math.max(1.5, 2.2 * k));
+          drawSketchShape(botPts, fIdx + 17, pal, 2.4 * k, '#050208', Math.max(1.5, 2.2 * k));
+        }
+        if (post > 0 && post < 0.75) {
+          fx.splats.forEach((s, idx) => {
+            const sx = tx + s.vx * post * k, sy = ty + s.vy * post * k + 150 * post * post * k;
+            const r = s.r * k;
+            drawSketchShape([[sx - r, sy], [sx + r, sy - r * 0.8], [sx + r * 0.4, sy + r]], fIdx + idx, pal, 1.5 * k, '#050208', Math.max(1.2, 1.5 * k));
+          });
+        }
+        if (post > 0.06) {
+          fx.strands.forEach((st, idx) => {
+            const lt = t - st.delay;
+            if (lt < 0 || lt > st.life) return;
+            const u = lt / st.life;
+            const sx = tx + st.ox * k, sy = ty + st.oy * k;
+            const pts = [];
+            for (let s = 0; s <= 5; s++) {
+              const ku = Math.max(0, Math.min(1, u - 0.22 + (s / 5) * 0.28));
+              pts.push([sx + (ux - sx) * ku, sy + (uy - sy) * ku + Math.sin(ku * Math.PI) * st.arc * k]);
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.sin(u * Math.PI);
+            drawSketchLine(pts, fIdx + idx * 7, pal.hi, Math.max(1.4, 2.1 * k), 1.5 * k);
+            drawSketchLine(pts, fIdx + idx * 7 + 3, pal.accent, Math.max(1.1, 1.4 * k), 1.9 * k);
+            ctx.restore();
+          });
+        }
+      };
+
+      if (!isAlly) {
+        const foe = FOES[1], caster = ALLIES[0];
+        drawExodusBg(t, t < 1.9 ? 0.20 : 0);
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          drawFoe(f, hit && inv, hit ? warpAmp : 0, null, hit ? dmgObj : null, hit ? { text: 'TARGET · PHYS', col: pal.hi } : null, hit ? shake : 0);
+        });
+        const allyState = { 0: { hpDelta: healPost > 0.02 ? 12 : 0 } };
+        drawHud(logLine, `SOUL LEECH · MAZIK PHYS`, zOn, allyState);
+        drawBiteAndDrain(foe.x + shake, foe.y, caster.x, caster.ry + 6);
+        drawAllyDmg(caster, healObj);
+      } else {
+        const al = ALLIES[1], caster = FOES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, false, 0, null, idx === 1 ? healObj : null, idx === 1 ? { text: 'CASTING (+HP)', col: '#7de08b' } : null));
+        const allyState = { 1: { isTarget: true, inv, warp: warpAmp, ox: shake, hpDelta: post > 0.02 ? -29 : 0 } };
+        drawHud(logLine, `SOUL LEECH · ALLY×0.72`, zOn, allyState);
+        drawBiteAndDrain(al.x + shake, al.ry + al.rh * 0.52, caster.x, caster.y + 18);
+        drawAllyDmg(al, dmgObj, -14);
+      }
+    }
+
+    // ==================== 3. EMBER IGNOMA [ZAHAV MAZIK] (CANÔNICO IGNOMA × 3T + OUTLINE #ffd84a + DETONATE · ZERO HEBRAICO) ====================
+    function renderEmberIgnoma() {
+      const pal = GROT_PALS.zahavFire;
+      const zOn = true; // SEMPRE ZAHAV!
+      const fIdx = Math.floor(t * 12);
+      const isAlly = targetSide === 'allies';
+      const k = isAlly ? ALLY_CARD_SCALE : 1.0;
+
+      const hitT = 0.62, detT = 1.08;
+      const post = Math.max(0, t - hitT);
+      const postDet = Math.max(0, t - detT);
+      const env = post > 0 ? Math.max(0, 1 - post / 1.15) : 0;
+      const detEnv = postDet > 0 ? Math.max(0, 1 - postDet / 0.85) : 0;
+      const inv = (post > 0 && post < 0.13) || (postDet > 0 && postDet < 0.11);
+      const warpAmp = Math.max(env * 8, detEnv * 9) * k;
+      const shake = (post > 0 && post < 0.24 ? (1 - post / 0.24) * 7 * k * ((fIdx % 2 === 0) ? 1 : -1) : 0) +
+                    (postDet > 0 && postDet < 0.22 ? (1 - postDet / 0.22) * 8 * k * ((fIdx % 2 === 0) ? -1 : 1) : 0);
+
+      const dmgNorm = post > 0.02 && post < 1.3 ? { text: '-34 (BURN 50%)', col: '#ffd84a', rise: Math.min(28, post * 26) } : null;
+      const dmgDet = postDet > 0.02 && postDet < 1.3 ? { text: 'DETONATE -18!', col: '#ffd84a', rise: Math.min(34, postDet * 28) } : dmgNorm;
+      const logLine = post > 0.02
+        ? (isAlly ? SKILLS.ember_ignoma.logAlly[1] : SKILLS.ember_ignoma.logFoe[1])
+        : (isAlly ? SKILLS.ember_ignoma.logAlly[0] : SKILLS.ember_ignoma.logFoe[0]);
+
+      const drawCastAndImpact = (originX, originY, tx, ty, arcH, isBurned) => {
+        if (t < hitT) {
+          const u = t / hitT;
+          const bx = originX + (tx - originX) * u;
+          const by = originY + (ty - originY) * u - Math.sin(u * Math.PI) * arcH;
+          const rx = originX + (tx - originX) * Math.max(0, u - 0.10);
+          const ry = originY + (ty - originY) * Math.max(0, u - 0.10) - Math.sin(Math.max(0, u - 0.10) * Math.PI) * arcH;
+          drawHypnoticField(bx, by, 54 * k, 46 * k, 0.72, t, pal, false, isAlly, isAlly ? 290 : 22);
+          drawSketchFlame(rx, ry, 0.55 * k, fIdx + 5, pal, '#290d04');
+          drawSketchFlame(bx, by, 1.0 * k, fIdx, pal, '#290d04');
+        } else {
+          drawHypnoticField(tx, ty, 88 * k, 68 * k, Math.max(env, isBurned ? detEnv : 0), t, pal, false, isAlly, isAlly ? 290 : 22);
+          if (post < 1.25) {
+            const p = post / 1.25;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - p * 0.85);
+            drawSketchFlame(tx, ty - post * 26 * k, (1.15 - p * 0.45) * k, fIdx, pal, '#290d04');
+            drawSketchFlame(tx - 26 * k, ty + 6 * k - post * 18 * k, 0.68 * k, fIdx + 9, pal, '#290d04');
+            drawSketchFlame(tx + 26 * k, ty + 8 * k - post * 22 * k, 0.72 * k, fIdx + 17, pal, '#290d04');
+            ctx.restore();
+          }
+          if (isBurned && postDet > 0 && postDet < 0.78) {
+            const dp = postDet / 0.78;
+            const rad = (24 + dp * 52) * k;
+            const ring = [];
+            for (let i = 0; i < 16; i++) {
+              const a = (i / 16) * Math.PI * 2 + fIdx * 0.05;
+              const rr = rad * (i % 2 === 0 ? 1.0 : 0.62);
+              ring.push([tx + Math.cos(a) * rr, ty + Math.sin(a) * rr * 0.78]);
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - dp);
+            drawSketchShape(ring, fIdx + 23, pal, 3.0 * k, dp < 0.30 ? '#290d04' : null, Math.max(1.5, 2.4 * k));
+            fx.embers.forEach((em, ei) => {
+              const ex = tx + em.vx * postDet * k, ey = ty + em.vy * postDet * k + 140 * postDet * postDet * k;
+              const er = em.r * k;
+              drawSketchShape([[ex - er, ey], [ex + er, ey - er], [ex, ey + er]], fIdx + ei, pal, 1.5 * k, '#290d04', Math.max(1.2, 1.5 * k));
+            });
+            ctx.restore();
+          }
+        }
+      };
+
+      if (!isAlly) {
+        drawExodusBg(t, t < 2.2 ? 0.22 : 0);
+        FOES.forEach((f, idx) => {
+          const isBurned = idx === 1;
+          const bTag = (isBurned && postDet <= 0) || post > 0.28 ? [{ text: 'BURN', col: '#ffd84a' }] : null;
+          drawFoe(f, inv && (isBurned || post < 0.13), warpAmp, bTag, isBurned ? dmgDet : dmgNorm,
+            { text: isBurned ? 'JÁ QUEIMANDO → DETONATE!' : 'BURN 50%', col: isBurned ? '#ffd84a' : '#f2d9b6' }, shake);
+        });
+        FOES.forEach((f, idx) => drawCastAndImpact(ALLIES[0].x, 248, f.x + shake, f.y, idx === 1 ? 68 : 52, idx === 1));
+        drawHud(logLine, `EMBER IGNOMA · ZAHAV DE MAZIK`, zOn, {});
+      } else {
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, false, 0, null, null, idx === 1 ? { text: 'CASTING ZAHAV (3T)', col: '#ffd84a' } : null));
+        const allyState = {};
+        ALLIES.forEach((_, idx) => {
+          const isBurned = idx === 1;
+          allyState[idx] = { isTarget: true, inv: inv && (isBurned || post < 0.13), warp: warpAmp, ox: shake, hpDelta: post > 0.02 ? (isBurned && postDet > 0 ? -52 : -34) : 0 };
+        });
+        drawHud(logLine, `EMBER IGNOMA · ALLY×0.72`, zOn, allyState);
+
+        ALLIES.forEach((al, idx) => {
+          drawCastAndImpact(FOES[1].x, FOES[1].y + 12, al.x + shake, al.ry + al.rh * 0.52, 42, idx === 1);
+          const bTag = (idx === 1 && postDet <= 0) || post > 0.28 ? [{ text: 'BURN', col: '#ffd84a' }] : [];
+          drawAllyTags(al, bTag);
+          drawAllyDmg(al, idx === 1 ? dmgDet : dmgNorm, idx === 1 ? -14 : 0);
+        });
+      }
+    }
+
+    // ==================== LOOP & CONTROLES ====================
+    function renderFrame() {
+      ctx.clearRect(0, 0, W, H);
+      if (activeSkill === 'thunder_call') renderThunderCall();
+      else if (activeSkill === 'soul_leech') renderSoulLeech();
+      else renderEmberIgnoma();
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        t += dt * speed;
+        const dur = SKILLS[activeSkill].duration;
+        if (t >= dur) {
+          if (loop) t = 0; else { t = dur; paused = true; updateUI(); }
+        }
+      }
+      renderFrame();
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.sk-btn').forEach(btn => {
+      btn.addEventListener('click', () => { initSkill(btn.dataset.skill); paused = false; });
+    });
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => { targetSide = btn.dataset.side; t = 0; paused = false; updateUI(); });
+    });
+    document.getElementById('btn-zahav').addEventListener('click', () => {
+      if (activeSkill === 'ember_ignoma') return;
+      zahavPreview = !zahavPreview; updateUI();
+    });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (paused && t >= SKILLS[activeSkill].duration) t = 0;
+      paused = !paused; updateUI();
+    });
+    document.getElementById('btn-replay').addEventListener('click', () => { t = 0; paused = false; updateUI(); });
+    document.getElementById('chk-loop').addEventListener('change', e => { loop = e.target.checked; });
+    const SPEEDS = [1.0, 0.5, 0.25];
+    let spIdx = 0;
+    document.getElementById('btn-speed').addEventListener('click', () => {
+      spIdx = (spIdx + 1) % SPEEDS.length;
+      speed = SPEEDS[spIdx];
+      document.getElementById('btn-speed').textContent = speed.toFixed(speed === 0.25 ? 2 : 1) + '×';
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === '1') { initSkill('thunder_call'); paused = false; }
+      else if (e.key === '2') { initSkill('soul_leech'); paused = false; }
+      else if (e.key === '3') { initSkill('ember_ignoma'); paused = false; }
+      else if (e.key === ' ') { e.preventDefault(); paused = !paused; updateUI(); }
+      else if (e.key.toLowerCase() === 'r') { t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 't') { targetSide = targetSide === 'foes' ? 'allies' : 'foes'; t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 'z') { if (activeSkill !== 'ember_ignoma') { zahavPreview = !zahavPreview; updateUI(); } }
+    });
+    window.addEventListener('themechange', updateUI);
+
+    initSkill('thunder_call');
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

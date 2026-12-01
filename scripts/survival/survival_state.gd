@@ -8,12 +8,17 @@ extends RefCounted
 ## fixo no grupo) são descartados e a run recomeça.
 
 const META_KEY := &"exodus_survival_state"
+## D-207: 3 saves. O save 1 usa o arquivo de antes, então a run que já existia continua nele.
 const SAVE_PATH := "user://exodus_survival_run.json"
+const SLOT_COUNT := 3
+const SLOT_META := &"exodus_survival_slot"
 const SAVE_VERSION := 4
-const STRATUM_STATE_KEYS := ["cell", "facing", "visited", "seen", "enemies", "heals_used",
-	"shop_relic_sold", "cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies"]
+const STRATUM_STATE_KEYS := ["cell", "facing", "visited", "seen", "map_seen", "enemies", "heals_used",
+	"shop_relic_sold", "cleared_instances", "opened_chests", "activated_waystones", "stunned_enemies", "spawned", "spawn_count", "spawn_clock"]
 ## D-111: saves abaixo da v3 são descartados; saves v3 migram automaticamente para v4.
 const MIN_SAVE_VERSION := 3
+## D-205: o personagem principal, quando tratado como um membro (DUAT do Anpu).
+const HERO_UID := "hero"
 const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast"]
 
 
@@ -24,14 +29,26 @@ static func _zero_gains() -> Dictionary:
 	return gains
 
 
-static func _default_state() -> Dictionary:
+## D-205: as chaves "fallen_hp", "fallen_en", "gains", "skills" e "fallen_relics" são as do
+## personagem principal da run ("hero"), seja o Fallen ou o Anpu.
+static func _default_state(who: String = "fallen") -> Dictionary:
+	var base := base_of(who)
 	var seed := absi(int(Time.get_unix_time_from_system())) % 2147483647
 	var entrance := SurvivalStrata.entrance(1)
 	return {
-		"fallen_hp": int(SurvivalData.FALLEN_BASE.max_hp),
-		"fallen_en": int(SurvivalData.FALLEN_BASE.max_en),
+		"hero": who,
+		"fallen_hp": int(base.max_hp),
+		"fallen_en": int(base.max_en),
 		"gains": _zero_gains(),
-		"skills": [],
+		"skills": SurvivalData.ANUBIS_SKILLS.duplicate() if who == "anpu" else [],
+		## D-218: upgrades permanentes das magias aprendidas de novo no HETEM SEK.
+		## {skill: {"power": int, "en": int, "act": int}} (reduções já acumuladas).
+		"skill_upgrades": {},
+		## D-205: almas e lutas (crescimento) do Anpu principal; o Fallen recrutável da run dele.
+		"hero_souls": [],
+		"hero_fights": 0,
+		"fallen_joined": false,
+		"fallen_notice": 0,
 		"unidentified": [],
 		## D-073: começa com 1 relíquia inicial sorteada pela semente.
 		"relics": [SurvivalRelics.starting_relic(seed)],
@@ -50,6 +67,9 @@ static func _default_state() -> Dictionary:
 		"growth_toast": [],
 		## Estrato cujo aviso do Yoch já apareceu.
 		"yoch_notice": 0,
+		## D-193: o mesmo para o Anúbis.
+		"anubis_joined": false,
+		"anubis_notice": 0,
 		## Luta-teste em andamento: o que volta ao fim (HP/EN/PP/continues; itens não).
 		"duel": {},
 		"absorbs": {},
@@ -70,14 +90,42 @@ static func _default_state() -> Dictionary:
 		"activated_waystones": [],
 		## Inimigos atordoados após FLEE (instance_id -> passos restantes).
 		"stunned_enemies": {},
+		## D-188: inimigos surgidos no estrato ({id, species, cell}), quantos já surgiram e o
+		## tempo de exploração acumulado para o próximo.
+		"spawned": [],
+		"spawn_count": 0,
+		"spawn_clock": 0.0,
 		"encounter_id": "",
 		"encounter_instance": "",
-		"encounter_advantage": "normal",
+		## D-189: ghoul que entra na luta junto com o inimigo que ele combatia.
+		"encounter_ghoul": "",
+		## D-194: postos já usados na run e a armadilha "inimigos agem primeiro" pendente.
+		"posts_used": [],
+		## D-196: confessionários já usados na run.
+		"confessions": [],
+		## D-197: sinos já tocados na run.
+		"bells_rung": [],
+		## D-198: quest do Caderno {told, found, done} e se um FALLEN PILGRIM já foi ajudado.
+		"notebook": {},
+		"pilgrim_helped": false,
+		## D-199 / D-200 / D-201: espelho usado, conjuntos de sarcófagos gastos, sacerdotes que já
+		## ensinaram, passos sem lutar e papiros de reza na bolsa.
+		"mirror_done": false,
+		"sarcophagi_done": [],
+		"priests_done": [],
+		"calm_steps": 0,
+		"papyri": [],
+		## D-190: paredes falsas mexidas: id -> {bumps, revealed, open}.
+		"false_walls": {},
+		"foes_first_next": false,
 		"cell": [entrance.x, entrance.y],
 		"necropole": true,
+		"authored_second": false,
 		"facing": 0,
 		"visited": [],
 		"seen": [],
+		## D-181: células vistas na tela (cinza no automapa), distintas das pisadas.
+		"map_seen": [],
 		"enemies": [],
 		## D-066: estrato atual (1..5).
 		"stratum": 1,
@@ -99,7 +147,7 @@ static func _default_state() -> Dictionary:
 		"finished": false,
 		## D-143 (1/2): caminho e regra escolhidos na descida, por estrato ("2": {"path", "rule"}).
 		"fortune_paths": {},
-		## D-143 (5): passos dados no mapa (a lua muda a cada 16).
+		## D-181: passos dados no mapa (a lua muda a cada 48).
 		"moon_steps": 0,
 		## D-143 (3.6): armadilhas já pisadas (ids "sN_tM"); aparecem no automapa.
 		"traps_hit": [],
@@ -122,42 +170,87 @@ static func _default_state() -> Dictionary:
 	}
 
 
-static func reset() -> Dictionary:
-	var fresh := _default_state()
+static func reset(authored_second := false, who: String = "fallen") -> Dictionary:
+	var fresh := _default_state(who)
+	fresh["authored_second"] = authored_second
+	SkillBook.clear_survival_upgrades()
 	Engine.set_meta(META_KEY, fresh)
 	save_to_file()
 	return fresh
 
 
+# ------------------------------------------------------------ D-207: saves
+
+## O save em uso (1..3).
+static func slot() -> int:
+	return clampi(int(Engine.get_meta(SLOT_META, 1)), 1, SLOT_COUNT)
+
+
+## Troca o save em uso. A run que estava na memória sai: ela nunca é gravada no save novo.
+static func set_slot(n: int) -> void:
+	Engine.set_meta(SLOT_META, clampi(n, 1, SLOT_COUNT))
+	if Engine.has_meta(META_KEY):
+		Engine.remove_meta(META_KEY)
+
+
+static func slot_path(n: int) -> String:
+	return SAVE_PATH if n <= 1 else "user://exodus_survival_run_%d.json" % n
+
+
+## O que a tela de saves mostra de um save ({} = vazio ou ilegível). Não mexe em nada.
+static func summary(n: int) -> Dictionary:
+	var s := read_slot(n)
+	if s.is_empty():
+		return {}
+	return {"hero": "ANPU" if String(s.hero) == "anpu" else "FALLEN", "stratum": int(s.stratum), "macca": int(s.macca),
+		"continues": int(s.continues),
+		"max_continues": SurvivalData.MAX_CONTINUES - (1 if int(s.omen) >= 4 else 0)}
+
+
+## Apaga o save em uso (a run acabou).
 static func clear() -> void:
 	if Engine.has_meta(META_KEY):
 		Engine.remove_meta(META_KEY)
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	SkillBook.clear_survival_upgrades()
+	var path := slot_path(slot())
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 static func save_to_file() -> void:
 	if not Engine.has_meta(META_KEY):
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	# D-185: grava num arquivo ao lado e troca de nome. Com o save a cada passo, uma queda no
+	# meio da escrita não pode deixar o único save pela metade.
+	var path := slot_path(slot())
+	var temp := path + ".tmp"
+	var f := FileAccess.open(temp, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify({"version": SAVE_VERSION, "state": Engine.get_meta(META_KEY)}))
+	var wrote := f.get_error() == OK
 	f.close()
+	if wrote:
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(path))
 
 
-static func has_save() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+## O arquivo de um save numa versão aceita ({} se não houver).
+static func _read_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return false
+		return {}
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	f.close()
 	if not (parsed is Dictionary):
-		return false
+		return {}
 	var v := int((parsed as Dictionary).get("version", 0))
-	return v >= MIN_SAVE_VERSION and v <= SAVE_VERSION
+	return parsed if v >= MIN_SAVE_VERSION and v <= SAVE_VERSION else {}
+
+
+static func has_save() -> bool:
+	return not _read_file(slot_path(slot())).is_empty()
 
 
 static func _in_range(value: Variant, lo: int, hi: int) -> bool:
@@ -169,7 +262,11 @@ static func _in_range(value: Variant, lo: int, hi: int) -> bool:
 
 static func maze_rows(s: Dictionary = {}) -> Array[String]:
 	var st := s if not s.is_empty() else data()
-	return SurvivalStrata.maze(int(st.get("seed", 1)), int(st.get("stratum", 1)))
+	return SurvivalStrata.maze(int(st.get("seed", 1)), int(st.get("stratum", 1)), bool(st.get("authored_second", false)))
+
+
+static func uses_authored_second() -> bool:
+	return bool(data().get("authored_second", false))
 
 
 ## Nunca confia só na versão: valida tipos e intervalos antes de usar o JSON.
@@ -178,12 +275,30 @@ static func _valid_state(s: Dictionary) -> bool:
 	for key in defaults.keys():
 		if not s.has(key):
 			return false
-	for key in ["visited", "seen", "enemies", "defeated", "cleared_instances",
+	if not s.authored_second is bool:
+		return false
+	if not (s.get("skill_upgrades") is Dictionary):
+		return false
+	for skill: Variant in (s.skill_upgrades as Dictionary).keys():
+		if not (skill is String) or not ((s.skill_upgrades as Dictionary)[skill] is Dictionary):
+			return false
+		for field in ["power", "en", "act"]:
+			if not _in_range(((s.skill_upgrades as Dictionary)[skill] as Dictionary).get(field, 0), 0, 100):
+				return false
+	for key in ["visited", "seen", "map_seen", "enemies", "defeated", "cleared_instances",
 			"opened_chests", "activated_waystones", "skills", "unidentified",
 			"relics", "fallen_relics", "events_done", "pending_relic_choice",
-			"party", "reserve", "recruits_done", "growth_toast", "hired",
-			"traps_hit", "rooms_done", "vault_keys", "wanderers_done", "market_relic_sold"]:
+			"party", "reserve", "recruits_done", "growth_toast", "hired", "spawned", "posts_used", "confessions", "bells_rung", "sarcophagi_done", "priests_done", "papyri",
+			"traps_hit", "rooms_done", "vault_keys", "wanderers_done", "market_relic_sold", "hero_souls"]:
 		if not (s.get(key) is Array):
+			return false
+	if not (s.get("hero") is String) or not SurvivalData.HEROES.has(String(s.hero)):
+		return false
+	if (s.hero_souls as Array).size() > SurvivalDuat.MAX_SOULS or not _in_range(s.get("hero_fights"), 0, 100000) \
+			or not (s.get("fallen_joined") is bool):
+		return false
+	for soul in (s.hero_souls as Array):
+		if not SurvivalDuat.valid_soul(soul):
 			return false
 	if not _valid_fortune(s):
 		return false
@@ -191,9 +306,32 @@ static func _valid_state(s: Dictionary) -> bool:
 		for item in (s.get(key) as Array):
 			if not (item is String):
 				return false
-	if not (s.get("encounter_instance") is String):
+	for record in (s.get("spawned") as Array):
+		if not (record is Dictionary) or not (record.get("id") is String) \
+				or not (record.get("species") is String) or not (record.get("cell") is Array) \
+				or (record.get("cell") as Array).size() != 2:
+			return false
+	if not _in_range(s.get("spawn_count"), 0, 100_000_000) or not _in_range(s.get("spawn_clock"), 0, 3600):
 		return false
-	if not (String(s.get("encounter_advantage", "")) in ["normal", "player", "enemy"]):
+	if not (s.get("notebook") is Dictionary) or not (s.get("pilgrim_helped") is bool) \
+			or not (s.get("mirror_done") is bool) or not _in_range(s.get("calm_steps"), 0, 100_000_000):
+		return false
+	var notebook: Dictionary = s.get("notebook")
+	if not notebook.is_empty() and (not (notebook.get("told") is bool) or not (notebook.get("done") is bool)
+			or not (notebook.get("found") is Array)):
+		return false
+	for scroll: Variant in (s.get("papyri") as Array):
+		if not (scroll is String) or not SurvivalAllies.HUMAN_PRAYER_POOL.has(scroll):
+			return false
+	if not (s.get("false_walls") is Dictionary):
+		return false
+	for wall: Variant in (s.get("false_walls") as Dictionary).values():
+		if not (wall is Dictionary) or not _in_range(wall.get("bumps"), 0, 9) \
+				or not (wall.get("revealed") is bool) or not (wall.get("open") is bool):
+			return false
+	if not (s.get("foes_first_next") is bool):
+		return false
+	if not (s.get("encounter_instance") is String) or not (s.get("encounter_ghoul") is String):
 		return false
 	if not (s.get("stunned_enemies") is Dictionary):
 		return false
@@ -212,7 +350,8 @@ static func _valid_state(s: Dictionary) -> bool:
 			return false
 	var g: Dictionary = s.get("gains")
 	for stat in ProgressStore.STAT_KEYS:
-		if not _in_range(g.get(stat, 0), 0, 999):
+		# D-196: o confessionário tira 1 de um atributo, então o ganho pode ficar negativo.
+		if not _in_range(g.get(stat, 0), -50, 999):
 			return false
 	if (s.get("party") as Array).size() > SurvivalAllies.PARTY_MAX \
 			or (s.get("reserve") as Array).size() > SurvivalAllies.RESERVE_MAX:
@@ -223,7 +362,7 @@ static func _valid_state(s: Dictionary) -> bool:
 			if not _valid_member(m, known_relics) or uids.has(String(m.uid)):
 				return false
 			uids[String(m.uid)] = true
-	if not _in_range(s.get("next_uid"), 1, 1000000) or not (s.get("yoch_joined") is bool):
+	if not _in_range(s.get("next_uid"), 1, 1000000) or not (s.get("yoch_joined") is bool) or not (s.get("anubis_joined") is bool):
 		return false
 	if not _in_range(s.get("stratum"), 1, SurvivalStrata.COUNT):
 		return false
@@ -231,9 +370,10 @@ static func _valid_state(s: Dictionary) -> bool:
 		return false
 	# HP máximo com ganhos E relíquias/pactos (antes a relíquia de HP invalidava o save).
 	var gains: Dictionary = s.get("gains")
-	var max_hp := int(SurvivalData.FALLEN_BASE.max_hp) + int(gains.get("max_hp", 0)) \
+	var base := base_of(String(s.hero))
+	var max_hp := int(base.max_hp) + int(gains.get("max_hp", 0)) \
 			+ SurvivalRelics.bonus(s.get("fallen_relics"), "max_hp")
-	var max_en := int(SurvivalData.FALLEN_BASE.max_en) + int(gains.get("max_en", 0)) \
+	var max_en := int(base.max_en) + int(gains.get("max_en", 0)) \
 			+ SurvivalRelics.bonus(s.get("fallen_relics"), "max_en")
 	if not _in_range(s.get("fallen_hp"), 1, max_hp) or not _in_range(s.get("fallen_en"), 0, max_en):
 		return false
@@ -253,6 +393,8 @@ static func _valid_state(s: Dictionary) -> bool:
 	if not SurvivalStrata.is_floor(rows, Vector2i(int((cell as Array)[0]), int((cell as Array)[1]))):
 		return false
 	var known := {}
+	if bool(s.get("authored_second", false)):
+		known[SurvivalData.SANCTUARY_TWINS] = true
 	for demon in SurvivalData.DEMONS:
 		known[String(demon.id)] = true
 	for st in range(1, SurvivalStrata.COUNT + 1):
@@ -316,7 +458,7 @@ static func _valid_member(m: Variant, known_relics: Array) -> bool:
 	for key in ["uid", "kind", "id", "name", "picture"]:
 		if not (d.get(key) is String):
 			return false
-	if not (String(d.kind) in ["demon", "human", "yoch"]):
+	if not (String(d.kind) in ["demon", "human", "yoch", "anubis", "fallen"]):
 		return false
 	for key in ["skills", "spells", "relics"]:
 		if not (d.get(key) is Array):
@@ -328,8 +470,15 @@ static func _valid_member(m: Variant, known_relics: Array) -> bool:
 	for id in (d.relics as Array):
 		if not (id is String) or not known_relics.has(id):
 			return false
+	if d.has("souls"):
+		# D-204: no máximo 4 almas guardadas.
+		if not (d.souls is Array) or (d.souls as Array).size() > SurvivalDuat.MAX_SOULS:
+			return false
+		for soul in (d.souls as Array):
+			if not SurvivalDuat.valid_soul(soul):
+				return false
 	if String(d.kind) != "yoch":
-		if SurvivalData.demon_by_id(String(d.id)).is_empty():
+		if String(d.kind) != "fallen" and SurvivalData.demon_by_id(String(d.id)).is_empty():
 			return false
 		for k in SurvivalAllies.STAT_KEYS:
 			if not _in_range((d.stats as Dictionary).get(k, -1), 0, 9999):
@@ -364,38 +513,58 @@ static func _valid_stratum_history(s: Dictionary) -> bool:
 
 
 static func load_from_file() -> bool:
-	if not has_save():
+	var restored := read_slot(slot())
+	if restored.is_empty():
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return false
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
-	if not (parsed is Dictionary):
-		return false
-	var version := int((parsed as Dictionary).get("version", 0))
-	if version < MIN_SAVE_VERSION or version > SAVE_VERSION:
-		return false
-	var loaded: Variant = (parsed as Dictionary).get("state", null)
+	Engine.set_meta(META_KEY, restored)
+	save_to_file() # grava já no formato atual
+	return true
+
+
+## A run de um save, migrada e validada ({} = recusada). Só lê.
+static func read_slot(n: int) -> Dictionary:
+	var parsed := _read_file(slot_path(n))
+	var loaded: Variant = parsed.get("state", null)
 	if not (loaded is Dictionary):
-		return false
+		return {}
 	# Migração: campos que faltam entram com o padrão em vez de descartar a run.
 	var restored := _default_state()
 	for key in (loaded as Dictionary).keys():
 		if restored.has(key):
 			restored[key] = loaded[key]
+	# D-181: saves antigos não têm `map_seen`; o que já foi pisado também foi visto.
+	if not (loaded as Dictionary).has("map_seen"):
+		restored["map_seen"] = (restored.get("visited", []) as Array).duplicate()
+	for step in (restored.get("stratum_history", {}) as Dictionary).values():
+		if step is Dictionary and not (step as Dictionary).has("map_seen"):
+			(step as Dictionary)["map_seen"] = (step.get("visited", []) as Array).duplicate()
+		# D-188: passos de histórico anteriores ainda não têm os campos do surgimento.
+		if step is Dictionary:
+			(step as Dictionary).merge({"spawned": [], "spawn_count": 0, "spawn_clock": 0.0})
 	# D-131: the five older skills became the canonical ones (also inside the saved party and reserve).
 	restored["skills"] = SkillBook.migrate_ids(restored.get("skills", []))
+	# D-218: os ids legados dos upgrades acompanham a migração das magias.
+	var migrated_upgrades := {}
+	for old_skill: Variant in (restored.get("skill_upgrades", {}) as Dictionary).keys():
+		var new_skill: Variant = SkillBook.migrate_id(old_skill)
+		if not str(new_skill).is_empty():
+			migrated_upgrades[str(new_skill)] = (restored.skill_upgrades as Dictionary)[old_skill]
+	restored["skill_upgrades"] = migrated_upgrades
 	for key in ["party", "reserve"]:
 		for m in (restored.get(key, []) as Array):
 			if m is Dictionary and (m as Dictionary).get("skills") is Array:
 				(m as Dictionary)["skills"] = SkillBook.migrate_ids((m as Dictionary).skills)
+			if m is Dictionary and String((m as Dictionary).get("kind", "")) == "anubis":
+				_migrate_anpu(m as Dictionary)
 	if int(restored.get("stratum", 1)) == 1 and loaded.get("necropole", false) != true:
 		# A grade antiga só perde a posição e a memória espacial.
 		var entrance := SurvivalStrata.entrance(1)
 		restored.merge({"cell": [entrance.x, entrance.y], "facing": 0,
-			"visited": [], "seen": [], "enemies": [], "necropole": true}, true)
+			"visited": [], "seen": [], "map_seen": [], "enemies": [], "necropole": true}, true)
+	_drop_retired_enemies(restored)
 	_move_off_doors(restored)
+	_migrate_waystones(restored)
+	_unequip_reserve_relics(restored)
 	# D-143: o JSON devolve números como float; a lista é comparada com o estrato (int).
 	var sold_fix: Array = []
 	if restored.get("market_relic_sold") is Array:
@@ -406,10 +575,55 @@ static func load_from_file() -> bool:
 				sold_fix.append(v)
 		restored["market_relic_sold"] = sold_fix
 	if not _valid_state(restored) or not _valid_stratum_history(restored):
-		return false
-	Engine.set_meta(META_KEY, restored)
-	save_to_file() # grava já no formato atual
-	return true
+		return {}
+	return restored
+
+
+## D-193: demônios retirados somem dos inimigos de saves antigos (um aliado já contratado fica).
+static func _drop_retired_enemies(st: Dictionary) -> void:
+	var retired: Array = SurvivalData.RETIRED_DEMONS.map(func(d: Dictionary) -> String: return String(d.id))
+	if st.get("defeated") is Array:
+		st["defeated"] = (st.defeated as Array).filter(func(id: Variant) -> bool: return not retired.has(id))
+	if st.get("spawned") is Array:
+		st["spawned"] = (st.spawned as Array).filter(func(r: Variant) -> bool:
+			return not (r is Dictionary and retired.has((r as Dictionary).get("species"))))
+
+
+## D-182: a reserva não equipa relíquias; saves antigos voltam com elas soltas (as relíquias
+## continuam na coleção `relics`, só deixam de estar vestidas por quem está na reserva).
+static func _unequip_reserve_relics(st: Dictionary) -> void:
+	for m in (st.get("reserve", []) as Array):
+		if m is Dictionary and (m as Dictionary).get("relics") is Array:
+			(m as Dictionary)["relics"] = []
+
+
+## D-202: o Anpu salvo antes passa a se chamar ANPU, perde MEND e ganha SEGER e MEKHAT.
+static func _migrate_anpu(m: Dictionary) -> void:
+	m["name"] = "ANPU"
+	var skills: Array = (m.get("skills", []) as Array).duplicate()
+	skills.erase("mend")
+	for id in SurvivalData.ANUBIS_SKILLS:
+		if not skills.has(id):
+			skills.append(id)
+	m["skills"] = skills
+
+
+## D-183: a Necrópole trocou o waystone por sala (`s1_ws_I-F`) pelo da zona (`s1_ws_I`); cada
+## sala antiga fica em uma zona diferente, então o que estava ativado continua ativado.
+static func _migrate_waystones(st: Dictionary) -> void:
+	var steps: Array = [st]
+	if st.get("stratum_history") is Dictionary:
+		steps.append_array((st.stratum_history as Dictionary).values())
+	for step in steps:
+		if not (step is Dictionary and (step as Dictionary).get("activated_waystones") is Array):
+			continue
+		var out: Array = []
+		for id in (step.activated_waystones as Array):
+			if id is String and (id as String).begins_with("s1_ws_"):
+				id = (id as String).get_slice("-", 0)
+			if not out.has(id):
+				out.append(id)
+		step["activated_waystones"] = out
 
 
 ## D-143 (4.2): um save de antes das portas pode estar numa célula que agora é porta fechada.
@@ -436,10 +650,10 @@ static func _commit(state: Dictionary) -> Dictionary:
 
 static func data() -> Dictionary:
 	if not Engine.has_meta(META_KEY):
-		return reset()
+		return reset(true)
 	var current: Variant = Engine.get_meta(META_KEY)
 	if not (current is Dictionary):
-		return reset()
+		return reset(true)
 	return current
 
 
@@ -462,32 +676,86 @@ static func max_continues() -> int:
 	return SurvivalData.MAX_CONTINUES - (1 if omen() >= 4 else 0)
 
 
+# ------------------------------------------------------------ D-205: personagem principal
+
+static func base_of(who: String) -> Dictionary:
+	return SurvivalData.ANUBIS_BASE if who == "anpu" else SurvivalData.FALLEN_BASE
+
+
+static func hero() -> String:
+	return String(data().get("hero", "fallen"))
+
+
+static func anpu_run() -> bool:
+	return hero() == "anpu"
+
+
+## D-208: o SP com que o principal começa a run (ficha base, com o ES de quem tem).
+static func hero_start_sp() -> int:
+	var sheet := SurvivalAllies.to_stats(base_of(hero()))
+	sheet.es_bearer = anpu_run()
+	return sheet.sp_value()
+
+
+static func hero_name() -> String:
+	return "ANPU" if anpu_run() else "FALLEN"
+
+
+## O Anpu principal com o mesmo formato de um membro: o DUAT e o crescimento usam as mesmas
+## regras do aliado. "stats" são os de base + ganhos (as relíquias vão à parte).
+static func hero_member() -> Dictionary:
+	var s := data()
+	var base := base_of(hero())
+	var gains: Dictionary = s.get("gains", {})
+	var stats := {}
+	for key in SurvivalAllies.STAT_KEYS:
+		stats[key] = int(base[key]) + int(gains.get(key, 0))
+	return {"uid": HERO_UID, "kind": "anubis", "id": "anubis", "name": hero_name(),
+		"picture": SurvivalAllies.ANUBIS_PICTURE, "stats": stats, "skills": (s.get("skills", []) as Array).duplicate(),
+		"spells": [], "hp": int(s.get("fallen_hp", 1)), "en": int(s.get("fallen_en", 0)), "pp": 0, "down": false,
+		"relics": (s.get("fallen_relics", []) as Array).duplicate(), "fights": int(s.get("hero_fights", 0)),
+		"auto": false, "souls": (s.get("hero_souls", []) as Array).duplicate(true)}
+
+
+static func _update_hero(changes: Dictionary) -> void:
+	var out := {}
+	var keys := {"hp": "fallen_hp", "en": "fallen_en", "souls": "hero_souls", "skills": "skills", "fights": "hero_fights"}
+	for key: String in changes:
+		if key == "stats":
+			var base := base_of(hero())
+			var gains: Dictionary = (data().get("gains", {}) as Dictionary).duplicate()
+			for stat in SurvivalAllies.STAT_KEYS:
+				gains[stat] = int((changes.stats as Dictionary)[stat]) - int(base[stat])
+			out["gains"] = gains
+		else:
+			assert(keys.has(key), "campo do principal sem destino: " + key)
+			out[keys[key]] = changes[key]
+	patch(out)
+
+
 static func fallen_max_hp() -> int:
 	var s := data()
 	var gains: Dictionary = s.get("gains", {})
-	return int(SurvivalData.FALLEN_BASE.max_hp) + int(gains.get("max_hp", 0)) \
+	return int(base_of(hero()).max_hp) + int(gains.get("max_hp", 0)) \
 			+ SurvivalRelics.bonus(s.get("fallen_relics", []), "max_hp")
 
 
 static func fallen_max_en() -> int:
 	var s := data()
 	var gains: Dictionary = s.get("gains", {})
-	return int(SurvivalData.FALLEN_BASE.max_en) + int(gains.get("max_en", 0)) \
+	return int(base_of(hero()).max_en) + int(gains.get("max_en", 0)) \
 			+ SurvivalRelics.bonus(s.get("fallen_relics", []), "max_en")
 
 
-## Status completos do Fallen na run (base + absorções + relíquias + pactos).
+## Status completos do principal na run (base + ganhos + relíquias + pactos).
 static func fallen_stats() -> UnitStats:
 	var s := data()
+	var base := base_of(hero())
 	var gains: Dictionary = s.get("gains", {})
 	var fs := UnitStats.new()
-	fs.max_hp = int(SurvivalData.FALLEN_BASE.max_hp) + int(gains.get("max_hp", 0))
-	fs.max_en = int(SurvivalData.FALLEN_BASE.max_en) + int(gains.get("max_en", 0))
-	fs.atk = int(SurvivalData.FALLEN_BASE.atk) + int(gains.get("atk", 0))
-	fs.mak = int(SurvivalData.FALLEN_BASE.mak) + int(gains.get("mak", 0))
-	fs.defense = int(SurvivalData.FALLEN_BASE.defense) + int(gains.get("defense", 0))
-	fs.mef = int(SurvivalData.FALLEN_BASE.mef) + int(gains.get("mef", 0))
-	fs.agi = int(SurvivalData.FALLEN_BASE.agi) + int(gains.get("agi", 0))
+	for key in SurvivalAllies.STAT_KEYS:
+		fs.set(key, int(base[key]) + int(gains.get(key, 0)))
+	fs.es_bearer = anpu_run()
 	SurvivalRelics.apply_all(fs, s.get("fallen_relics", []))
 	return fs
 
@@ -540,6 +808,8 @@ static func add_member(m: Dictionary) -> String:
 		p.append(m)
 		where = "party"
 	elif r.size() < SurvivalAllies.RESERVE_MAX:
+		# D-182: a reserva nunca equipa relíquias.
+		m["relics"] = []
 		r.append(m)
 		where = "reserve"
 	else:
@@ -547,6 +817,10 @@ static func add_member(m: Dictionary) -> String:
 	var changes := {"party": p, "reserve": r}
 	if String(m.get("kind", "")) == "yoch":
 		changes["yoch_joined"] = true
+	elif String(m.get("kind", "")) == "anubis":
+		changes["anubis_joined"] = true
+	elif String(m.get("kind", "")) == "fallen":
+		changes["fallen_joined"] = true
 	patch(changes)
 	return where
 
@@ -556,6 +830,8 @@ static func has_room() -> bool:
 
 
 static func find_member(uid: String) -> Dictionary:
+	if uid == HERO_UID:
+		return hero_member() if anpu_run() else {}
 	for list in [party(), reserve()]:
 		for m in list:
 			if String(m.get("uid", "")) == uid:
@@ -577,6 +853,8 @@ static func move_member(uid: String, with_uid: String = "") -> bool:
 	if pi >= 0:
 		if r.size() >= SurvivalAllies.RESERVE_MAX:
 			return false
+		# D-182: quem sai do grupo devolve as relíquias; a reserva nunca equipa.
+		(p[pi] as Dictionary)["relics"] = []
 		r.append(p[pi])
 		p.remove_at(pi)
 	elif ri >= 0:
@@ -590,6 +868,8 @@ static func move_member(uid: String, with_uid: String = "") -> bool:
 			if wi < 0:
 				return false
 			var t: Dictionary = p[wi]
+			# D-182: o aliado que desce para a reserva devolve as relíquias.
+			t["relics"] = []
 			p[wi] = r[ri]
 			r[ri] = t
 	else:
@@ -600,6 +880,10 @@ static func move_member(uid: String, with_uid: String = "") -> bool:
 
 ## Troca chaves de um aliado (grupo ou reserva) e salva.
 static func update_member(uid: String, changes: Dictionary) -> void:
+	if uid == HERO_UID:
+		if anpu_run():
+			_update_hero(changes)
+		return
 	var p: Array = party().duplicate(true)
 	var r: Array = reserve().duplicate(true)
 	for list in [p, r]:
@@ -627,6 +911,22 @@ static func heal_party_full() -> void:
 		"party": lists.party,
 		"reserve": lists.reserve,
 	})
+
+
+## D-185: alguém (Fallen, grupo ou reserva) ganharia algo com o HEAL? Caído, HP abaixo do
+## máximo ou EN abaixo do máximo (quem reza não gasta EN).
+static func needs_heal() -> bool:
+	var s := data()
+	if int(s.get("fallen_hp", 0)) < fallen_max_hp() or int(s.get("fallen_en", 0)) < fallen_max_en():
+		return true
+	var everyone: Array = party() + reserve()
+	for m: Dictionary in everyone:
+		var st := member_stats(m)
+		if bool(m.get("down", false)) or member_hp(m) < st.max_hp:
+			return true
+		if not SurvivalAllies.prays(m) and int(m.get("en", st.max_en)) < st.max_en:
+			return true
+	return false
 
 
 ## D-068: preço da próxima cura do santuário (0 = grátis).
@@ -753,7 +1053,7 @@ static func stun_enemy(instance_id: String, steps: int = 3) -> void:
 
 static func warden_down(stratum_n: int = -1) -> bool:
 	var st := stratum() if stratum_n < 0 else stratum_n
-	return (data().get("defeated", []) as Array).has(SurvivalStrata.warden_of(st))
+	return SurvivalStrata.warden_defeated(st, data().get("defeated", []), uses_authored_second())
 
 
 static func run_cleared() -> bool:
@@ -802,15 +1102,15 @@ static func _transition_stratum(destination: int) -> void:
 		departure[key] = current[key]
 	history[str(stratum())] = departure.duplicate(true)
 
-	var entrance := SurvivalStrata.entrance(destination)
+	var entrance := SurvivalStrata.entrance(destination, bool(current.get("authored_second", false)))
 	var arrival: Dictionary = history.get(str(destination), {
-		"cell": [entrance.x, entrance.y], "facing": 0, "visited": [], "seen": [], "enemies": [],
+		"cell": [entrance.x, entrance.y], "facing": 0, "visited": [], "seen": [], "map_seen": [], "enemies": [],
 		"heals_used": 0, "shop_relic_sold": false, "cleared_instances": [], "opened_chests": [],
-		"activated_waystones": [], "stunned_enemies": {},
+		"activated_waystones": [], "stunned_enemies": {}, "spawned": [], "spawn_count": 0, "spawn_clock": 0.0,
 	})
 	history.erase(str(destination))
 	arrival.merge({"stratum": destination, "stratum_history": history,
-		"encounter_instance": "", "encounter_advantage": "normal"}, true)
+		"encounter_instance": ""}, true)
 	patch(arrival)
 
 
@@ -853,6 +1153,76 @@ static func learn_skill(skill: StringName) -> void:
 	patch({"skills": skills, "unidentified": []})
 
 
+# ---------------------------------------------------- D-218: upgrades do HETEM SEK
+
+## Bônus máximo de dano e piso dos custos (EN/ACT nunca abaixo de 1).
+const SKILL_POWER_CAP := 20
+const SKILL_MIN_COST := 1
+
+
+static func skill_upgrades() -> Dictionary:
+	var raw: Variant = data().get("skill_upgrades", {})
+	return raw if raw is Dictionary else {}
+
+
+## A raridade do upgrade é a maior entre a da opção e a da alma.
+static func max_rarity(a: String, b: String) -> String:
+	var ai := SurvivalAbsorb.RARITIES.find(a)
+	var bi := SurvivalAbsorb.RARITIES.find(b)
+	return a if ai >= bi else b
+
+
+## Helpers puros: devolve os deltas a aplicar sobre {"power", "en", "act"} já acumulados.
+## `en`/`act` são reduções (nunca negativas). Só o +4 de COMMON exige magia com dano.
+static func skill_upgrade_delta(skill: StringName, rarity: String, current: Dictionary,
+		rng: RandomNumberGenerator = null) -> Dictionary:
+	var delta := {"power": 0, "en": 0, "act": 0}
+	var base: Dictionary = SkillBook.DEFS.get(skill, {})
+	if base.is_empty() and PrayerBook.is_prayer(skill):
+		base = PrayerBook.as_skill_def(skill)
+	if base.is_empty():
+		return delta
+	var base_acts := maxi(SKILL_MIN_COST, int(base.get("acts", 1)))
+	var base_en := maxi(SKILL_MIN_COST, int(base.get("en", 0)))
+	var power_now := maxi(0, int(current.get("power", 0)))
+	var room_en := maxi(0, base_en - SKILL_MIN_COST - maxi(0, int(current.get("en", 0))))
+	var room_act := maxi(0, base_acts - SKILL_MIN_COST - maxi(0, int(current.get("act", 0))))
+	match rarity:
+		"COMMON":
+			if SkillBook.deals_damage(skill):
+				delta.power = maxi(0, mini(4, SKILL_POWER_CAP - power_now))
+			else:
+				delta.en = mini(4, room_en)
+		"RARE":
+			delta.en = mini(8, room_en)
+		"EPIC":
+			var take_act := rng != null and rng.randi_range(0, 1) == 0
+			if take_act and room_act > 0:
+				delta.act = mini(1, room_act)
+			elif room_en > 0:
+				# Quando o ACT já está no piso, o sorteio cai na redução de EN.
+				delta.en = mini(12, room_en)
+			elif room_act > 0:
+				delta.act = mini(1, room_act)
+	return delta
+
+
+## Grava o upgrade no estado da run e ativa os valores efetivos na batalha atual.
+static func commit_skill_upgrade(skill: StringName, rarity: String,
+		rng: RandomNumberGenerator = null) -> Dictionary:
+	var id := String(skill)
+	var all := skill_upgrades().duplicate(true)
+	var record: Dictionary = all.get(id, {"power": 0, "en": 0, "act": 0}).duplicate()
+	var delta := skill_upgrade_delta(skill, rarity, record, rng)
+	record["power"] = mini(SKILL_POWER_CAP, int(record.power) + int(delta.power))
+	record["en"] = int(record.en) + int(delta.en)
+	record["act"] = int(record.act) + int(delta.act)
+	all[id] = record
+	patch({"skill_upgrades": all})
+	SkillBook.set_survival_upgrades(all)
+	return {"upgrade": record, "delta": delta}
+
+
 static func identify_skill(skill: StringName) -> void:
 	var s := data()
 	var unknown: Array = s.get("unidentified", [])
@@ -868,7 +1238,7 @@ static func use_continue() -> int:
 		return -1
 	left -= 1
 	s["continues"] = left
-	# Só o Fallen: os aliados da luta são revividos pela própria batalha (D-111: aliado caído
+	# Só o principal: os aliados da luta são revividos pela própria batalha (D-111: aliado caído
 	# fora da luta só volta pelo HEAL do santuário).
 	s["fallen_hp"] = fallen_max_hp()
 	s["fallen_en"] = fallen_max_en()

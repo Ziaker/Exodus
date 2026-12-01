@@ -14,6 +14,7 @@ const COUNTER_RHYTHM = preload("res://scripts/battle/counter_rhythm_bar.gd")
 const PRAYER_FLOW = preload("res://scripts/battle/prayer_flow.gd")
 const SKILL_LETTERS = preload("res://scripts/battle/skill_letters.gd")
 const SKILL_GROTESQUE = preload("res://scripts/battle/skill_grotesque_fx.gd")
+const ANIMAL_EGYPTIAN := preload("res://scripts/battle/duat_fx.gd")
 var hud: Control
 var fx: Control
 const ABSORB_VFX = preload("res://scripts/battle/absorb_vfx.gd")
@@ -121,6 +122,10 @@ var prayer: RefCounted
 var letter_fx: Node2D
 ## D-125: Anatômico Grotesco + Moiré dos ataques não-reza (z_index 50, abaixo do DamageLayer).
 var grotesque_fx: Node2D
+## D-140 / D-202: magias egípcias 2D (SEGER, MEKHAT).
+var egyptian_fx: Node2D
+## D-202: quem anunciou a skill que está aberta à reação.
+var _announcing_unit: BattleUnit
 ## Creator 2026-11-23: a Lunge hit shows the normal hit effect normal + mirrored (an X).
 var cross_hit := false
 ## Creator 2026-11-23: the Lunge's second hit is part of the same effect: only its number.
@@ -156,12 +161,13 @@ func _build_ui() -> void:
 	hud.enemy_depth = ENEMY_DEPTH
 	rhythm = COMPACT_RHYTHM.new()
 	add_child(rhythm)
-	# Its own black-space slot keeps the log, menu and both status rows visible.
-	rhythm.z_index = 2
+	# Acima de todas as camadas de silhueta e VFX (hud 0, fx 3, grotesque/egyptian 50, letters 99, pray/damage 100),
+	# para o ponteiro e a linha de ritmo nunca aparecerem atrás do inimigo ou de efeitos (item 3).
+	rhythm.z_index = 120
 	counter = COUNTER_RHYTHM.new()
 	counter.name = "CounterRhythm"
 	add_child(counter)
-	counter.z_index = 2
+	counter.z_index = 120
 	fx = EFFECTS_SCRIPT.new()
 	fx.name = "BattleEffects"
 	fx.battle = self
@@ -182,6 +188,11 @@ func _build_ui() -> void:
 	grotesque_fx.battle = self
 	grotesque_fx.hud = hud
 	add_child(grotesque_fx)
+	egyptian_fx = ANIMAL_EGYPTIAN.new()
+	egyptian_fx.name = "AnimalEgyptianFX"
+	egyptian_fx.battle = self
+	egyptian_fx.hud = hud
+	add_child(egyptian_fx)
 
 
 func _refresh_all() -> void:
@@ -196,6 +207,7 @@ func _refresh_all() -> void:
 		if not u.is_player:
 			opps.append(u)
 	hud.opponents.assign(opps)
+	hud.souls.assign(state.units.filter(func(u: BattleUnit) -> bool: return u.is_soul))
 	hud.actor = 0 if active_actor == null or active_actor == _fallen else 1
 	hud.queue_redraw()
 
@@ -304,13 +316,175 @@ func submit_plan(index: int) -> void:
 func exec_plan() -> void:
 	# D-057: EXEC sent while the command being planned still picks its target (or skill)
 	# runs the plan right after that choice (drivers and tests).
-	if hud.mode in ["target", "skill"] and _exec_index < 0 and not in_reaction:
+	if hud.mode in ["target", "skill", "item"] and _exec_index < 0 and not in_reaction:
 		_auto_exec = true
 		return
 	if hud.mode != "plan" or _planned.is_empty():
 		return
 	_chosen = _plan_options.size() - 2
 	command_chosen.emit()
+
+
+## D-185: R no plano vazio repõe a fila do turno anterior deste herói (ATTACK, skills, rezas,
+## ITEM com o mesmo item e alvo (criador 2026-11-30), REST e PASS). A fila reposta só roda com o
+## EXEC (X ou a linha EXEC, onde o cursor fica); nada é gasto antes.
+const REPEAT_CHOICE := -4
+var _last_plans: Dictionary = {}
+
+
+func repeat_plan() -> void:
+	if hud.mode != "plan" or in_reaction or not _planned.is_empty() or active_actor == null \
+			or not _last_plans.has(active_actor.id):
+		if hud.mode == "plan":
+			hud.press_command(hud.plan_index, "reject")
+		return
+	_chosen = REPEAT_CHOICE
+	command_chosen.emit()
+
+
+func _remember_plan(unit: BattleUnit, options: Array[String]) -> void:
+	var memory: Array[Dictionary] = []
+	for i in _planned.size():
+		var command: String = options[_planned[i]]
+		if command not in [FIGHT, "PRAY", "ITEM", "REST", "PASS"]:
+			break
+		memory.append({"command": command, "detail": _planned_skills[i].duplicate(), "target": _planned_targets[i]})
+	# Um turno que começou por algo não repetível (FLEE) apaga a memória: R nunca repõe um turno velho.
+	if memory.is_empty():
+		_last_plans.erase(unit.id)
+	else:
+		_last_plans[unit.id] = memory
+
+
+## Cada entrada passa pelas mesmas regras da escolha manual; a primeira que não couber encerra.
+func _apply_repeat(unit: BattleUnit, options: Array[String], max_acts: int) -> void:
+	for entry: Dictionary in _last_plans.get(unit.id, []):
+		var command: String = entry.command
+		var index := options.find(command)
+		var detail: Dictionary = (entry.detail as Dictionary).duplicate()
+		var left := max_acts - _planned_cost()
+		if index < 0 or (left <= 0 and command != "PASS"):
+			break
+		if command == "PRAY":
+			# A reza passa pelas regras do submenu PRAY; o +1 PP entra depois, um a um.
+			var wanted: Dictionary = detail
+			detail = prayer.repeat_entry(unit, _planned_skills, wanted, left, hud.opponents)
+			if detail.is_empty():
+				break
+			_planned.append(index)
+			_planned_skills.append(detail)
+			_planned_targets.append(null)
+			prayer.after_append(unit, _planned_skills)
+			prayer.repeat_extra(unit, _planned_skills, _planned_skills.size() - 1, int(wanted.get("extra", 0)))
+			continue
+		if detail.has("skill"):
+			var skill := StringName(detail.skill)
+			var extra := int(detail.get("extra", 0))
+			if not unit.skills.has(skill) or unit.skill_cooldown(skill) > 0 or not _any_foe_meets_cond(skill) \
+					or _silence_blocks(unit, skill) \
+					or not SkillBook.affordable(skill, left, unit.current_en - _planned_en() - extra,
+						unit.current_hp - _planned_hp(), unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+				break
+			if bool(SkillBook.def(skill).get("all_acts", false)):
+				detail["all_acts_spent"] = maxi(1, left)
+		if not _repeat_choices(detail):
+			break
+		var target: BattleUnit = null
+		if _needs_enemy_target(command, detail):
+			target = entry.target
+			if target == null or not target.is_alive():
+				target = null
+				for foe in hud.opponents:
+					if foe.is_alive():
+						target = foe
+						break
+			if target == null:
+				break
+		_planned.append(index)
+		_planned_skills.append(detail)
+		_planned_targets.append(target)
+		_mark_target(target, 1)
+		prayer.after_append(unit, _planned_skills)
+		if command in ["REST", "PASS"]:
+			break
+
+
+## criador 2026-11-30: escolhas repostas pelo R que não valem mais: aliado caído encerra a reposição; 2º alvo
+## caído passa para o primeiro inimigo de pé.
+func _repeat_choices(detail: Dictionary) -> bool:
+	if detail.has("ally") and not (detail.ally as BattleUnit).is_alive():
+		return false
+	if detail.has("second") and not (detail.second as BattleUnit).is_alive():
+		detail.erase("second")
+		for foe in hud.opponents:
+			if foe.is_alive():
+				detail["second"] = foe
+				break
+	return true
+
+
+## D-185: linha do log enquanto o cursor do plano está no ABSORB (a chance base é a diferença
+## de SP; cada ponto de SP tirado no aperto soma 1%).
+func plan_info(index: int) -> String:
+	if index < 0 or index >= _plan_options.size() or _plan_options[index] != "ABSORB" \
+			or not absorb_affordable(active_actor):
+		return ""
+	var chances: Array[int] = []
+	for foe in hud.opponents:
+		if foe.is_alive() and can_be_absorbed(foe):
+			chances.append(maxi(0, active_actor.current_sp - foe.current_sp))
+	if chances.is_empty():
+		return "ABSORB  no foe can be absorbed"
+	chances.sort()
+	var spread := "%d%%" % chances[0] if chances[0] == chances.back() else "%d-%d%%" % [chances[0], chances.back()]
+	return "ABSORB  base %s  +1%% per SP taken" % spread
+
+
+var _absorb_targeting := false
+
+
+func target_info() -> String:
+	if not _absorb_targeting or hud.target < 0 or hud.target >= hud.opponents.size():
+		return ""
+	var foe: BattleUnit = hud.opponents[hud.target]
+	if not can_be_absorbed(foe):
+		return "ABSORB  this foe cannot be absorbed"
+	return "ABSORB  base %d%%  +1%% per SP taken" % maxi(0, active_actor.current_sp - foe.current_sp)
+
+
+## D-107 / D-143: humanos e o demônio do tesouro não são absorvidos.
+func can_be_absorbed(foe: BattleUnit) -> bool:
+	return foe.race != &"human" and foe.race != &"treasure"
+
+
+## D-185: segurar Shift acelera animações e pausas de resultado; nunca as barras de tempo, o
+## aperto do ABSORB, o contra-ataque nem a cena de morte.
+const FAST_SPEED := 2.5
+const FAST_MODES := ["busy", "continue", "announce"]
+var _fast := false
+
+
+func fast_forward_held() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT)
+
+
+func sync_fast_forward() -> void:
+	var want: bool = fast_forward_held() and hud != null and hud.mode in FAST_MODES and not _mash_active \
+			and (rhythm == null or not rhythm._running) and (counter == null or not counter.running)
+	if want != _fast:
+		_fast = want
+		Engine.time_scale = FAST_SPEED if want else 1.0
+
+
+func _process(_delta: float) -> void:
+	sync_fast_forward()
+
+
+func _exit_tree() -> void:
+	if _fast:
+		_fast = false
+		Engine.time_scale = 1.0
+	super._exit_tree()
 
 
 ## D-046: UNDO retira o último comando comprometido, sem gastar ato.
@@ -342,7 +516,7 @@ func _free_plan_acts(unit: BattleUnit) -> int:
 
 ## D-104: ABSORB can be paid now: Fallen, own turn (never a reaction), 2 free acts.
 func absorb_affordable(unit: BattleUnit) -> bool:
-	return unit != null and unit.is_fallen and not in_reaction and _exec_index < 0 \
+	return unit != null and unit.can_absorb and not in_reaction and _exec_index < 0 \
 		and _free_plan_acts(unit) >= ABSORB_ACTS
 
 
@@ -351,6 +525,8 @@ func absorb_affordable(unit: BattleUnit) -> bool:
 func plan_row_disabled(index: int) -> bool:
 	if hud == null or hud.mode != "plan" or index < 0 or index >= _plan_options.size():
 		return false
+	if _plan_options[index] == "PRAY" and active_actor != null and active_actor.is_silenced():
+		return true  # D-202 SEGER: prece é proibida
 	return _plan_options[index] == "ABSORB" and not absorb_affordable(active_actor)
 
 
@@ -388,6 +564,10 @@ func _planned_hp() -> int:
 	return total
 
 
+## Linha onde o cursor do plano começa na próxima espera ("" = a primeira).
+var _plan_cursor_row := ""
+
+
 func _wait_plan_command(options: Array[String]) -> int:
 	await _flush_log()
 	_plan_options = options.duplicate()
@@ -396,7 +576,8 @@ func _wait_plan_command(options: Array[String]) -> int:
 		_plan_options.append("EXEC")
 		_plan_options.append("UNDO")
 	hud.mode = "plan"
-	hud.plan_index = 0
+	hud.plan_index = maxi(0, _plan_options.find(_plan_cursor_row))
+	_plan_cursor_row = ""
 	hud.plan_options = _plan_options
 	hud.command_options = _plan_options
 	hud.feedback = "Z: add command | X: EXEC | Backspace: UNDO"
@@ -412,7 +593,14 @@ func _wait_plan_command(options: Array[String]) -> int:
 
 
 func target_units() -> Array[BattleUnit]:
-	return hud.players if target_side == "player" else hud.opponents
+	if target_side != "player":
+		return hud.opponents
+	# D-204: a alma que está agindo pode escolher a si mesma; os heróis nunca a miram.
+	if active_actor != null and active_actor.is_soul:
+		var mine: Array[BattleUnit] = hud.players.duplicate()
+		mine.append(active_actor)
+		return mine
+	return hud.players
 
 
 func first_living_target() -> int:
@@ -433,6 +621,17 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 		hud.target = first_living_target()
 	if hud.target < 0:
 		return null
+	# D-182: alvo único (o único vivo, mesmo com outros caídos) não pede confirmação.
+	var living: Array[BattleUnit] = []
+	for u in units:
+		if u.is_alive():
+			living.append(u)
+	if living.size() == 1:
+		var only := units.find(living[0])
+		_selected_target = only
+		hud.target = only
+		hud.mode = "busy"
+		return living[0]
 	hud.mode = "target"
 	hud.message = "Choose %s: Left / Right or click. Z: confirm. X: back." % ("ally" if target_side == "player" else "enemy")
 	_selected_target = -1
@@ -459,9 +658,15 @@ func cancel_target() -> void:
 
 func run_battle() -> void:
 	_append_log("Battle start.")
+	_connect_es()
 	while not state.is_over():
 		waiting_players.clear()
+		var es_down: Array = state.units.filter(func(u: BattleUnit) -> bool: return u.es_broken)
 		state.start_round()
+		for u: BattleUnit in es_down:
+			if not u.es_broken:
+				_append_log("%s's magic shield returns (%d ES)." % [u.display_name, u.current_es])
+				_event("%s  ES BACK" % short_name(u))
 		for u in state.units:
 			u.passive_stance = false  # D-124: the stance lasts only through the round it was taken
 		prayer.round_start()
@@ -509,6 +714,30 @@ func run_battle() -> void:
 		await _flush_log()
 		if not is_inside_tree(): return
 		_show_result()
+
+
+## D-193: toda perda de ES aparece no registro (o HUD do ES aguarda o protótipo escolhido).
+func _connect_es() -> void:
+	for u in state.units:
+		var cb := _on_es_hit.bind(u)
+		if u.stats.es_bearer and not u.es_hit.is_connected(cb):
+			u.es_hit.connect(cb)
+
+
+## Adiado: a linha do ES sai depois da linha do golpe que a causou.
+func _on_es_hit(absorbed: int, broke: bool, en_lost: int, unit: BattleUnit) -> void:
+	_tell_es_hit.call_deferred(unit, absorbed, unit.current_es, broke, en_lost)
+
+
+func _tell_es_hit(unit: BattleUnit, absorbed: int, left: int, broke: bool, en_lost: int) -> void:
+	if not is_inside_tree() or hud == null:
+		return
+	_append_log("%s's magic shield takes %d (%d/%d ES)." % [unit.display_name, absorbed, left, unit.max_es()])
+	if broke:
+		_append_log("%s's magic shield breaks: -%d EN." % [unit.display_name, en_lost])
+		_event("%s  ES BREAK  -%d EN" % [short_name(unit), en_lost])
+	else:
+		_event("%s  ES %d/%d" % [short_name(unit), left, unit.max_es()])
 
 
 ## Creator 2026-11-23: Fallen died. The penalty is stored first (half of every stat gain,
@@ -575,7 +804,7 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	# REST nor PASS is a reaction. D-104: ABSORB is an action of the hero's own turn, never a reaction.
 	var options: Array[String] = [FIGHT, "ITEM"]
 	if not reacting: options.append_array(["PASS", "REST"])
-	if unit.is_fallen and not reacting: options.append("ABSORB")
+	if unit.can_absorb and not reacting: options.append("ABSORB")
 	if reacting:
 		var no_counter := bool(SkillBook.def(_announced_skill).get("no_counter", false))
 		# D-045: only the attacked character may block (DEFEND) or use any command;
@@ -636,15 +865,16 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 			_clear_roles()
 			_set_role(unit, "ATTACK")
 			_set_role(defender, "TARGET")
-			# D-110: o anúncio do golpe saiu do log (setas e cartões mostram quem ataca).
+			# D-219: linha de intenção antes da ação no Battle Log.
+			_event("%s announces Attack on %s." % [short_name(unit), short_name(defender)])
 			await _perform_attack(unit, defender, basic_power, reacting, false, false, chain)
 		"ITEM":
 			var recipient: BattleUnit = defender if defender != null else unit
 			if reacting: _set_role(unit, "REACT")
 			var healed := recipient.heal(6)
 			fx.play("HEAL", recipient, healed)
-			if unit.is_fallen: unit.add_sp(-2)
-			_append_log("%s uses item on %s: +%d HP%s." % [unit.display_name, recipient.display_name, healed, " (-2 SP)" if unit.is_fallen else ""])
+			if unit.pays_item_sp: unit.add_sp(-2)
+			_append_log("%s uses item on %s: +%d HP%s." % [unit.display_name, recipient.display_name, healed, " (-2 SP)" if unit.pays_item_sp else ""])
 			_event("%s ITEM → %s  +%d HP" % [short_name(unit), short_name(recipient), healed])
 			if reacting: unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 		"DEFEND":
@@ -680,6 +910,7 @@ func _execute_absorb(unit: BattleUnit, target: BattleUnit, reacting: bool) -> bo
 		hud.feedback = "Humans cannot be absorbed."
 		return false
 	unit.acts_available -= ABSORB_ACTS
+	unit.turn_acted = true # D-182: ABSORB gasta atos sem passar por spend_act().
 	action_attacker = unit
 	action_defender = defender
 	phase_text = "ABSORB"
@@ -716,6 +947,9 @@ func _execute_rest(unit: BattleUnit, reacting: bool) -> bool:
 	unit.acts_available = 0
 	var before: int = unit.current_en
 	unit.recover_en_flat(BattleMath.REST_EN_RECOVERY)
+	var es_gain := unit.es_rest()
+	if es_gain > 0:
+		_append_log("%s rests the shield: +%d ES (%d/%d)." % [unit.display_name, es_gain, unit.current_es, unit.max_es()])
 	action_attacker = unit
 	action_defender = unit
 	phase_text = "REST"
@@ -750,6 +984,7 @@ func _execute_pass(unit: BattleUnit) -> bool:
 
 func _player_turn(unit: BattleUnit) -> void:
 	_turn_passed = false
+	_exec_done = false
 	active_actor = unit
 	action_attacker = unit
 	action_defender = null
@@ -767,6 +1002,7 @@ func _player_turn(unit: BattleUnit) -> void:
 	# pede outro alvo (X recusa e o ato não é gasto). Atos que sobram depois da fila (não
 	# planejados, ganhos com WEAK +1 ou devolvidos) são planejados de novo no mesmo turno:
 	# o turno só acaba com 0 atos ou com REST.
+	var remembered := false
 	while unit.is_alive() and not state.is_over() and unit.acts_available > 0:
 		active_actor = unit
 		var max_acts := mini(BattleMath.MAX_AVAILABLE_ACTS, unit.acts_available)
@@ -776,8 +1012,19 @@ func _player_turn(unit: BattleUnit) -> void:
 		_exec_index = -1
 		_auto_exec = false
 		prayer.begin_plan(unit)
-		while _planned_cost() < max_acts or prayer.can_continue(unit, _planned_skills):
+		# D-185: uma fila reposta pelo R fica aberta até o EXEC, mesmo cheia.
+		var held := false
+		while (held and not _planned.is_empty()) or _planned_cost() < max_acts \
+				or prayer.can_continue(unit, _planned_skills):
 			var choice := await _wait_plan_command(options)
+			if choice == REPEAT_CHOICE:
+				_apply_repeat(unit, options, max_acts)
+				held = not _planned.is_empty()
+				if held:
+					_plan_cursor_row = "EXEC"
+				else:
+					hud.press_command(0, "reject")
+				continue
 			if choice == -2:  # EXEC
 				break
 			if choice == -3:  # UNDO
@@ -789,6 +1036,9 @@ func _player_turn(unit: BattleUnit) -> void:
 					_planned_skills.remove_at(_planned_skills.size() - 1)
 					_planned_targets.remove_at(_planned_targets.size() - 1)
 					prayer.recharge(unit, _planned_skills)
+				# Com atos livres de novo, o plano volta a se comportar como o manual.
+				if _planned_cost() < max_acts:
+					held = false
 				continue
 			if choice < 0:
 				break
@@ -799,7 +1049,9 @@ func _player_turn(unit: BattleUnit) -> void:
 				_auto_exec = false
 				if not absorb_affordable(unit):
 					continue
+				_absorb_targeting = true
 				var absorb_target := await _wait_target()
+				_absorb_targeting = false
 				_auto_exec = false
 				if absorb_target == null:
 					continue
@@ -817,6 +1069,17 @@ func _player_turn(unit: BattleUnit) -> void:
 			if await _immediate_command(unit, chosen):
 				_auto_exec = false
 				if not is_inside_tree(): return
+				if not unit.is_alive() or state.is_over():
+					break
+				max_acts = mini(BattleMath.MAX_AVAILABLE_ACTS, unit.acts_available)
+				continue
+			# D-204: a alma faz uma única ação por round.
+			if _single_action(unit) and not _planned.is_empty() and chosen != "PRAY":
+				_auto_exec = false
+				continue
+			# Nada entra depois de um REST ou PASS que já está na fila reposta.
+			if held and not _planned.is_empty() and options[_planned.back()] in ["REST", "REACT", "PASS"]:
+				_auto_exec = false
 				continue
 			# D-105: the PASS entry costs no act (see _entry_cost).
 			var detail: Dictionary = {"pass": true} if chosen == "PASS" else {}
@@ -824,9 +1087,16 @@ func _player_turn(unit: BattleUnit) -> void:
 			if chosen != "PRAY" and _planned_cost() >= max_acts:
 				_auto_exec = false
 				continue
+			if chosen == "PRAY" and unit.is_silenced():
+				_silence_fail(unit)
+				_auto_exec = false
+				continue
 			if chosen == "PRAY":
 				detail = await prayer.plan_pick(unit, _planned_skills, max_acts - _planned_cost())
 				if detail.is_empty() or detail.has("allocated"):
+					_auto_exec = false
+					continue
+				if _single_action(unit) and not _planned.is_empty():
 					_auto_exec = false
 					continue
 			if chosen == FIGHT and not unit.skills.is_empty():
@@ -848,6 +1118,9 @@ func _player_turn(unit: BattleUnit) -> void:
 						if not is_inside_tree(): return
 						if not unit.is_alive() or state.is_over():
 							break
+						if _single_action(unit):
+							_end_single_action(unit)
+							return
 						max_acts = mini(BattleMath.MAX_AVAILABLE_ACTS, unit.acts_available)
 						continue
 					# D-139 BLADE DANCE (`all_acts`): spends every remaining act in the plan.
@@ -859,6 +1132,10 @@ func _player_turn(unit: BattleUnit) -> void:
 				if target == null:
 					_auto_exec = false
 					continue
+			# criador 2026-11-30: o resto das escolhas do comando também é feito agora, ao montar a fila.
+			if not await _plan_choices(unit, chosen, detail, target):
+				_auto_exec = false
+				continue
 			_planned.append(choice)
 			_planned_skills.append(detail)
 			_planned_targets.append(target)
@@ -868,6 +1145,10 @@ func _player_turn(unit: BattleUnit) -> void:
 			# REST (D-038) encerra a participação; REACT reserva os atos restantes; PASS
 			# (D-105) fecha a fila e passa a vez com os atos que sobrarem.
 			if chosen in ["REST", "REACT", "PASS"]:
+				break
+			# Uma prece que ainda aceita +1 PP deixa o plano aberto até o EXEC.
+			if _single_action(unit) and (chosen != "PRAY" or not prayer.can_continue(unit, _planned_skills)):
+				_auto_exec = false
 				break
 			if _auto_exec:
 				_auto_exec = false
@@ -884,6 +1165,10 @@ func _player_turn(unit: BattleUnit) -> void:
 			return
 		# The lines on screen while planning (turn, queued spells) were read: EXEC starts a
 		# fresh page, so they never cost an extra Z before the first command.
+		# Só a primeira fila do turno conta (atos ganhos no meio abrem filas menores).
+		if not remembered:
+			remembered = true
+			_remember_plan(unit, options)
 		hud.page_log()
 		var chain_open := false
 		var chain_target: BattleUnit = null
@@ -907,6 +1192,7 @@ func _player_turn(unit: BattleUnit) -> void:
 			# A chained ATTACK on the same target is not announced again ("attacks" once).
 			_chain_continues = chain_open and target == chain_target
 			var done := await _execute_command(unit, command, false, chain, detail, target)
+			_exec_done = _exec_done or done
 			_chain_continues = false
 			if not done:
 				# D-057: declined (the target fell and X was pressed): this command and the
@@ -963,6 +1249,76 @@ func _player_turn(unit: BattleUnit) -> void:
 		# D-105: PASS ends this turn with the acts left; they wait for a later turn.
 		if _turn_passed:
 			return
+		if _single_action(unit) and _exec_done:
+			_end_single_action(unit)
+			return
+
+
+## D-204: a alma invocada faz uma única ação por round (os ACT que sobram vão para o estoque).
+var _exec_done := false
+
+
+func _single_action(unit: BattleUnit) -> bool:
+	return unit != null and unit.is_soul
+
+
+func _end_single_action(unit: BattleUnit) -> void:
+	waiting_players[unit.id] = true
+
+
+## Criador 2026-11-30: "tem que selecionar tudo antes". Além do alvo do golpe (D-057), a
+## fila escolhe o aliado de cura/buff, o 2º alvo e (no Survival) o item e quem o recebe; o EXEC
+## roda sem perguntar, salvo alvo que caiu (mesma regra da D-057). Preenche `detail`; false = X.
+func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target: BattleUnit) -> bool:
+	if command != FIGHT or not detail.has("skill"):
+		return true
+	var skill := StringName(detail.skill)
+	var d := SkillBook.def(skill)
+	if _needs_ally_target(unit, skill) and _allies_of(unit).size() > 1:
+		var ally := await _pick_ally()
+		if ally == null:
+			return false
+		detail["ally"] = ally
+	if bool(d.get("dual", false)):
+		var second := await _pick_second(skill, target)
+		if second == null:
+			return false
+		detail["second"] = second
+	return true
+
+
+## D-106 DARK BOON / D-129: magias que escolhem um aliado.
+func _needs_ally_target(unit: BattleUnit, skill: StringName) -> bool:
+	var d := SkillBook.def(skill)
+	return (d.kind == "heal" and bool(SkillFx.fx_of(skill).get("ally", false))) \
+			or (d.kind == "buff" and bool(SkillFx.fx_of(skill).get("ally_only", false))) \
+			or (_chooses_buff_ally(unit) and POSITIVE_ALLY_BUFFS.has(skill))
+
+
+func _pick_ally() -> BattleUnit:
+	var enemy_cursor: int = hud.target if target_side == "enemy" else -1
+	var ally: BattleUnit = await _wait_target("player")
+	target_side = "enemy"
+	hud.target = enemy_cursor # D-057: o cursor de inimigo não herda o índice do aliado.
+	return ally
+
+
+## Segundo alvo de FANG SPINE / IGNOMA ESH (D-124) e dos golpes 2T (D-131); null = X.
+func _pick_second(skill: StringName, first: BattleUnit) -> BattleUnit:
+	if String(SkillBook.def(skill).get("targets", "")) != "2T":
+		return await _wait_target("enemy")
+	# D-131 2T: two DISTINCT targets (with a single living foe the skill lands once on it).
+	var living: Array[BattleUnit] = []
+	for foe in hud.opponents:
+		if foe.is_alive():
+			living.append(foe)
+	if living.size() < 2:
+		return first if first != null else (living[0] if not living.is_empty() else null)
+	var second: BattleUnit = await _wait_target("enemy")
+	while second != null and second == first:
+		hud.announce("CHOOSE A DIFFERENT TARGET")
+		second = await _wait_target("enemy")
+	return second
 
 
 ## D-111: a plan command handled at once by a mode (true = handled, nothing queued). Base: none.
@@ -1044,6 +1400,8 @@ func _enemy_turn(unit: BattleUnit) -> void:
 		action_attacker = unit
 		action_defender = defender
 		phase_text = "ENEMY ATTACK"
+		# D-189: o alvo pode não ser do grupo do jogador (ghoul contra demônio): ninguém reage.
+		var on_party := defender.is_player
 		# Creator decision 2026-11-21: no TARGET01 "SEARCH" cue; the attacker whitens and
 		# shows a red "!" while the announcement is on screen.
 		# Creator decision 2026-11-21: RPG Maker XP whiten on the attacker at the announcement.
@@ -1052,13 +1410,18 @@ func _enemy_turn(unit: BattleUnit) -> void:
 		_append_log("%s announces an attack on %s." % [unit.display_name, defender.display_name])
 		_set_role(unit, "ATTACK")
 		_set_role(defender, "TARGET")
-		# D-110: o anúncio do golpe saiu do log (setas e cartões mostram quem ataca).
-		hud.announce_attack("NO REACTION AVAILABLE" if eligible_reactors().is_empty() else "%s → %s" % [short_name(unit), short_name(defender)], unit)
-		if eligible_reactors().is_empty():
+		# D-219: linha de intenção antes da ação no Battle Log.
+		_event("%s announces Attack on %s." % [short_name(unit), short_name(defender)])
+		hud.announce_attack("NO REACTION AVAILABLE" if on_party and eligible_reactors().is_empty() else "%s → %s" % [short_name(unit), short_name(defender)], unit)
+		if on_party and eligible_reactors().is_empty():
 			hud.feedback = "No reaction acts left. Z / Enter: resolve attack"
 			await _await_confirm("announce")
 		reaction_declared = false
-		var defense_paid := await _maybe_player_reaction(defender, unit)
+		var defense_paid := false
+		if on_party:
+			defense_paid = await _maybe_player_reaction(defender, unit)
+		else:
+			await _pause_result()
 		# A reaction can defeat the announced attacker before its action resolves.
 		# D-049: a counter-attack exchange already resolved (or interrupted) this attack.
 		if not _counter_resolved and unit.is_alive() and defender.is_alive():
@@ -1066,7 +1429,8 @@ func _enemy_turn(unit: BattleUnit) -> void:
 				var res: Dictionary = prayer.burning_bush_attack_unit(unit, defender)
 				fx.play("RAAM", defender, int(res.get("damage", 0)), unit)
 			else:
-				await _perform_attack(unit, defender, basic_power, false, defense_paid, not reaction_declared)
+				await _perform_attack(unit, defender, basic_power, false, defense_paid and not defender.is_soul,
+					on_party and (not reaction_declared or defender.is_soul))
 		_global_action_done()
 		prayer.tick_ochelet(unit)
 		if _enemy_interrupted:
@@ -1104,6 +1468,7 @@ func short_name(unit: BattleUnit) -> String:
 
 
 func _perform_attack(attacker: BattleUnit, defender: BattleUnit, power: int, is_reaction: bool, defense_act_paid: bool = false, auto_hit: bool = false, chain: bool = false) -> void:
+	_current_skill = &""
 	_high_speed = attacker.next_attack_high_speed
 	attacker.next_attack_high_speed = false
 	attacker.passive_stance = false
@@ -1120,10 +1485,11 @@ func _perform_attack(attacker: BattleUnit, defender: BattleUnit, power: int, is_
 		rhythm.stop_chain()
 		await _enemy_counter(attacker, defender)
 		return
-	var hp_before := defender.current_hp
+	var dealt_before := defender.damage_total
 	await super._perform_attack(attacker, defender, power, is_reaction, defense_act_paid, auto_hit, chain)
-	_present_strike(attacker, defender, hp_before - defender.current_hp)
-	_sun_mark_trigger(attacker, defender, hp_before - defender.current_hp)
+	var dealt := defender.damage_total - dealt_before
+	_present_strike(attacker, defender, dealt)
+	_sun_mark_trigger(attacker, defender, dealt)
 
 
 ## `tell` false: the caller already wrote the result line (D-110: one line per blow).
@@ -1143,21 +1509,27 @@ func _present_strike(attacker: BattleUnit, defender: BattleUnit, damage: int, ma
 	if defense_result != BattleMath.RhythmResult.MISS and (not defender.is_player or roles.get(defender.id, "") == "DEFEND"):
 		_set_role(defender, "DEFEND")
 	var line := ""
-	# D-110 (criador 2026-11-26): estilo telegráfico, "A → B  N  BLOCK/DODGE/MISS".
+	# D-110 + D-219: linha telegráfica preservada ("A → B  N  BLOCK/DODGE/MISS") com nome da magia e crítico.
 	var pair := "%s → %s" % [short_name(attacker), short_name(defender)]
+	var skill_tag := ""
+	if _current_skill != &"":
+		skill_tag = "  " + NameCase.of(SkillBook.display_name(_current_skill))
+	var crit_tag := "  CRITICAL" if outcome.contains("CRITICAL") else ""
 	if outcome.begins_with("DODGE"):
-		line = pair + "  DODGE"
+		line = pair + "  DODGE" + skill_tag
 	elif outcome.begins_with("MISS"):
-		line = pair + "  MISS"
+		line = pair + "  MISS" + skill_tag
 	elif defense_result == BattleMath.RhythmResult.BEAM:
-		line = "%s  %d  BLOCK" % [pair, damage]
+		line = "%s  %d  BLOCK%s%s" % [pair, damage, crit_tag, skill_tag]
 	else:
-		line = "%s  %d" % [pair, damage]
+		line = "%s  %d%s%s" % [pair, damage, crit_tag, skill_tag]
 	# D-110: a queda e o ato ganho entram na linha do resultado (a queda adiada de _hold_down sai depois, sozinha).
 	var fell := contact and not defender.is_alive()
 	line += result_suffix(defender, attacker, fell and not _hold_down, 0)
 	if fell and _hold_down:
 		_pending_down.append(defender)
+	if bool(_hit_mods.get("calm", false)) and defense_result != BattleMath.RhythmResult.POINT:
+		line = "%s casts %s." % [short_name(attacker), SkillBook.display_name(_current_skill)]  # D-202: sem número de dano
 	if tell:
 		_event(line)
 	phase_text = "RESULT: " + outcome
@@ -1168,7 +1540,9 @@ func _present_strike(attacker: BattleUnit, defender: BattleUnit, damage: int, ma
 		cue = "MAGIC_BLOCK" if cue == "BLOCK" else "MAGIC"
 	if next_hit and cue in ["HIT", "CRITICAL", "BLOCK"]:
 		cue = "BLOCK_NEXT" if cue == "BLOCK" else "HIT_NEXT"
-	fx.play(cue, defender, damage, attacker, cross_hit and not magic and not next_hit)
+	# D-202: SEGER não causa dano; o alvo não pisca nem treme (esquiva continua aparecendo).
+	if not (bool(_hit_mods.get("calm", false)) and cue in ["HIT", "CRITICAL", "BLOCK", "HIT_NEXT", "BLOCK_NEXT"]):
+		fx.play(cue, defender, damage, attacker, cross_hit and not magic and not next_hit)
 	_refresh_all()
 
 
@@ -1193,7 +1567,16 @@ func _manual_rhythm(duration: float, point_half: float, chain: bool = false) -> 
 	hud.message = rhythm._label.text
 	hud.feedback = "Z / Enter or click: stop marker in the center"
 	duration = SkillBook.bar_seconds(duration, _high_speed)
-	rhythm.configure(point_half)
+	var is_def := timing_role == "DEFEND"
+	var own_unit := action_defender if is_def else action_attacker
+	var rival_unit := action_attacker if is_def else action_defender
+	var active_skill := _announced_skill if (action_attacker != null and not action_attacker.is_player) else _current_skill
+	var skill_def: Dictionary = SkillBook.def(active_skill)
+	var is_magic: bool = str(skill_def.get("kind", "")) == "MAGI" or str(skill_def.get("dmg_type", "")) == "MAGI"
+	var blast_half := BattleMath.unit_blast_half(own_unit, rival_unit, is_def, SkillBook.blast_mult(active_skill), is_magic)
+	blast_half = BattleMath.clamp_blast_for_marks(blast_half, _rhythm_marks, point_half)
+	var ptr_px := BattleMath.unit_pointer_px(own_unit, rival_unit, SkillBook.pointer_px_bonus(active_skill))
+	rhythm.configure(point_half, blast_half, ptr_px)
 	rhythm.set_marks(_rhythm_marks)
 	if chain:
 		rhythm.start_chain(duration)
@@ -1214,9 +1597,20 @@ func _enemy_counter_roll(enemy: BattleUnit) -> bool:
 	return rng.randf() < BattleMath.ENEMY_COUNTER_CHANCE
 
 
+var _counter_white_seconds: float = BattleMath.RHYTHM_FIXED_SECONDS
+
+
 ## Overridable by tests: the random moment the enemy AI presses on its red rail.
+## When counter_ai_waits is ON (default, D-222), 85% of presses wait until after t_cross + 0.08s
+## so both pointers stay alive through the crossing; 15% feint early. Legacy uniform when OFF.
 func _counter_ai_time(red_seconds: float) -> float:
-	return rng.randf_range(0.0, red_seconds)
+	if not GameSettings.counter_option("counter_ai_waits"):
+		return rng.randf_range(0.0, red_seconds)
+	var t_cross := BattleMath.counter_crossing_time(_counter_white_seconds, red_seconds)
+	if rng.randf() < 0.85:
+		var lo := minf(red_seconds, t_cross + 0.08)
+		return rng.randf_range(lo, red_seconds)
+	return rng.randf_range(0.0, minf(red_seconds, t_cross))
 
 
 ## `fast_side`: "white" (the hero's pointer) or "red" (the enemy's) runs 20% faster when that side's
@@ -1234,11 +1628,27 @@ func _counter_exchange(hero: BattleUnit, enemy: BattleUnit, kind: String, fast_s
 	hud.feedback = "Z / Enter or click: stop the white pointer"
 	var white_seconds := SkillBook.bar_seconds(BattleMath.RHYTHM_FIXED_SECONDS, fast_side == "white")
 	red_seconds = SkillBook.bar_seconds(red_seconds, fast_side == "red")
-	counter.start(kind, rails[0], rails[1], white_seconds, red_seconds, white_half, red_half, _counter_ai_time(red_seconds))
+	_counter_white_seconds = white_seconds
+	var hero_skill := _current_skill if kind == "enemy" else &""
+	var foe_skill := _announced_skill if kind == "panel" else &""
+	var white_blast := BattleMath.unit_blast_half(hero, enemy, kind == "panel", SkillBook.blast_mult(hero_skill))
+	var red_blast := BattleMath.unit_blast_half(enemy, hero, kind == "enemy", SkillBook.blast_mult(foe_skill))
+	var white_ptr_px := BattleMath.unit_pointer_px(hero, enemy, SkillBook.pointer_px_bonus(hero_skill))
+	var red_ptr_px := BattleMath.unit_pointer_px(enemy, hero, SkillBook.pointer_px_bonus(foe_skill))
+	counter.start(kind, rails[0], rails[1], white_seconds, red_seconds, white_half, red_half, _counter_ai_time(red_seconds), {
+		"white_blast_half": white_blast,
+		"red_blast_half": red_blast,
+		"white_ptr_px": white_ptr_px,
+		"red_ptr_px": red_ptr_px,
+		"wide_clash": GameSettings.counter_option("counter_wide_clash"),
+		"cross_marker": GameSettings.counter_option("counter_cross_marker"),
+		"slow_mo": GameSettings.counter_option("counter_slow_mo"),
+	})
 	_refresh_all()
 	var raw: Dictionary = await counter.finished
 	hud.mode = "busy"
-	var outcome := BattleMath.resolve_counter(raw.player, raw.enemy, raw.player_perfect, raw.enemy_perfect)
+	var tie_winner := BattleMath.counter_sp_tiebreak_winner(hero, enemy) if GameSettings.counter_option("counter_sp_tiebreak") else BattleMath.CounterWinner.TIE
+	var outcome := BattleMath.resolve_counter(raw.player, raw.enemy, raw.player_perfect, raw.enemy_perfect, tie_winner)
 	last_counter = outcome.duplicate()
 	last_counter.merge(raw)
 	last_counter["hero"] = hero
@@ -1379,10 +1789,11 @@ func _strike(attacker: BattleUnit, defender: BattleUnit, timing: int, is_reactio
 	action_defender = defender
 	attack_result = timing
 	defense_result = BattleMath.RhythmResult.MISS
-	var hp_before := defender.current_hp
+	var dealt_before := defender.damage_total
 	_apply_strike(attacker, defender, basic_power, is_reaction, timing, BattleMath.RhythmResult.MISS)
-	_present_strike(attacker, defender, hp_before - defender.current_hp)
-	_sun_mark_trigger(attacker, defender, hp_before - defender.current_hp)
+	var dealt := defender.damage_total - dealt_before
+	_present_strike(attacker, defender, dealt)
+	_sun_mark_trigger(attacker, defender, dealt)
 
 
 ## The winner steals SP; a perfect interruption also flashes the stage and shakes the loser.
@@ -1393,7 +1804,7 @@ func _interrupt(winner: BattleUnit, loser: BattleUnit, o: Dictionary) -> void:
 	if bool(o.perfect):
 		hud.impact_flash()
 		hud.shake(loser)
-	var kind := "PERFECT INTERRUPTION" if bool(o.perfect) else "INTERRUPTION"
+	var kind := "PERFECT INTERRUPTION" if bool(o.perfect) else ("SP TIEBREAK INTERRUPTION" if bool(o.get("tiebreak", false)) else "INTERRUPTION")
 	_append_log("%s: %s interrupts %s (+%d SP stolen)." % [kind, winner.display_name, loser.display_name, stolen])
 	_event("%s ✖ %s%s%s" % [short_name(winner), short_name(loser), "  PERFECT" if bool(o.perfect) else "",
 		"  +%d SP" % stolen if stolen > 0 else ""])
@@ -1536,6 +1947,9 @@ func cancel_reaction_command() -> void:
 
 
 func _defense_timing(defender: BattleUnit, attacker: BattleUnit, duration: float, act_paid: bool) -> int:
+	if defender.is_soul:
+		defense_result = BattleMath.RhythmResult.MISS
+		return defense_result  # D-204: a alma não reage nem se defende
 	if defender.is_player and act_paid:
 		timing_role = "DEFEND"
 		phase_text = "DEFENDING"
@@ -1557,6 +1971,9 @@ func answer_reaction(yes: bool) -> void:
 func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 	hud.mode = "absorb"
 	hud.announce("ABSORB")
+	absorb_fx.reset_mash()
+	# D-182: marca a tentativa ANTES do resultado — absorvido ou resistido nunca entra na equipe.
+	defender.absorb_attempted = true
 	var was_absorbed := defender.absorbed
 	# D-052: the old SMT absorb animation is replaced by absorb_vfx (letters per press,
 	# hit and break on success).
@@ -1585,6 +2002,12 @@ func _on_absorb_press(_unit: BattleUnit, defender: BattleUnit) -> void:
 
 ## D-103: the mash result moved the SP once; show it on the cards.
 func _on_absorb_result(_unit: BattleUnit, _defender: BattleUnit, _result: Dictionary) -> void:
+	# D-182: o resultado real já moveu o SP; a projeção do mash termina aqui.
+	absorb_fx.stop_projection()
+	# D-182: falha também dá feedback (o antigo D-052 não mostrava nada). Sem nenhum
+	# aperto não houve resistência, só falta de input (o log já avisa).
+	if int(_result.get("presses", 0)) > 0 and not bool(_result.get("absorbed", false)) and _defender != null:
+		absorb_fx.play_fail(_defender)
 	_refresh_all()
 
 
@@ -1646,7 +2069,7 @@ func _show_result() -> void:
 
 
 func handle_confirm() -> void:
-	if hud.mode == "continue" and (fx.is_busy() or grotesque_fx.is_busy()): return
+	if hud.mode == "continue" and (fx.is_busy() or grotesque_fx.is_busy() or egyptian_fx.is_busy()): return
 	match hud.mode:
 		"turn":
 			hud.mode = "command"
@@ -1704,7 +2127,7 @@ func handle_back() -> void:
 				hud.mode = "turn"
 				hud.feedback = "Command menu closed. Z / Enter: reopen. No act spent."
 		"continue":
-			if not fx.is_busy() and not grotesque_fx.is_busy(): proceed()
+			if not fx.is_busy() and not grotesque_fx.is_busy() and not egyptian_fx.is_busy(): proceed()
 		"timing", "absorb", "counter": hud.feedback = "Action committed. Z / Enter: finish input."
 		"announce": hud.feedback = "No acts to react. Z / Enter: resolve enemy attack."
 		"result": hud.feedback = "Battle finished. Z / Enter: return to the dungeon." if Engine.has_meta(DUNGEON_RETURN_META) else "Battle finished. Z / Enter: play again."
@@ -1722,6 +2145,9 @@ func skill_label(skill: StringName) -> String:
 	return NameCase.of(SkillBook.display_name(skill))
 
 
+var _last_skill: Dictionary = {}
+
+
 func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: int) -> Dictionary:
 	await _flush_log()
 	while true:
@@ -1734,7 +2160,10 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 			labels.append(skill_label(skill))
 			skill_ids.append(skill)
 			# D-111: a hero who prays pays prayer skills with PP (Survival human allies).
-			if unit.skill_cooldown(skill) > 0:
+			if _silence_blocks(unit, skill):
+				skill_disabled.append(labels.size() - 1)
+				skill_reasons[labels.size() - 1] = "SILENCED"
+			elif unit.skill_cooldown(skill) > 0:
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "CD %dR" % unit.skill_cooldown(skill)
 			elif not SkillBook.affordable(skill, acts_left, en_left, hp_left, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
@@ -1745,7 +2174,8 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "NO VULNERABLE FOE"
 		hud.command_options = labels
-		hud.command_index = 0
+		# D-185: o cursor volta na última skill que este herói escolheu.
+		hud.command_index = maxi(0, skill_ids.find(_last_skill.get(unit.id, &"")))
 		hud.mode = "skill"
 		hud.feedback = "Z: confirm | X: back"
 		_skill_choice = -2
@@ -1755,6 +2185,7 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 		if _skill_choice < 0:
 			return {}
 		var skill: StringName = skill_ids[_skill_choice]
+		_last_skill[unit.id] = skill
 		if skill == &"":
 			return {"skill": &""}
 		if skill == SkillBook.ENERGY_EAT:
@@ -1794,11 +2225,23 @@ func skill_info(index: int) -> String:
 	return text
 
 
+## D-183 (criador 2026-11-28): buffs positivos que só valiam no próprio usuário passam a
+## pedir o aliado (sozinho, vai no próprio usuário). WAR CRY já é do time; os ally_only já pediam.
+const POSITIVE_ALLY_BUFFS: Array[StringName] = [&"bleedbuff", &"howl", &"primal_roar", &"rock_body", &"stone_body"]
+
+
+## Só um herói controlado pelo jogador escolhe quem recebe um buff positivo (D-183).
+func _chooses_buff_ally(unit: BattleUnit) -> bool:
+	return unit.is_player
+
+
 func submit_skill(index: int) -> void:
 	if hud.mode != "skill" or index < 0 or index >= skill_ids.size():
 		return
 	if skill_disabled.has(index):
 		hud.press_command(index, "reject")
+		if String(skill_reasons.get(index, "")) == "SILENCED":
+			_silence_fail(skill_unit)
 		return
 	_skill_choice = index
 	hud.command_index = index
@@ -1866,6 +2309,11 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		_append_log("%s cannot pay %s any more." % [unit.display_name, d.name])
 		_event("%s  CAN'T PAY %s" % [short_name(unit), NameCase.of(String(d.name))])
 		return true
+	if _silence_blocks(unit, skill):
+		_pay_skill(unit, skill, extra)
+		_silence_cancel(unit, skill)
+		_refresh_all()
+		return true
 	var is_interleaved := String(d.get("targets", "")) == "interleaved"
 	var target: BattleUnit = null
 	if d.kind == "strike" and not is_interleaved:
@@ -1880,12 +2328,17 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 			_event("%s  NOT VULNERABLE" % short_name(target))
 			return false
 	var ally_target: BattleUnit = null
-	if (d.kind == "heal" and bool(SkillFx.fx_of(skill).get("ally", false))) \
-			or (d.kind == "buff" and bool(SkillFx.fx_of(skill).get("ally_only", false))):
-		# D-106 DARK BOON / D-129 Floater Eye buffs learned by Fallen: pick an ally (solo defaults to self).
+	if _needs_ally_target(unit, skill):
+		# Escolhido na fila (criador 2026-11-30); reação, ou aliado que caiu, pergunta aqui. Sozinho = o próprio.
 		if _allies_of(unit).size() > 1:
-			ally_target = await _wait_target("player")
-			target_side = "enemy"
+			var chosen_ally: BattleUnit = detail.get("ally")
+			if chosen_ally != null and chosen_ally.is_alive():
+				ally_target = chosen_ally
+			else:
+				if chosen_ally != null:
+					await _flush_log()
+					hud.announce("CHOOSE ANOTHER TARGET")
+				ally_target = await _pick_ally()
 			if ally_target == null: return false
 		else:
 			ally_target = unit
@@ -1893,21 +2346,17 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 	_second_target = null
 	if bool(d.get("dual", false)):
 		phase_text = "SELECT %s 2ND TARGET" % d.name
-		if String(d.get("targets", "")) == "2T":
-			# D-131 2T: two DISTINCT targets (with a single living foe the skill lands once on it).
-			var living := 0
-			for foe in hud.opponents:
-				if foe.is_alive(): living += 1
-			if living < 2:
-				_second_target = target
-			else:
-				_second_target = await _wait_target("enemy")
-				while _second_target == target:
-					hud.announce("CHOOSE A DIFFERENT TARGET")
-					_second_target = await _wait_target("enemy")
-				if _second_target == null: return false
+		var chosen_second: BattleUnit = detail.get("second")
+		# 2T: o 2º não pode repetir o 1º quando há outro de pé (o 1º pode ter sido trocado).
+		var repeated: bool = String(d.get("targets", "")) == "2T" and chosen_second == target \
+				and hud.opponents.filter(func(foe: BattleUnit) -> bool: return foe.is_alive()).size() > 1
+		if chosen_second != null and chosen_second.is_alive() and not repeated:
+			_second_target = chosen_second
 		else:
-			_second_target = await _wait_target("enemy")
+			if chosen_second != null:
+				await _flush_log()
+				hud.announce("CHOOSE ANOTHER TARGET")
+			_second_target = await _pick_second(skill, target)
 			if _second_target == null: return false
 	_current_skill = skill
 	_high_speed = SkillBook.is_high_speed(skill) or (d.kind in ["strike", "magic"] and unit.next_attack_high_speed)
@@ -1927,13 +2376,20 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 					if foe.is_alive(): _set_role(foe, "TARGET")
 			else:
 				_set_role(target, "TARGET")
-			# D-110: o anúncio do golpe saiu do log (setas e cartões mostram quem ataca).
+			# D-219: linha de intenção antes da ação no Battle Log.
+			if target != null:
+				_event("%s announces %s on %s." % [short_name(unit), NameCase.of(String(d.name)), short_name(target)])
+			else:
+				_event("%s announces %s." % [short_name(unit), NameCase.of(String(d.name))])
 		"magic":
 			if not reacting: _set_role(unit, "ATTACK")
 			for foe in hud.opponents:
 				if foe.is_alive(): _set_role(foe, "TARGET")
+			# D-219: linha de intenção antes da ação no Battle Log.
+			_event("%s announces %s." % [short_name(unit), NameCase.of(String(d.name))])
 		_:
-			_event("%s  %s" % [short_name(unit), NameCase.of(String(d.name))])
+			if not bool(d.get("egyptian", false)):
+				_event("%s  %s" % [short_name(unit), NameCase.of(String(d.name))])
 	match String(d.kind):
 		"strike":
 			if is_interleaved:
@@ -1945,6 +2401,9 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 			if bool(d.get("grotesque", false)):
 				var gstart := _gfx_start(unit, skill, [unit])
 				await _gfx_wait(gstart, skill, 0)
+			elif skill == &"mekhat":
+				var mstart := _gfx_start(unit, skill, [ally_target if ally_target != null else unit])
+				await _gfx_wait(mstart, skill, 0)
 			_self_skill(unit, skill, extra, reacting, ally_target)
 	_second_target = null
 	_refresh_all()
@@ -1988,7 +2447,7 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 		# Floater Eyes NEVER target themselves or other Floater Eyes — only the accompanied human/Mazik.
 		if bool(fxd.get("ally_only", false)):
 			var recipient: BattleUnit = null
-			if unit.race == &"floater_eye":
+			if unit.race == &"floater_eye" and not unit.is_player:
 				recipient = _buff_ally_target(unit)
 			elif not unit.is_player:
 				recipient = _buff_ally_target(unit)
@@ -2001,6 +2460,9 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 				_event("%s  NO ALLY" % short_name(unit))
 				return
 			action_defender = recipient
+			if bool(fxd.get("mekhat", false)):
+				_apply_mekhat(unit, recipient)
+				return
 			var notes: Array[String] = []
 			var tags: Array[String] = []
 			for _s in int(fxd.get("atk_stages", 0)):
@@ -2064,32 +2526,42 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 			_event("%s → %s  %s" % [short_name(unit), short_name(recipient), "  ".join(tags)])
 		elif bool(fxd.get("sturdy", false)):
 			# D-139 ROCK BODY / STONE BODY (ZAHAV): positive buff STURDY until round end (+15 DEF on ZAHAV).
+			# D-183 (criador 2026-11-28): o herói escolhe o aliado que recebe (o custo continua do usuário).
+			var hardened := ally_target if (unit.is_player and ally_target != null) else unit
+			action_defender = hardened
 			var def_bonus := int(fxd.get("sturdy_def", 0))
 			var is_zahav := bool(d.get("zahav", false))
-			unit.apply_sturdy(def_bonus, int(fxd.get("rounds", 1)), is_zahav)
+			hardened.apply_sturdy(def_bonus, int(fxd.get("rounds", 1)), is_zahav)
 			var tag := "STURDY +%d DEF" % def_bonus if def_bonus > 0 else "STURDY"
-			_append_log("%s hardens into %s: gains %s until the end of the round." % [
-				unit.display_name, "boulders" if is_zahav else "rock", tag])
-			_event("%s  %s" % [short_name(unit), tag])
+			_append_log("%s hardens %s into %s: gains %s until the end of the round." % [
+				unit.display_name, "itself" if hardened == unit else hardened.display_name, "boulders" if is_zahav else "rock", tag])
+			_event("%s  %s" % [short_name(hardened), tag])
 		else:
 			# D-106: HOWL taunts, PRIMAL ROAR is berserk (2 stages, DEF down), WAR CRY buffs the team.
-			var receivers: Array[BattleUnit] = [unit]
+			# D-183 (criador 2026-11-28): BLEEDBUFF / HOWL / PRIMAL ROAR vão no aliado escolhido (o custo é do usuário).
+			var target_unit := ally_target if (unit.is_player and ally_target != null) else unit
+			action_defender = target_unit
+			var receivers: Array[BattleUnit] = [target_unit]
 			if bool(fxd.get("team", false)):
 				receivers = _allies_of(unit)
 			for receiver in receivers:
 				for _s in int(fxd.get("stages", 1)):
 					_add_stage(receiver)
 			if bool(fxd.get("taunt", false)):
-				SkillFx.apply_status(unit, &"taunt", 1)
-				_append_log("%s taunts: foes can only attack it until the next round." % unit.display_name)
+				SkillFx.apply_status(target_unit, &"taunt", 1)
+				_append_log("%s taunts: foes can only attack it until the next round." % target_unit.display_name)
 			if fxd.has("status") and not fxd.has("chance"):
-				SkillFx.apply_status(unit, StringName(fxd.status), int(fxd.get("rounds", 1)))
-				_append_log("%s: DEF falls (%s)." % [unit.display_name, String(fxd.status).to_upper()])
-			fx.play("BUFF", unit, int(d.hp))
-			letter_fx.self_skill(unit, "buff")
-			_append_log("%s: -%d HP, +%d ATK stage(s) (%d active, ATK x%.2f)." % [unit.display_name, int(d.hp),
-				int(fxd.get("stages", 1)), unit.atk_stages.size(), 1.0 + SkillBook.ATK_STAGE_BONUS * unit.atk_stages.size()])
-			_event("%s  ATK ↑" % short_name(unit))
+				SkillFx.apply_status(target_unit, StringName(fxd.status), int(fxd.get("rounds", 1)))
+				_append_log("%s: DEF falls (%s)." % [target_unit.display_name, String(fxd.status).to_upper()])
+			fx.play("BUFF", target_unit, int(d.hp))
+			letter_fx.self_skill(target_unit, "buff")
+			# D-183: o HP é sempre pago por quem lança, nunca pelo aliado que recebe.
+			var own := target_unit == unit
+			_append_log("%s → %s: %s+%d ATK stage(s) (%d active, ATK x%.2f).%s" % [unit.display_name, target_unit.display_name,
+				"-%d HP, " % int(d.hp) if own else "", int(fxd.get("stages", 1)), target_unit.atk_stages.size(),
+				1.0 + SkillBook.ATK_STAGE_BONUS * target_unit.atk_stages.size(),
+				"" if own or int(d.hp) <= 0 else " %s pays %d HP." % [unit.display_name, int(d.hp)]])
+			_event("%s  ATK ↑" % short_name(target_unit))
 	else:
 		var patient := unit
 		if bool(fxd.get("ally", false)):
@@ -2132,7 +2604,7 @@ func _buff_ally_target(unit: BattleUnit) -> BattleUnit:
 	for other in state.units:
 		if other == unit or not other.is_alive() or other.is_player != unit.is_player:
 			continue
-		if other.race == &"floater_eye":
+		if other.race == &"floater_eye" or other.is_soul:
 			continue
 		if best == null or other.current_sp > best.current_sp:
 			best = other
@@ -2202,7 +2674,7 @@ func _burn_tick() -> void:
 	for unit in state.units:
 		if not unit.is_alive() or unit.burns.is_empty():
 			continue
-		var applied := unit.take_damage(unit.burn_round_damage())
+		var applied := unit.take_hp_damage(unit.burn_round_damage())
 		for i in range(unit.burns.size() - 1, -1, -1):
 			unit.burns[i] -= 1
 			if unit.burns[i] <= 0:
@@ -2234,10 +2706,24 @@ var _round_actions := 0
 func _global_action_done(forced: bool = false) -> void:
 	if not forced:
 		_round_actions += 1
+	_venom_tick()
 	for unit in state.units:
 		if unit.is_alive() and unit.trapped_actions > 0 and unit.tick_trap():
 			_append_log("%s is freed." % unit.display_name)
 			_event("%s is freed." % short_name(unit))
+
+
+## D-141 VENO: a cada ação de qualquer lutador, `venom_stacks` de dano direto no HP.
+func _venom_tick() -> void:
+	for unit in state.units:
+		if not unit.is_alive() or unit.venom_stacks <= 0:
+			continue
+		var applied := unit.take_hp_damage(unit.venom_stacks)
+		fx.play("VENOM", unit, applied)
+		_append_log("%s suffers venom: -%d HP." % [unit.display_name, applied])
+		_event("%s  VENOM  %d" % [short_name(unit), applied])
+		if not unit.is_alive():
+			_event("%s  DOWN" % short_name(unit))
 
 
 ## D-124: a trapped unit's turn is an automatic PASS: the unused acts and reactions stay and
@@ -2280,7 +2766,15 @@ func _status_tick() -> void:
 	for unit in state.units:
 		if not unit.is_alive():
 			continue
+		var was_silenced := unit.is_silenced()
+		var was_level := unit.has_status(&"mekhat")
 		var res := SkillFx.tick(unit)
+		if was_silenced and not unit.is_silenced():
+			_append_log("%s can speak again." % unit.display_name)
+			_event("%s can speak again." % short_name(unit))
+		if was_level and not unit.has_status(&"mekhat"):
+			_append_log("MEKHAT fades from %s." % unit.display_name)
+			_event("MEKHAT fades from %s." % short_name(unit))
 		if int(res.mend) > 0:
 			fx.play("HEAL", unit, int(res.mend))
 			if prayer != null:
@@ -2336,10 +2830,24 @@ func _enemy_prayer(unit: BattleUnit, skill: StringName) -> void:
 
 
 ## Living units on the same side as `unit`, itself first.
+## Quem um golpe em área (ou intercalado) de `attacker` atinge.
+func _skill_victims(attacker: BattleUnit) -> Array:
+	return hud.opponents if attacker.is_player else _party_targets()
+
+
+## Quem os inimigos podem atingir: os heróis e as almas em campo (D-204).
+func _party_targets() -> Array[BattleUnit]:
+	var out: Array[BattleUnit] = hud.players.duplicate()
+	for u: BattleUnit in state.units:
+		if u.is_soul and u.is_alive():
+			out.append(u)
+	return out
+
+
 func _allies_of(unit: BattleUnit) -> Array[BattleUnit]:
 	var result: Array[BattleUnit] = [unit]
 	for other in state.units:
-		if other != unit and other.is_alive() and other.is_player == unit.is_player:
+		if other != unit and other.is_alive() and other.is_player == unit.is_player and not other.is_soul:
 			result.append(other)
 	return result
 
@@ -2387,14 +2895,88 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		_hit_mods["pierce"] = float(fxd.pierce)
 	if fxd.has("no_damage"):
 		_hit_mods["no_damage"] = true
+	if fxd.has("calm"):
+		_hit_mods["calm"] = true
 	if String(SkillBook.def(skill).get("dmg_type", "")) == "DMG":
 		_hit_mods["untyped"] = true
 	var was_burning := not defender.burns.is_empty()
+	# Item 6 (criador 2026-11-30): efetuar efeitos/status ANTES do impacto do ataque,
+	# para melhor leitura no log e no campo (preservando contato e multiplicadores).
+	var has_contact := BattleMath.has_contact(attack, defense)
+	var shielded := not defender.haganah.is_empty()  # Haganah blocks status conditions
+	if has_contact:
+		if fxd.has("pp_drain") and defender.prays and defender.is_alive():
+			var drained_pp := -defender.change_pp(-int(fxd.pp_drain))
+			if drained_pp > 0:
+				_append_log("%s loses %d PP." % [defender.display_name, drained_pp])
+				_event("%s  -%d PP" % [short_name(defender), drained_pp])
+		# D-131 ENERGY BLOW: half of the target's max EN moves to the user until the end of the battle.
+		if fxd.has("steal_max_en_ratio") and defender.is_alive():
+			var moved := attacker.steal_max_en_from(defender)
+			if moved > 0:
+				_append_log("%s steals %d max EN from %s until the end of the battle." % [attacker.display_name, moved, defender.display_name])
+				_event("%s → %s  -%d MAX EN" % [short_name(attacker), short_name(defender), moved])
+		# D-131 WEAKEN / WEAKENEN: MEF (and MAK) fall until the end of the battle and every use stacks (floor 1).
+		if (fxd.has("weaken_mef_base") or fxd.has("weaken_mak_base")) and defender.is_alive() and defender.haganah.is_empty():
+			if not _try_block_debilitating(defender, &"weaken_mef"):
+				var cut := SkillFx.apply_weaken(defender, attacker, fxd)
+				var tags: Array[String] = []
+				if int(cut.mef) > 0: tags.append("MEF -%d" % int(cut.mef))
+				if int(cut.mak) > 0: tags.append("MAK -%d" % int(cut.mak))
+				_append_log("%s is weakened (MEF -%d, MAK -%d)." % [defender.display_name, defender.weaken_mef_penalty, defender.weaken_mak_penalty])
+				_event("%s  %s" % [short_name(defender), "  ".join(tags) if not tags.is_empty() else "WEAKEN MAX"])
+		# D-131 MARK OF SUN: 3 charges and 2 round ticks (a repeat renews them).
+		if fxd.has("mark_of_sun_hits") and defender.is_alive() and defender.haganah.is_empty():
+			if not _try_block_debilitating(defender, &"mark_of_sun"):
+				defender.apply_sun_mark(int(fxd.mark_of_sun_hits), SkillFx.SUN_MARK_ROUNDS)
+				_append_log("%s is marked by the sun (%d hits)." % [defender.display_name, defender.sun_mark_hits])
+				_event("%s  SUN MARK" % short_name(defender))
+		var is_point := attack == BattleMath.RhythmResult.POINT
+		var bleed_stacks := int(fxd.get("bleed_point", fxd.get("bleed", 0))) if is_point else int(fxd.get("bleed", 0))
+		if bool(fxd.get("bleed_point_only", false)) and not is_point:
+			bleed_stacks = 0  # D-124 FANG STING: BLEED only on POINT
+		if bleed_stacks > 0 and defender.is_alive() and not shielded:
+			if not _try_block_debilitating(defender, &"bleed"):
+				defender.add_bleed(bleed_stacks)
+				_append_log("%s bleeds (%d stack(s): -%d%% healing)." % [defender.display_name, defender.bleeds.size(), int(round((1.0 - defender.heal_factor()) * 100.0))])
+				_event("%s  BLEED" % short_name(defender))
+		# D-204 AK: SLOW até o fim do round e VENO (D-141).
+		if fxd.has("venom") and defender.is_alive() and not shielded:
+			if not _try_block_debilitating(defender, &"slow"):
+				SkillFx.apply_status(defender, &"slow", 1)
+				defender.slow_ends_round = true
+				state.act_last(defender)
+				defender.venom_stacks += int(fxd.venom)
+				_append_log("%s is slowed. VENOM x%d." % [defender.display_name, defender.venom_stacks])
+				_event("%s is SLOWED. VENOM x%d." % [short_name(defender), defender.venom_stacks])
+		# D-124 UMBRAL GAZE: trapped for X global actions (the unit's queued acts are lost).
+		if fxd.has("trap") and defender.is_alive() and not shielded:
+			trap_unit(defender, int(fxd.trap))
+		# D-124 IGNOMA / IGNOMA ESH: a single-target magic strike burns like HEAT WAVE (35%).
+		var strike_def := SkillBook.def(skill)
+		if String(strike_def.get("kind", "")) == "strike" and int(strike_def.get("burn_chance", 0)) > 0 \
+				and defender.is_alive() and not shielded and _burn_roll(int(strike_def.burn_chance)):
+			if not _try_block_debilitating(defender, &"burn"):
+				defender.burns.append(int(fxd.get("burn_rounds", SkillBook.BURN_ROUNDS)))
+				_append_log("%s is burning (%d burn(s))." % [defender.display_name, defender.burns.size()])
+				_event("%s  BURN" % short_name(defender))
+		if defender.is_alive() and not shielded:
+			if fxd.has("sleep_chance") and _fx_roll(int(fxd.sleep_chance)):
+				if not _try_block_debilitating(defender, SkillFx.SLEEP_ID):
+					SkillFx.apply_status(defender, SkillFx.SLEEP_ID, 1)
+					_append_log("%s falls asleep." % defender.display_name)
+					_event("%s  SLEEP" % short_name(defender))
+			if fxd.has("status") and _fx_roll(int(fxd.get("chance", 100))):
+				var st_id := StringName(fxd.status)
+				if not _try_block_debilitating(defender, st_id):
+					SkillFx.apply_status(defender, st_id, int(fxd.get("rounds", 1)))
+					var told := "%s is silenced." % short_name(defender) if st_id == &"silence" else "%s: %s." % [defender.display_name, String(fxd.status).to_upper()]
+					_append_log(told)
+					_event(told if st_id == &"silence" else "%s  %s" % [short_name(defender), String(fxd.status).to_upper()])
 	var applied := _skill_hit(attacker, defender, SkillFx.hit_power(skill, index, attacker), reacting, attack, defense, magic)
 	_hit_mods = {}
 	if applied < 0:
 		return applied
-	var shielded := not defender.haganah.is_empty()  # Haganah blocks status conditions
 	if fxd.has("steal_sp"):
 		var stolen := mini(int(fxd.steal_sp), defender.current_sp)
 		defender.add_sp(-stolen)
@@ -2403,24 +2985,13 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		defender.add_sp(-int(fxd.sp_drain))
 	if fxd.has("en_drain"):
 		defender.current_en = maxi(0, defender.current_en - int(fxd.en_drain))
-	if fxd.has("pp_drain") and defender.prays and defender.is_alive():
-		var drained_pp := -defender.change_pp(-int(fxd.pp_drain))
-		if drained_pp > 0:
-			_append_log("%s loses %d PP." % [defender.display_name, drained_pp])
-			_event("%s  -%d PP" % [short_name(defender), drained_pp])
-	# D-131 ENERGY BLOW: half of the target's max EN moves to the user until the end of the battle.
-	if fxd.has("steal_max_en_ratio") and defender.is_alive():
-		var moved := attacker.steal_max_en_from(defender)
-		if moved > 0:
-			_append_log("%s steals %d max EN from %s until the end of the battle." % [attacker.display_name, moved, defender.display_name])
-			_event("%s → %s  -%d MAX EN" % [short_name(attacker), short_name(defender), moved])
 	# D-131 DRAIN CLAW / VITAL CLAWS: the percentage part (capped against bosses) is taken on top of the
 	# mitigated fixed hit; the user heals 80% of the HP drained (BLEED applies) and VITAL CLAWS steals EN.
 	if fxd.has("drain_max_hp_ratio"):
 		var pct := int(floor(float(defender.stats.max_hp) * float(fxd.drain_max_hp_ratio)))
 		if defender.is_boss_class():
 			pct = mini(pct, int(fxd.get("boss_cap", pct)))
-		var pct_taken := defender.take_damage(pct) if defender.is_alive() else 0
+		var pct_taken := defender.take_damage(pct, true) if defender.is_alive() else 0
 		var drained_total := applied + pct_taken
 		var healed_hp := attacker.heal(int(floor(float(drained_total) * float(fxd.get("heal_ratio", 0.8)))))
 		var steal_en := int(fxd.get("steal_en", 0))
@@ -2433,30 +3004,6 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 			healed_hp, ", +%d EN" % en_moved if en_moved > 0 else ""])
 		_event("%s → %s  DRAIN %d  +%d HP%s" % [short_name(attacker), short_name(defender), drained_total, healed_hp,
 			"  +%d EN" % en_moved if en_moved > 0 else ""])
-	# D-131 WEAKEN / WEAKENEN: MEF (and MAK) fall until the end of the battle, stacking up to -50% of the base.
-	if (fxd.has("weaken_mef_base") or fxd.has("weaken_mak_base")) and defender.is_alive() and defender.haganah.is_empty():
-		if not _try_block_debilitating(defender, &"weaken_mef"):
-			var cut := SkillFx.apply_weaken(defender, attacker, fxd)
-			var tags: Array[String] = []
-			if int(cut.mef) > 0: tags.append("MEF -%d" % int(cut.mef))
-			if int(cut.mak) > 0: tags.append("MAK -%d" % int(cut.mak))
-			_append_log("%s is weakened (MEF -%d, MAK -%d)." % [defender.display_name, defender.weaken_mef_penalty, defender.weaken_mak_penalty])
-			_event("%s  %s" % [short_name(defender), "  ".join(tags) if not tags.is_empty() else "WEAKEN MAX"])
-	# D-131 MARK OF SUN: 3 charges and 2 round ticks (a repeat renews them).
-	if fxd.has("mark_of_sun_hits") and defender.is_alive() and defender.haganah.is_empty():
-		if not _try_block_debilitating(defender, &"mark_of_sun"):
-			defender.apply_sun_mark(int(fxd.mark_of_sun_hits), SkillFx.SUN_MARK_ROUNDS)
-			_append_log("%s is marked by the sun (%d hits)." % [defender.display_name, defender.sun_mark_hits])
-			_event("%s  SUN MARK" % short_name(defender))
-	var is_point := attack == BattleMath.RhythmResult.POINT
-	var bleed_stacks := int(fxd.get("bleed_point", fxd.get("bleed", 0))) if is_point else int(fxd.get("bleed", 0))
-	if bool(fxd.get("bleed_point_only", false)) and not is_point:
-		bleed_stacks = 0  # D-124 FANG STING: BLEED only on POINT
-	if bleed_stacks > 0 and defender.is_alive() and not shielded:
-		if not _try_block_debilitating(defender, &"bleed"):
-			defender.add_bleed(bleed_stacks)
-			_append_log("%s bleeds (%d stack(s): -%d%% healing)." % [defender.display_name, defender.bleeds.size(), int(round((1.0 - defender.heal_factor()) * 100.0))])
-			_event("%s  BLEED" % short_name(defender))
 	if fxd.has("leech"):
 		attacker.heal(int(fxd.leech))
 	if fxd.has("lifesteal"):
@@ -2464,32 +3011,9 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		if drained > 0:
 			_append_log("%s drains %d HP." % [attacker.display_name, drained])
 	if fxd.get("detonate", false) and was_burning and defender.is_alive():
-		var blast := defender.take_damage(defender.burn_round_damage())
+		var blast := defender.take_damage(defender.burn_round_damage(), true)
 		_append_log("%s detonates: %s burns for %d now." % [attacker.display_name, defender.display_name, blast])
 		_event("%s  BURN BLAST  %d" % [short_name(defender), blast])
-	# D-124 UMBRAL GAZE: trapped for X global actions (the unit's queued acts are lost).
-	if fxd.has("trap") and defender.is_alive() and not shielded:
-		trap_unit(defender, int(fxd.trap))
-	# D-124 IGNOMA / IGNOMA ESH: a single-target magic strike burns like HEAT WAVE (35%).
-	var strike_def := SkillBook.def(skill)
-	if String(strike_def.get("kind", "")) == "strike" and int(strike_def.get("burn_chance", 0)) > 0 \
-			and defender.is_alive() and not shielded and _burn_roll(int(strike_def.burn_chance)):
-		if not _try_block_debilitating(defender, &"burn"):
-			defender.burns.append(int(fxd.get("burn_rounds", SkillBook.BURN_ROUNDS)))
-			_append_log("%s is burning (%d burn(s))." % [defender.display_name, defender.burns.size()])
-			_event("%s  BURN" % short_name(defender))
-	if defender.is_alive() and not shielded:
-		if fxd.has("sleep_chance") and _fx_roll(int(fxd.sleep_chance)):
-			if not _try_block_debilitating(defender, SkillFx.SLEEP_ID):
-				SkillFx.apply_status(defender, SkillFx.SLEEP_ID, 1)
-				_append_log("%s falls asleep." % defender.display_name)
-				_event("%s  SLEEP" % short_name(defender))
-		if fxd.has("status") and _fx_roll(int(fxd.get("chance", 100))):
-			var st_id := StringName(fxd.status)
-			if not _try_block_debilitating(defender, st_id):
-				SkillFx.apply_status(defender, st_id, int(fxd.get("rounds", 1)))
-				_append_log("%s: %s." % [defender.display_name, String(fxd.status).to_upper()])
-				_event("%s  %s" % [short_name(defender), String(fxd.status).to_upper()])
 	return applied
 
 
@@ -2514,7 +3038,7 @@ func _cond_target_for_enemy(skill: StringName) -> BattleUnit:
 	if String(SkillFx.fx_of(skill).get("cond", "")).is_empty():
 		return _player_with_most_sp()
 	var best: BattleUnit = null
-	for hero in hud.players:
+	for hero in _party_targets():
 		if hero.is_alive() and SkillFx.cond_met(skill, hero, false):
 			if best == null or hero.current_sp > best.current_sp:
 				best = hero
@@ -2529,7 +3053,7 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 		var buffs: Array[StringName] = []
 		var f_acts := mini(budget, unit.acts_available)
 		for skill in unit.skills:
-			if SkillBook.affordable(skill, f_acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
+			if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, f_acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
 				buffs.append(skill)
 		if buffs.is_empty():
 			return &"rest"
@@ -2537,7 +3061,7 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 	var choices: Array[StringName] = [&""]
 	var acts := mini(budget, unit.acts_available)
 	for skill in unit.skills:
-		if unit.skill_cooldown(skill) <= 0 \
+		if unit.skill_cooldown(skill) <= 0 and not _silence_blocks(unit, skill) \
 				and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp) \
 				and _cond_target_for_enemy(skill) != null:
 			choices.append(skill)
@@ -2578,23 +3102,31 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 		var defender := _cond_target_for_enemy(skill)
 		if defender != null: targets.append(defender)
 	else:
-		for hero in hud.players:
+		for hero in _skill_victims(unit):
 			if hero.is_alive(): targets.append(hero)
 	if targets.is_empty():
 		return
 	_announced_skill = skill
+	_announcing_unit = unit
 	var paid := {}
 	var declared := {}
 	for target in targets:
-		if not target.is_alive() or not unit.is_alive() or _counter_resolved:
+		if not target.is_alive() or not unit.is_alive() or _counter_resolved or _silence_blocks(unit, skill):
 			continue
 		action_attacker = unit
 		action_defender = target
 		_append_log("%s announces %s on %s." % [unit.display_name, d.name, target.display_name])
 		_set_role(unit, "ATTACK")
 		if not roles.has(target.id): _set_role(target, "TARGET")
-		# D-110: o anúncio do golpe saiu do log (setas e cartões mostram quem ataca).
-		hud.announce_attack("NO REACTION AVAILABLE" if eligible_reactors().is_empty() else "%s %s → %s" % [short_name(unit), d.name, short_name(target)], unit)
+		# D-219: linha de intenção antes da ação no Battle Log.
+		_event("%s announces %s on %s." % [short_name(unit), NameCase.of(String(d.name)), short_name(target)])
+		var on_party: bool = target.is_player
+		hud.announce_attack("NO REACTION AVAILABLE" if on_party and eligible_reactors().is_empty() else "%s %s → %s" % [short_name(unit), d.name, short_name(target)], unit)
+		if not on_party:
+			await _pause_result()
+			paid[target] = false
+			declared[target] = false
+			continue
 		if eligible_reactors().is_empty():
 			hud.feedback = "No reaction acts left. Z / Enter: resolve %s" % d.name
 			await _await_confirm("announce")
@@ -2602,6 +3134,11 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 		paid[target] = await _maybe_player_reaction(target, unit)
 		declared[target] = reaction_declared
 	_announced_skill = &""
+	_announcing_unit = null
+	if unit.is_alive() and _silence_blocks(unit, skill):
+		_silence_cancel(unit, skill)  # o custo já foi pago e se perde
+		_refresh_all()
+		return
 	if _counter_resolved or not unit.is_alive():
 		return
 	if is_interleaved:
@@ -2611,14 +3148,15 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 		var target: BattleUnit = targets[0]
 		_second_target = _enemy_second_target(target) if bool(d.get("dual", false)) else null
 		if target.is_alive():
-			await _skill_strike(unit, target, skill, false, bool(paid.get(target, false)), not bool(declared.get(target, false)))
+			await _skill_strike(unit, target, skill, false, bool(paid.get(target, false)) and not target.is_soul,
+				target.is_player and (not bool(declared.get(target, false)) or target.is_soul))
 		_second_target = null
 		return
 	var roll := _ai_roll(unit, targets[0])
 	if skill == &"dark_breath":
 		var enemy_timings := {}
 		for target in targets:
-			enemy_timings[target] = roll if bool(declared.get(target, false)) else BattleMath.RhythmResult.POINT
+			enemy_timings[target] = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
 		await _dark_breath_flow(unit, targets, enemy_timings, paid, false)
 		return
 	if skill == PrayerBook.CHEREV and prayer != null:
@@ -2631,13 +3169,23 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 			await get_tree().create_timer(MULTI_HIT_GAP).timeout
 			if not is_inside_tree(): return
 		first = false
-		var timing: int = roll if bool(declared.get(target, false)) else BattleMath.RhythmResult.POINT
+		var timing: int = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
 		var defense: Array[int] = await _skill_defense_timing(target, unit, [0.5], bool(paid.get(target, false)))
 		_magic_hit(unit, target, skill, false, timing, defense[0])
 
 
 ## D-125: starts the grotesque choreography of `skill` on `victims` and returns its start time (-1 = none).
 func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> float:
+	if egyptian_fx != null and not victims.is_empty() and bool(SkillBook.def(skill).get("egyptian", false)):
+		var aim: BattleUnit = victims[0]
+		if skill == &"mekhat":
+			return egyptian_fx.play_mekhat(aim, aim.mekhat_plan())
+		if skill == &"ak":
+			return egyptian_fx.play_ak(aim)
+		var lost := &""
+		if aim == _announcing_unit and SkillBook.blocked_by_silence(_announced_skill):
+			lost = _announced_skill
+		return egyptian_fx.play_seger(aim, lost)
 	if grotesque_fx == null or victims.is_empty() or not bool(SkillBook.def(skill).get("grotesque", false)):
 		return -1.0
 	var first: BattleUnit = victims[0]
@@ -2668,6 +3216,9 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 ## Waits for the impact moment of hit `index` of the choreography started at `start`, then the hit lands.
 func _gfx_wait(start: float, skill: StringName, index: int) -> void:
 	if start < 0.0:
+		return
+	if bool(SkillBook.def(skill).get("egyptian", false)):
+		await egyptian_fx.wait_age(start, egyptian_fx.hit_age(skill))
 		return
 	var age := 0.0
 	match skill:
@@ -2718,6 +3269,48 @@ func _dark_breath_flow(caster: BattleUnit, targets: Array, timings: Dictionary, 
 		_magic_hit(caster, t, &"dark_breath", reacting, int(timings.get(t, BattleMath.RhythmResult.POINT)), int(defs[t]))
 
 
+## D-202 SEGER: `unit` está silenciado e `skill` é uma das proibidas.
+func _silence_blocks(unit: BattleUnit, skill: StringName) -> bool:
+	return unit != null and unit.is_silenced() and SkillBook.blocked_by_silence(skill)
+
+
+func _silence_cancel(unit: BattleUnit, skill: StringName) -> void:
+	var d := SkillBook.def(skill)
+	var prayed := unit.prays and int(d.get("pp", 0)) > 0
+	var cost := int(d.get("pp", 0)) if prayed else int(d.get("en", 0))
+	var told := "%s is cancelled. %s" % [SkillBook.display_name(skill),
+		"%d %s lost." % [cost, "PP" if prayed else "EN"] if cost > 0 else "Its cost is lost."]
+	_append_log("%s: %s" % [unit.display_name, told])
+	_event(told)
+
+
+## Tentativa de conjurar sob silêncio: os três chacais latem de novo.
+func _silence_fail(unit: BattleUnit) -> void:
+	if unit == null:
+		return
+	if egyptian_fx != null:
+		egyptian_fx.play_fail(unit)
+	_event("%s is silenced and cannot cast." % short_name(unit))
+	_flash_feedback("SILENCED")
+
+
+## D-202 MEKHAT.
+func _apply_mekhat(caster: BattleUnit, target: BattleUnit) -> void:
+	var plan := target.mekhat_plan()
+	var lines: Array[String] = []
+	if not target.apply_mekhat(plan):
+		lines.assign(["%s casts MEKHAT." % short_name(caster), "Both sides are already level."])
+	else:
+		var names: Array[String] = []
+		for stat: StringName in plan.weak:
+			names.append("DEF" if stat == &"defense" else String(stat).to_upper())
+		lines.assign(["%s casts MEKHAT on %s." % [short_name(caster), short_name(target)],
+			"%s rise to %d." % [" and ".join(names), int(plan.top)]])
+	for line in lines:
+		_append_log(line)
+		_event(line)
+
+
 ## D-124: the second target of a dual skill (FANG SPINE / IGNOMA ESH); null = the same target.
 var _second_target: BattleUnit = null
 
@@ -2725,7 +3318,7 @@ var _second_target: BattleUnit = null
 ## Overridable by tests: the enemy AI's second target (a random living hero, possibly the first).
 func _enemy_second_target(first: BattleUnit) -> BattleUnit:
 	var heroes: Array[BattleUnit] = []
-	for hero in hud.players:
+	for hero in _party_targets():
 		if hero.is_alive(): heroes.append(hero)
 	if heroes.is_empty(): return first
 	# D-131 2T: a second DISTINCT target whenever another one is alive.
@@ -2745,6 +3338,13 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	marks.assign(d.marks)
 	action_attacker = attacker
 	action_defender = defender
+	# D-204 AK: acerta direto — sem barra, sem defesa e sem contra-ataque.
+	if bool(SkillFx.fx_of(skill).get("direct", false)):
+		var astart := _gfx_start(attacker, skill, [defender])
+		await _gfx_wait(astart, skill, 0)
+		if defender.is_alive():
+			_skill_hit_fx(attacker, defender, skill, 0, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, -1)
+		return
 	# Creator 2026-11-23: an attacked enemy may counter-attack a hero's Lunge (33%).
 	if attacker.is_player and not reacting and not bool(d.get("no_counter", false)) \
 			and not defender.is_player and defender.is_alive() \
@@ -2788,7 +3388,7 @@ func _skill_interleaved(attacker: BattleUnit, skill: StringName, reacting: bool,
 		paid: Dictionary = {}, declared: Dictionary = {}) -> void:
 	var d := SkillBook.def(skill)
 	var hit_count := maxi(1, acts_spent) + int(d.get("extra_hit", 1))
-	var pool: Array = hud.opponents if attacker.is_player else hud.players
+	var pool: Array = _skill_victims(attacker)
 	var live: Array[BattleUnit] = []
 	for u in pool:
 		if (u as BattleUnit).is_alive():
@@ -2924,11 +3524,11 @@ func _enemy_skill_lands(enemy: BattleUnit, target: BattleUnit, skill: StringName
 		return
 	if skill == &"dark_breath":
 		var landed_on := {}
-		for hero in hud.players: landed_on[hero] = timing
-		await _dark_breath_flow(enemy, hud.players.duplicate(), landed_on, {}, false, target)
+		for hero in _party_targets(): landed_on[hero] = timing
+		await _dark_breath_flow(enemy, _party_targets(), landed_on, {}, false, target)
 		return
 	var first := true
-	for hero in hud.players.duplicate():
+	for hero in _party_targets():
 		if not hero.is_alive(): continue
 		if not first:
 			await get_tree().create_timer(MULTI_HIT_GAP).timeout
@@ -2956,10 +3556,11 @@ func _skill_hit(attacker: BattleUnit, defender: BattleUnit, power: int, is_react
 	action_defender = defender
 	attack_result = attack
 	defense_result = defense
-	var hp_before := defender.current_hp
+	var dealt_before := defender.damage_total
 	var applied := _apply_strike(attacker, defender, power, is_reaction, attack, defense, magic)
-	_present_strike(attacker, defender, hp_before - defender.current_hp, magic)
-	_sun_mark_trigger(attacker, defender, hp_before - defender.current_hp)
+	var dealt := defender.damage_total - dealt_before
+	_present_strike(attacker, defender, dealt, magic)
+	_sun_mark_trigger(attacker, defender, dealt)
 	return applied
 
 
@@ -2968,7 +3569,7 @@ func _skill_hit(attacker: BattleUnit, defender: BattleUnit, power: int, is_react
 func _sun_mark_trigger(attacker: BattleUnit, defender: BattleUnit, damage_done: int) -> void:
 	if damage_done <= 0 or defender.sun_mark_hits <= 0 or not defender.is_alive():
 		return
-	var extra := defender.take_damage(SkillFx.sun_mark_damage(defender))
+	var extra := defender.take_damage(SkillFx.sun_mark_damage(defender), true)
 	defender.sun_mark_hits -= 1
 	_append_log("%s: Mark of Sun burns %d (%d hit(s) left)." % [defender.display_name, extra, defender.sun_mark_hits])
 	if grotesque_fx != null:
@@ -3041,7 +3642,7 @@ func _skill_attack_timing(attacker: BattleUnit, defender: BattleUnit, marks: Arr
 func _skill_defense_timing(defender: BattleUnit, attacker: BattleUnit, marks: Array[float], paid: bool) -> Array[int]:
 	var results: Array[int] = []
 	# D-106 UNBLOCKABLE (VOID GAZE): there is no defense rail and nobody rolls a defense.
-	if bool(SkillFx.fx_of(_current_skill).get("unblockable", false)):
+	if bool(SkillFx.fx_of(_current_skill).get("unblockable", false)) or defender.is_soul:
 		for _m in marks:
 			results.append(BattleMath.RhythmResult.MISS)
 		defense_result = BattleMath.RhythmResult.MISS

@@ -115,7 +115,13 @@ def extract_alpha(src: Image.Image) -> Image.Image:
     return alpha
 
 
-def build_silhouette(path: Path) -> Image.Image:
+# D-189: ghouls em silhueta azul escura (`python tools/generate_survival_silhouettes.py ghouls`).
+GHOULS = [("haunt_ghoul", "Haunt Ghoul.png"), ("undead_zombie", "Undead Zombie.png")]
+GHOUL_BODY = (16, 24, 70, 255)
+GHOUL_RIM = (62, 92, 214, 255)
+
+
+def build_silhouette(path: Path, body_ink=(42, 12, 22, 255), rim_ink=(220, 62, 76, 255)) -> Image.Image:
     alpha = extract_alpha(Image.open(path))
     box = alpha.getbbox()
     if box is None:
@@ -134,8 +140,8 @@ def build_silhouette(path: Path) -> Image.Image:
     outline.putdata([max(0, g - a) for g, a in zip(grown.getdata(), alpha.getdata())])
 
     out = Image.new("RGBA", alpha.size, (0, 0, 0, 0))
-    body = Image.new("RGBA", alpha.size, (42, 12, 22, 255))
-    rim = Image.new("RGBA", alpha.size, (220, 62, 76, 255))
+    body = Image.new("RGBA", alpha.size, body_ink)
+    rim = Image.new("RGBA", alpha.size, rim_ink)
     out.paste(body, (0, 0), alpha)
     out.paste(rim, (0, 0), outline)
     return out
@@ -174,5 +180,14 @@ def main() -> None:
     print(f"CONTACT SHEET {sheet_path}")
 
 
+def ghouls() -> None:
+    for ghoul_id, filename in GHOULS:
+        img = build_silhouette(BATTLERS / filename, GHOUL_BODY, GHOUL_RIM)
+        img.save(OUT / f"{ghoul_id}.png")
+        print(f"GENERATED {ghoul_id}.png {img.size}")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    ghouls() if sys.argv[1:] == ["ghouls"] else main()

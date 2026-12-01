@@ -19,8 +19,9 @@ func _check(ok: bool, description: String) -> void:
 
 
 func _run() -> void:
-	_check(SurvivalData.DEMONS.size() == 35,
-			"Survival roster has exactly 35 SMT demons (got %d)" % SurvivalData.DEMONS.size())
+	# D-193: o demônio ANUBIS saiu dos inimigos (virou personagem).
+	_check(SurvivalData.DEMONS.size() == 34,
+			"Survival roster has exactly 34 SMT demons (got %d)" % SurvivalData.DEMONS.size())
 
 	_check(SurvivalData.MAZE.size() == 21, "Maze height is 21 (got %d)" % SurvivalData.MAZE.size())
 	var starts := 0
@@ -95,8 +96,8 @@ func _run() -> void:
 			sk_parts.append(String(sk))
 		skill_signatures[",".join(sk_parts)] = true
 
-	_check(stat_signatures.size() == 35,
-			"All 35 demons have distinct stat profiles (got %d)" % stat_signatures.size())
+	_check(stat_signatures.size() == 34,
+			"All 34 demons have distinct stat profiles (got %d)" % stat_signatures.size())
 	_check(skill_signatures.size() >= 30,
 			"Demons have distinct placeholder skill kits (got %d)" % skill_signatures.size())
 	_check(SurvivalData.encounter_for("pixie").size() == 1

@@ -36,6 +36,8 @@ func start_round() -> void:
 	for unit in units:
 		if not unit.is_alive():
 			continue
+		# D-193: o ES quebrado volta antes de qualquer ação da rodada.
+		unit.es_round_start()
 		# D-005: 2 fresh acts + stored acts + dominance bonus, capped at 4.
 		# Excess is deferred back into the stock instead of being discarded.
 		var acts := 2 + unit.stored_acts
@@ -45,6 +47,8 @@ func start_round() -> void:
 			acts += 1
 		unit.stored_acts = 0
 		unit.acts_available = clampi(acts, 0, BattleMath.MAX_AVAILABLE_ACTS)
+		unit.turn_open_acts = unit.acts_available
+		unit.turn_acted = false
 		unit.store_acts(maxi(0, acts - BattleMath.MAX_AVAILABLE_ACTS))
 		turn_order.append(unit)
 	turn_order.sort_custom(_faster_first)
@@ -59,6 +63,39 @@ func start_round() -> void:
 				foes.append(unit)
 		turn_order = foes + heroes
 	turn_index = 0
+
+
+## D-204 AK: o SLOW aplicado no meio do round manda o alvo para o fim da ordem já neste round.
+func act_last(unit: BattleUnit) -> void:
+	var at := turn_order.find(unit)
+	if at < 0:
+		return
+	if turn_index >= turn_order.size():
+		turn_index = 0
+	turn_order.remove_at(at)
+	if at < turn_index:
+		turn_index -= 1
+	turn_order.append(unit)
+
+
+## D-204 IMIUT: a alma entra no round em andamento pela AGI; se a vez dela já passou, age no fim.
+## Recebe os ACT de um round normal.
+func join_now(unit: BattleUnit) -> void:
+	add_unit(unit)
+	var rival := strongest_opposite(unit)
+	var acts := 2
+	if rival != null and BattleMath.dominance_ratio(unit.current_sp, rival.current_sp) > BattleMath.THRESHOLD_RATIO:
+		acts += 1
+	unit.acts_available = clampi(acts, 0, BattleMath.MAX_AVAILABLE_ACTS)
+	unit.turn_open_acts = unit.acts_available
+	unit.turn_acted = false
+	var slot := 0
+	while slot < turn_order.size() and not _faster_first(unit, turn_order[slot]):
+		slot += 1
+	if slot < turn_index:
+		turn_order.append(unit)
+	else:
+		turn_order.insert(slot, unit)
 
 
 ## Creator 2026-11-23: fastest first; equal AGI goes to the higher SP at the start of
@@ -92,8 +129,11 @@ func next_actor() -> BattleUnit:
 
 func end_round() -> void:
 	for unit in units:
+		if unit.slow_ends_round:
+			unit.remove_status(&"slow")  # D-204 AK: "até o fim do round"
 		if unit.is_alive():
 			unit.recover_en(0.2)
+			unit.es_round_end()
 			if unit.acts_available > 0:
 				unit.store_acts(unit.acts_available)
 				unit.acts_available = 0

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-1.5 select-none">
+    <!-- Barra 1: Referência Canônica Peseh Metut (D-222 · Opção 2 Gêmeas Wadjet · Fluida 100% 2D) -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded font-semibold border border-[var(--primary)] bg-[var(--primary)] text-white">
+          <span class="inline-block w-2.5 h-2.5 rounded-sm border border-white/40" style="background:#2c7a48"></span>
+          <span>☥ PESEH METUT · D-222 (GÊMEAS WADJET · FLUIDA 2D)</span>
+        </span>
+        <span class="font-mono text-[11px] text-[var(--muted-foreground)]">1ACT · 15EN · STAT · IMEDIATO · -15 PHYS · +10HP/VENOM · +2 VENOM SELF</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-frieze" title="Alternar cartucho/friso egípcio 2D" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">☥ Cartucho: ON</button>
+        <button id="btn-zahav" title="Pré-visualizar Lei do Outline Dourado (ZAHAV)" class="px-2 py-1 rounded font-medium border border-[var(--border)] transition">✦ ZAHAV: OFF</button>
+      </div>
+    </div>
+
+    <!-- Barra 2: Modo Dual Obrigatório (Inimigos vs Cartão Aliado 256×52) + Reprodução -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-[var(--muted-foreground)] mr-0.5">Alvo:</span>
+        <button data-side="foes" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Inimigos (figuras)</button>
+        <button data-side="allies" class="side-btn px-2 py-0.5 rounded font-medium border border-[var(--border)] transition">Aliados (cartão 256×52)</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-play" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">⏸</button>
+        <button id="btn-replay" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition">↻ Replay</button>
+        <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
+        <button id="btn-speed" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono tabular-nums text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1.0×</button>
+      </div>
+    </div>
+
+    <!-- Palco EXODUS 816x360 -->
+    <div class="relative w-full rounded overflow-hidden border border-[var(--card-border)] bg-[#0b0714]">
+      <canvas id="stage" width="816" height="360" class="block w-full h-auto"></canvas>
+    </div>
+
+    <!-- Rodapé: Paleta mineral + Spec -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="pal-swatches" class="inline-flex items-center gap-1 shrink-0"></span>
+        <span id="caption-text" class="truncate">Gêmeas Wadjet (D-222 · Opção 2 Aprovada) · Duas najas egípcias de perfil entram em pinça simétrica, mordem (-15 PHYS), drenam 3 VENOM (+30 HP) e selam +2 VENOM SELF.</span>
+      </div>
+      <span id="badge-text" class="font-mono text-[11px] opacity-85 shrink-0">1.60s · FLUIDA (D-221) · 100% 2D · CARTÃO RECORTADO</span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const ACTIVE_DUR = 1.60;
+    const LOOP_DUR = 1.85;
+    const LOG_RECT = { x: 14, y: 252, w: W - 28, h: 38 };
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const INK = '#0a0608';
+    const PAPYRUS = '#d4c198';
+    const PAL = {
+      dark:   '#0f2e1e',
+      main:   '#2c7a48',
+      bright: '#78c850',
+      light:  '#e6f5c8',
+      accent: '#b86b35',
+      stone:  '#0d1b14'
+    };
+
+    const FOES = [
+      { id: 'A', kind: 'jackal', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', kind: 'sobek',  x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', kind: 'ibis',   x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'FALLEN', name: '▸ FALLEN', rx: 14,  ry: 298, rw: 256, rh: 52, hp: 70, maxHp: 100, resLabel: 'EN', res: 28, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',   name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74,  resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'PIXIE',  name: 'PIXIE',    rx: 546, ry: 298, rw: 256, rh: 52, hp: 56, maxHp: 56,  resLabel: 'EN', res: 32, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let targetSide = 'foes';
+    let showCartouche = true;
+    let zahavMode = false;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const seg = (time, a, b) => clamp((time - a) / (b - a));
+    const lerp = (a, b, k) => a + (b - a) * clamp(k);
+    const eIn = k => k * k * k;
+    const eOut = k => 1 - Math.pow(1 - k, 3);
+    const eIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    const wobble = (time, at, amp, freq = 42, fall = 12) =>
+      time < at ? 0 : Math.sin((time - at) * freq) * amp * Math.exp(-(time - at) * fall);
+    const bez = (a, c, b, k) => [
+      (1 - k) * (1 - k) * a[0] + 2 * (1 - k) * k * c[0] + k * k * b[0],
+      (1 - k) * (1 - k) * a[1] + 2 * (1 - k) * k * c[1] + k * k * b[1]
+    ];
+    const strokeHi = () => (zahavMode ? '#ffd84a' : PAL.light);
+
+    function ngon(cx, cy, r, n, rot = 0) {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rot;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      return pts;
+    }
+
+    function flatPoly(pts, fill, stroke = INK, lw = 1.8) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke && lw > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+    }
+
+    function clipOutsideLog(fn) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-20, -20, W + 40, H + 40);
+      ctx.rect(LOG_RECT.x - 0.5, LOG_RECT.y - 0.5, LOG_RECT.w + 1, LOG_RECT.h + 1);
+      ctx.clip('evenodd');
+      fn();
+      ctx.restore();
+    }
+
+    function withCardClip(box, shakeX, fn) {
+      ctx.save();
+      ctx.translate(shakeX, 0);
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      fn();
+      ctx.restore();
+    }
+
+    function drawEgyptianBorder(x, y, w, h) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, w, h);
+      const step = h <= 5 ? 12 : 14;
+      const cols = [PAL.main, PAL.light, PAL.accent, PAL.dark];
+      let idx = 0;
+      for (let bx = x + 1.5; bx < x + w - 1.5; bx += step) {
+        const bw = Math.min(step - 1.5, x + w - 1.5 - bx);
+        if (bw <= 0) break;
+        ctx.fillStyle = cols[idx % cols.length];
+        ctx.fillRect(bx, y + 1, bw, Math.max(1, h - 2));
+        idx++;
+      }
+      if (zahavMode) {
+        ctx.fillStyle = zahavMode ? '#ffd84a' : PAL.light;
+        ctx.fillRect(x, y, w, 1);
+        ctx.fillRect(x, y + h - 1, w, 1);
+      }
+    }
+
+    function drawMuralCartouche(box, unfold, isAlly) {
+      if (!showCartouche || unfold <= 0.02) return;
+      const curW = Math.max(8, box.w * unfold);
+      const x = box.cx - curW * 0.5;
+      const y = box.y;
+      const bh = isAlly ? 4 : 7;
+      ctx.save();
+      ctx.fillStyle = PAL.stone;
+      ctx.globalAlpha = isAlly ? 0.68 : 0.94;
+      ctx.fillRect(x, y, curW, box.h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(230, 245, 200, 0.06)';
+      for (let gy = y + bh + 3; gy < y + box.h - bh - 2; gy += 6) ctx.fillRect(x + 3, gy, curW - 6, 1);
+      drawEgyptianBorder(x, y, curW, bh);
+      drawEgyptianBorder(x, y + box.h - bh, curW, bh);
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, 3, box.h);
+      ctx.fillRect(x + curW - 3, y, 3, box.h);
+      ctx.fillStyle = strokeHi();
+      ctx.fillRect(x + 1, y + bh, 1.5, box.h - bh * 2);
+      ctx.fillRect(x + curW - 2.5, y + bh, 1.5, box.h - bh * 2);
+      ctx.restore();
+    }
+
+    function drawBurst(cx, cy, k, R) {
+      if (k <= 0 || k >= 1) return;
+      const s = k < 0.3 ? eOut(k / 0.3) : 1 - eIn((k - 0.3) / 0.7);
+      const star = f => Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+        const rr = (i % 2 ? 0.38 : 1) * R * s * f;
+        return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+      });
+      flatPoly(star(1), PAL.light, zahavMode ? '#ffd84a' : INK, 1.5);
+      flatPoly(star(0.54), PAL.bright, INK, 1.0);
+    }
+
+    function drawVenomMandala(cx, cy, r, spin = 0) {
+      if (r <= 1.2) return;
+      const pOuter = ngon(cx, cy, r, 12, spin * 0.25);
+      if (zahavMode) flatPoly(pOuter, null, '#ffd84a', 3.2);
+      flatPoly(pOuter, PAL.main, INK, Math.max(1.3, r * 0.12));
+      flatPoly(ngon(cx, cy, r * 0.66, 8, -spin * 0.35), PAL.bright, INK, 1.1);
+      flatPoly(ngon(cx, cy, r * 0.32, 4, spin * 0.5), PAL.dark, strokeHi(), 1.0);
+    }
+
+    function drawFlightAfterimages(pathFn, k, r, nPts = 8) {
+      for (let i = 4; i >= 1; i--) {
+        const kk = k - i * 0.055;
+        if (kk <= 0) continue;
+        const p = pathFn(kk);
+        ctx.save();
+        ctx.globalAlpha *= 0.55 * (1 - i / 5);
+        flatPoly(ngon(p[0], p[1], r * (1 - i * 0.14), nPts, i * 0.3), i % 2 ? PAL.bright : PAL.main, INK, 1.0);
+        ctx.restore();
+      }
+    }
+
+    function drawArrivalRing(cx, cy, k, maxR, stroke = strokeHi()) {
+      if (k <= 0 || k >= 1) return;
+      ctx.save();
+      ctx.globalAlpha *= 1 - eIn(k);
+      flatPoly(ngon(cx, cy, 4 + maxR * eOut(k), 12, k * 0.4), null, stroke, 2.0);
+      ctx.restore();
+    }
+
+    // ==================== GÊMEAS WADJET CANÔNICAS (PINÇA SIMÉTRICA ESQUERDA + DIREITA 100% 2D) ====================
+    function drawSleekCobraHead(hx, hy, sc, dir, openAmt) {
+      // dir = +1 entra pela direita apontando à esquerda; dir = -1 entra pela esquerda apontando à direita
+      const rim = zahavMode ? '#ffd84a' : INK;
+      const s = sc;
+      const jaw = clamp(openAmt, 0.04, 1.0) * 0.42;
+      const pt = (lx, ly) => [hx + lx * dir * s, hy + ly * s];
+
+      // Capelo longo e esguio de perfil egípcio 2D
+      flatPoly([pt(10, -14), pt(56, -11), pt(64, 0), pt(54, 11), pt(10, 12)], PAL.dark, rim, 1.8);
+      flatPoly([pt(18, -7),  pt(52, -6),  pt(54, 5),  pt(18, 6)],  PAL.accent, INK, 1.3);
+      flatPoly([pt(14, -3),  pt(46, -2),  pt(46, 2),  pt(14, 2)],  PAL.bright, INK, 1.0);
+
+      const px = hx + 12 * dir * s, py = hy;
+      const rot = (lx, ly, ang) => {
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        return [px + (lx * ca - ly * sa) * dir * s, py + (lx * sa + ly * ca) * s];
+      };
+
+      // Cavidade preta pura #0a0608
+      flatPoly([[px, py - 4 * s], rot(-38, -3, jaw), rot(-34, 3, -jaw), [px, py + 4 * s]], '#0a0608', INK, 1.1);
+      // Focinho real alongado + olho kohl
+      flatPoly([rot(4, -12, jaw), rot(-40, -9, jaw), rot(-44, -2, jaw), rot(-6, -2, jaw)], PAL.main, rim, 1.8);
+      flatPoly([rot(4, 2, -jaw), rot(-36, 2, -jaw), rot(-32, 9, -jaw), rot(4, 8, -jaw)], PAL.dark, rim, 1.8);
+      // Presa dominante curva + inferior em marfim mineral
+      flatPoly([rot(-37, -2, jaw), rot(-30, -2, jaw), rot(-34, 13, jaw)], PAL.light, INK, 1.5);
+      flatPoly([rot(-31, 2, -jaw), rot(-25, 2, -jaw), rot(-29, -9, -jaw)], PAL.light, INK, 1.4);
+      const ec = rot(-14, -7, jaw);
+      flatPoly([[ec[0] - 5 * dir * s, ec[1]], [ec[0], ec[1] - 2.8 * s], [ec[0] + 5 * dir * s, ec[1]], [ec[0], ec[1] + 2.8 * s]], PAL.light, INK, 1.2);
+    }
+
+    function drawTwinWadjet(cx, cy, isAlly) {
+      const HIT_T = 0.44;
+      if (t > 0.84) return;
+      const alpha = t < 0.08 ? eOut(seg(t, 0, 0.08)) : (t > 0.68 ? 1 - seg(t, 0.68, 0.84) : 1);
+      const slideIn = t < 0.28 ? eOut(seg(t, 0, 0.28)) : 1.0;
+      const lunge = t >= 0.28 && t < HIT_T ? eIn(seg(t, 0.28, HIT_T)) : (t >= HIT_T ? 1.0 : 0.0);
+      const retract = t >= 0.56 ? eIO(seg(t, 0.56, 0.84)) : 0;
+
+      const startOff = isAlly ? 96 : 84;
+      const readyOff = isAlly ? 34 : 38;
+      const clampOff = isAlly ? 18 : 22;
+      const offset = (t < 0.28 ? lerp(startOff, readyOff, slideIn) : lerp(readyOff, clampOff, lunge)) + retract * 40;
+      const openAmt = t < 0.30 ? 0.95 : (t < HIT_T ? lerp(0.95, 0.05, eIn(seg(t, 0.30, HIT_T))) : 0.05);
+
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha);
+      drawSleekCobraHead(cx - offset, cy, isAlly ? 0.66 : 0.96, -1, openAmt);
+      drawSleekCobraHead(cx + offset, cy, isAlly ? 0.66 : 0.96, +1, openAmt);
+      ctx.restore();
+    }
+
+    // ==================== PALCO EXODUS & ENTIDADES ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(6, 3, 10, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(230, 245, 200, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function foeParts(foe) {
+      const w = foe.w, h = foe.h;
+      if (foe.kind === 'jackal') {
+        return [
+          [-w * 0.24, -h * 0.62, w * 0.12, h * 0.22], [w * 0.12, -h * 0.62, w * 0.12, h * 0.22],
+          [-w * 0.24, -h * 0.44, w * 0.48, h * 0.20], [-w * 0.34, -h * 0.22, w * 0.68, h * 0.44],
+          [-w * 0.46, -h * 0.08, w * 0.14, h * 0.28], [w * 0.32, -h * 0.08, w * 0.14, h * 0.28],
+          [-w * 0.22,  h * 0.22, w * 0.16, h * 0.30], [w * 0.06,  h * 0.22, w * 0.16, h * 0.30]
+        ];
+      }
+      if (foe.kind === 'ibis') {
+        return [
+          [-w * 0.18, -h * 0.54, w * 0.36, h * 0.20], [w * 0.18, -h * 0.48, w * 0.24, h * 0.07],
+          [-w * 0.64, -h * 0.34, w * 0.30, h * 0.28], [w * 0.34, -h * 0.34, w * 0.30, h * 0.28],
+          [-w * 0.34, -h * 0.28, w * 0.68, h * 0.46], [-w * 0.18, h * 0.18, w * 0.36, h * 0.32]
+        ];
+      }
+      return [
+        [-w * 0.34, -h * 0.58, w * 0.12, h * 0.16], [w * 0.22, -h * 0.58, w * 0.12, h * 0.16],
+        [-w * 0.28, -h * 0.48, w * 0.56, h * 0.22], [-w * 0.46, -h * 0.24, w * 0.92, h * 0.46],
+        [-w * 0.58, -h * 0.14, w * 0.14, h * 0.30], [w * 0.44, -h * 0.14, w * 0.14, h * 0.30],
+        [-w * 0.26,  h * 0.22, w * 0.20, h * 0.32], [w * 0.06,  h * 0.22, w * 0.20, h * 0.32]
+      ];
+    }
+
+    function drawFoe(foe, st = {}) {
+      ctx.save();
+      const x = foe.x + (st.ox || 0), y = foe.y + (st.oy || 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(x - foe.w * 0.56, y + foe.h * 0.51, foe.w * 1.12, 6);
+      ctx.fillStyle = st.fill || (st.inv ? PAPYRUS : '#050208');
+      foeParts(foe).forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      if (st.roleText) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillStyle = st.roleText.col;
+        ctx.fillText(st.roleText.text, x, y - foe.h * 0.68);
+      }
+      if (st.tags && st.tags.length) {
+        ctx.textAlign = 'center';
+        st.tags.forEach((tg, idx) => {
+          ctx.font = 'bold 10px monospace';
+          ctx.fillStyle = tg.col;
+          ctx.fillText(tg.text, x, y + foe.h * 0.68 + idx * 12);
+        });
+      }
+      if (st.dmg) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillStyle = '#050208';
+        ctx.fillText(st.dmg.text, x + 1, y - 28 - st.dmg.rise + 1);
+        ctx.fillStyle = st.dmg.col || PAPYRUS;
+        ctx.fillText(st.dmg.text, x, y - 28 - st.dmg.rise);
+      }
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, allyState = {}) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172', 14, 15);
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = zahavMode ? '#ffd84a' : PAL.light;
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log (sempre 100% livre — 0 px invadidos!)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.92)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, LOG_RECT.h);
+      ctx.fillStyle = zahavMode ? 'rgba(255, 216, 74, 0.5)' : 'rgba(120, 200, 80, 0.34)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, 1);
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y + LOG_RECT.h - 1, LOG_RECT.w, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = zahavMode ? '#ffd84a' : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const inv = !!st.inv;
+        const x = al.rx + (st.ox || 0), y = al.ry + (st.oy || 0);
+
+        ctx.save();
+        ctx.fillStyle = st.fill || (inv ? PAPYRUS : 'rgba(14, 10, 26, 0.94)');
+        ctx.fillRect(x, y, al.rw, al.rh);
+        ctx.strokeStyle = st.isTarget
+          ? (zahavMode ? '#ffd84a' : PAL.bright)
+          : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+        const roleCol = st.isTarget ? PAL.bright : (idx === 0 ? '#7de08b' : null);
+        if (roleCol && !inv) {
+          ctx.fillStyle = roleCol;
+          ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+          ctx.fillStyle = roleCol + '1e';
+          ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+        }
+
+        const hpVal = Math.max(1, Math.min(al.maxHp, al.hp + (st.hpDelta || 0)));
+        const resVal = Math.max(0, Math.min(al.maxRes, al.res + (st.resDelta || 0)));
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+        ctx.fillText(al.name, x + 12, y + 20);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+        ctx.textAlign = 'right';
+        ctx.fillText('ACT ●●○○', x + al.rw - 10, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = inv ? '#090512' : ((st.hpDelta || 0) < 0 ? '#ff6b6b' : ((st.hpDelta || 0) > 0 ? '#7de08b' : '#f09494'));
+        ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+        ctx.fillStyle = inv ? '#090512' : ((st.resDelta || 0) < 0 ? '#f59e0b' : al.resCol);
+        ctx.fillText(`${al.resLabel} ${resVal}/${al.maxRes}`, x + 122, y + 40);
+        ctx.restore();
+      });
+    }
+
+    function drawAllyFloatText(al, dmg) {
+      if (!dmg) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = '#050208';
+      ctx.fillText(dmg.text, al.x + 1, al.ry - 6 - dmg.rise * 0.34 + 1);
+      ctx.fillStyle = dmg.col || PAPYRUS;
+      ctx.fillText(dmg.text, al.x, al.ry - 6 - dmg.rise * 0.34);
+      ctx.restore();
+    }
+
+    function drawAllyTags(al, tags) {
+      if (!tags || !tags.length) return;
+      ctx.save();
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'right';
+      tags.forEach((tg, i) => {
+        ctx.fillStyle = '#050208';
+        ctx.fillText(tg.text, al.rx + al.rw - 7, al.ry + al.rh - 5 - i * 11);
+        ctx.fillStyle = tg.col;
+        ctx.fillText(tg.text, al.rx + al.rw - 8, al.ry + al.rh - 6 - i * 11);
+      });
+      ctx.restore();
+    }
+
+    // ==================== RENDER CANÔNICO FLUIDO (D-222 OPÇÃO 2 · D-221 FLUIDA) ====================
+    function renderStage() {
+      const isAlly = targetSide === 'allies';
+
+      const HIT_T = 0.44;
+      const FLY_A = 0.56;
+      const FLY_B = 1.06;
+      const ARR_T = 1.02;
+
+      const unfold = t < 0.14 ? eOut(seg(t, 0, 0.14)) : (t > 1.24 ? 1 - eIO(seg(t, 1.24, 1.54)) : 1);
+      const post = Math.max(0, t - HIT_T);
+      const arrPost = Math.max(0, t - ARR_T);
+      const inv = post >= 0 && post < 0.08;
+      const shake = post > 0 && post < 0.22 ? wobble(t, HIT_T, isAlly ? 4.5 : 6.0, 48, 12) : 0;
+
+      const dmgObj = post > 0.01 && post < 0.86 ? { text: '-15 PHYS · -3 VENOM', col: strokeHi(), rise: Math.min(24, eOut(post / 0.42) * 24) } : null;
+      const gainObj = arrPost > 0 && arrPost < 0.62 ? { text: '+30 HP · +2 VENOM', col: PAL.bright, rise: Math.min(22, eOut(arrPost / 0.38) * 22) } : null;
+      const logLine = t >= FLY_A
+        ? 'PESEH METUT! -15 PHYS, 3 VENOM eaten (+30 HP) — caster takes 2 VENOM!'
+        : 'IMMEDIATE twin Wadjet cobras clamp onto poisoned unit (VENOM >= 1)!';
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const caster = ALLIES[0];
+        const box = { x: foe.x - 108, y: foe.y - 72, w: 216, h: 148, cx: foe.x, cy: foe.y + 2 };
+        const bitePt = [foe.x + shake, foe.y - 4];
+        const dest = [caster.x, caster.y];
+
+        drawExodusBg(t, unfold * 0.22);
+        drawMuralCartouche(box, unfold, false);
+
+        FOES.forEach((f, idx) => {
+          const hit = idx === 1;
+          const tags = hit && post < 0.14 ? [{ text: 'VENOM ×3', col: PAL.bright }] : (hit ? [{ text: '0 VENOM', col: '#9b93b0' }] : null);
+          drawFoe(f, {
+            ox: hit ? shake : 0,
+            inv: hit && inv,
+            tags,
+            roleText: hit ? { text: 'TARGET · VENOM >= 1', col: PAL.bright } : null,
+            dmg: hit ? dmgObj : null
+          });
+        });
+
+        drawTwinWadjet(foe.x + shake * 0.4, foe.y - 4, false);
+        drawBurst(bitePt[0], bitePt[1], seg(t, HIT_T - 0.01, HIT_T + 0.24), 26);
+
+        const allyState = { 0: { hpDelta: arrPost > 0.02 ? 30 : 0, resDelta: t > 0.10 ? -15 : 0, inv: arrPost > 0 && arrPost < 0.08 } };
+        drawHud(logLine, 'PESEH METUT · GÊMEAS WADJET', allyState);
+
+        if (t >= FLY_A && t < FLY_B + 0.04) {
+          clipOutsideLog(() => {
+            [0, 0.06, 0.12].forEach((dly, i) => {
+              const k = seg(t, FLY_A + dly, FLY_A + dly + 0.34);
+              if (k <= 0 || k >= 1) return;
+              const pFn = u => bez(bitePt, [foe.x - 96 - i * 38, foe.y + 8 + i * 18], dest, eIO(u));
+              const at = pFn(k);
+              drawFlightAfterimages(pFn, k, 10 - i, 8);
+              drawVenomMandala(at[0], at[1], 10 - i, t * 11 + i);
+            });
+          });
+        }
+
+        if (arrPost > 0) {
+          drawArrivalRing(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.36), 30);
+          drawBurst(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.22), 20);
+          const vp = seg(t, ARR_T + 0.08, ARR_T + 0.50);
+          if (vp > 0 && vp < 1) {
+            ctx.save();
+            ctx.globalAlpha = Math.sin(vp * Math.PI);
+            [-22, 22].forEach((ox, vi) => {
+              const vx = dest[0] + ox;
+              const vy = dest[1] - 6 - vp * (12 + vi * 4);
+              flatPoly([[vx, vy - 7], [vx + 5, vy], [vx, vy + 7], [vx - 5, vy]], PAL.bright, zahavMode ? '#ffd84a' : INK, 1.5);
+            });
+            ctx.restore();
+          }
+          if (arrPost > 0.14) drawAllyTags(caster, [{ text: 'VENOM ×2', col: PAL.bright }]);
+        }
+        drawAllyFloatText(caster, gainObj);
+      } else {
+        // ==================== MODO CARTÃO ALIADO (256×52) ESTRITAMENTE RECORTADO ====================
+        const al = ALLIES[1];
+        const caster = FOES[1];
+        const box = { x: al.rx, y: al.ry, w: al.rw, h: al.rh, cx: al.rx + al.rw * 0.5, cy: al.ry + al.rh * 0.5 };
+        const bitePt = [box.cx + shake, box.cy];
+        const dest = [caster.x, caster.y];
+
+        drawExodusBg(t, 0);
+        FOES.forEach((f, idx) => drawFoe(f, {
+          roleText: idx === 1 ? { text: 'CASTING (+30HP, +2 VENOM)', col: PAL.bright } : null,
+          tags: idx === 1 && arrPost > 0.14 ? [{ text: 'VENOM ×2', col: PAL.bright }] : null,
+          inv: idx === 1 && arrPost > 0 && arrPost < 0.08,
+          dmg: idx === 1 ? gainObj : null
+        }));
+
+        const allyState = { 1: { isTarget: true, ox: shake, inv, hpDelta: post > 0.01 ? -15 : 0 } };
+        drawHud(logLine, 'PESEH METUT · CARTÃO 256×52 FLUIDO', allyState);
+
+        withCardClip(box, shake, () => {
+          drawMuralCartouche(box, unfold, true);
+          drawTwinWadjet(box.cx, box.cy, true);
+          drawBurst(box.cx, box.cy, seg(t, HIT_T - 0.01, HIT_T + 0.24), 20);
+        });
+
+        drawAllyTags(al, post < 0.14 ? [{ text: 'VENOM ×3', col: PAL.bright }] : [{ text: '0 VENOM', col: '#9b93b0' }]);
+
+        if (t >= FLY_A && t < FLY_B + 0.04) {
+          clipOutsideLog(() => {
+            [0, 0.06, 0.12].forEach((dly, i) => {
+              const k = seg(t, FLY_A + dly, FLY_A + dly + 0.34);
+              if (k <= 0 || k >= 1) return;
+              const pFn = u => bez(bitePt, [box.cx + 10 + i * 20, 232], dest, eIO(u));
+              const at = pFn(k);
+              drawFlightAfterimages(pFn, k, 9 - i * 0.7, 8);
+              drawVenomMandala(at[0], at[1], 9 - i * 0.7, t * 11 + i);
+            });
+          });
+        }
+
+        if (arrPost > 0) {
+          drawArrivalRing(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.36), 34);
+          drawBurst(dest[0], dest[1], seg(t, ARR_T, ARR_T + 0.22), 22);
+          const vp = seg(t, ARR_T + 0.08, ARR_T + 0.50);
+          if (vp > 0 && vp < 1) {
+            ctx.save();
+            ctx.globalAlpha = Math.sin(vp * Math.PI);
+            [-28, 28].forEach((ox, vi) => {
+              const vx = dest[0] + ox;
+              const vy = dest[1] - 10 - vp * (16 + vi * 5);
+              flatPoly([[vx, vy - 8], [vx + 6, vy], [vx, vy + 8], [vx - 6, vy]], PAL.bright, zahavMode ? '#ffd84a' : INK, 1.6);
+            });
+            ctx.restore();
+          }
+        }
+        drawAllyFloatText(al, dmgObj);
+      }
+    }
+
+    function updateUI() {
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const on = btn.dataset.side === targetSide;
+        btn.style.backgroundColor = on ? 'var(--primary)' : 'var(--card)';
+        btn.style.color = on ? '#ffffff' : 'var(--foreground)';
+        btn.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+      });
+
+      const fb = document.getElementById('btn-frieze');
+      fb.textContent = showCartouche ? '☥ Cartucho: ON' : '☥ Cartucho: OFF';
+      fb.style.backgroundColor = showCartouche ? 'var(--secondary)' : 'var(--card)';
+      fb.style.color = 'var(--foreground)';
+      fb.style.borderColor = showCartouche ? 'var(--primary)' : 'var(--border)';
+
+      const zb = document.getElementById('btn-zahav');
+      zb.textContent = zahavMode ? '✦ ZAHAV: ON' : '✦ ZAHAV: OFF';
+      zb.style.backgroundColor = zahavMode ? '#a16207' : 'var(--card)';
+      zb.style.color = zahavMode ? '#ffffff' : 'var(--muted-foreground)';
+      zb.style.borderColor = zahavMode ? '#ffd84a' : 'var(--border)';
+
+      document.getElementById('btn-play').textContent = paused ? '▶' : '⏸';
+      const sw = [['dark', PAL.dark], ['main', PAL.main], ['bright', PAL.bright], ['light', strokeHi()], ['accent', PAL.accent]];
+      document.getElementById('pal-swatches').innerHTML = sw.map(([name, hex]) =>
+        `<span title="${name}: ${hex}" class="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px]">` +
+        `<span class="inline-block w-2 h-2 border border-white/20" style="background:${hex}"></span>${hex}</span>`
+      ).join('');
+    }
+
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => { targetSide = btn.dataset.side; t = 0; paused = false; updateUI(); });
+    });
+    document.getElementById('btn-frieze').addEventListener('click', () => { showCartouche = !showCartouche; updateUI(); });
+    document.getElementById('btn-zahav').addEventListener('click', () => { zahavMode = !zahavMode; updateUI(); });
+    document.getElementById('btn-play').addEventListener('click', () => { paused = !paused; updateUI(); });
+    document.getElementById('btn-replay').addEventListener('click', () => { t = 0; paused = false; updateUI(); });
+    document.getElementById('chk-loop').addEventListener('change', e => { loop = e.target.checked; });
+    document.getElementById('btn-speed').addEventListener('click', e => {
+      const steps = [1.0, 0.5, 1.5];
+      speed = steps[(steps.indexOf(speed) + 1) % steps.length];
+      e.target.textContent = speed.toFixed(1) + '×';
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === ' ') { e.preventDefault(); paused = !paused; updateUI(); }
+      else if (e.key.toLowerCase() === 'r') { t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 't') { targetSide = targetSide === 'foes' ? 'allies' : 'foes'; t = 0; paused = false; updateUI(); }
+      else if (e.key.toLowerCase() === 'c') { showCartouche = !showCartouche; updateUI(); }
+      else if (e.key.toLowerCase() === 'z') { zahavMode = !zahavMode; updateUI(); }
+    });
+    window.addEventListener('themechange', updateUI);
+
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        t += dt * speed;
+        const limit = loop ? LOOP_DUR : ACTIVE_DUR;
+        if (t >= limit) {
+          if (loop) t = 0;
+          else { t = ACTIVE_DUR; paused = true; updateUI(); }
+        }
+      }
+      ctx.clearRect(0, 0, W, H);
+      renderStage();
+      requestAnimationFrame(frame);
+    }
+
+    updateUI();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

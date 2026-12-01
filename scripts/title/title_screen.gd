@@ -12,11 +12,8 @@ extends Control
 signal command_executed(command: String)
 
 const GAME_TITLE := "EXODUS"
-const COMMANDS := ["New Game", "Continue", "Survival", "Shutdown"]
+const COMMANDS := ["New Game", "Continue", "Survival", "Options", "Shutdown"]
 const NEW_GAME_SCENE := "res://prototypes/dungeon-crawler/DungeonProto.tscn"
-## Modo à parte, "for fun": não lê nem escreve o ProgressStore da campanha.
-const SURVIVAL_SCENE := "res://scenes/survival/SurvivalWorld.tscn"
-const SURVIVAL_INTRO_SCENE := "res://scenes/survival/SurvivalIntro.tscn"
 const SCALE := 416.0 / 480.0
 const WINDOW_WIDTH := 192.0 * SCALE
 const ROW_HEIGHT := 32.0 * SCALE
@@ -38,6 +35,7 @@ var index := 0
 var busy := false
 var fade_alpha := 0.0
 var deaths := 0
+var settings_overlay: SettingsOverlay = null
 
 
 func _ready() -> void:
@@ -122,12 +120,26 @@ func move_cursor(step: int) -> void:
 	queue_redraw()
 
 
+func open_options() -> SettingsOverlay:
+	if settings_overlay != null and is_instance_valid(settings_overlay):
+		return settings_overlay
+	settings_overlay = SettingsOverlay.new()
+	settings_overlay.closed.connect(func(_applied: bool) -> void:
+		settings_overlay = null
+		queue_redraw())
+	add_child(settings_overlay)
+	return settings_overlay
+
+
 func confirm() -> void:
 	if busy or not is_enabled(index):
 		return
-	busy = true
 	var command: String = COMMANDS[index]
 	command_executed.emit(command)
+	if command == "Options":
+		open_options()
+		return
+	busy = true
 	var tween := create_tween()
 	tween.tween_method(_set_fade, 0.0, 1.0, FADE_TIME)
 	await tween.finished
@@ -135,15 +147,8 @@ func confirm() -> void:
 		"New Game":
 			get_tree().change_scene_to_file(NEW_GAME_SCENE)
 		"Survival":
-			# Retoma a run salva; NEW RUN no santuário começa do zero.
-			var resumed := SurvivalState.load_from_file()
-			if not resumed:
-				SurvivalState.reset()
-			# Meta-unlocks são relíquias; a run em si continua isolada.
-			for id in SurvivalMeta.data().get("unlocked", []):
-				SurvivalState.grant_relic(String(id))
-			# Run nova: cutscene de entrada do Kazfiel antes do mapa (criador 2026-11-27).
-			get_tree().change_scene_to_file(SURVIVAL_SCENE if resumed else SURVIVAL_INTRO_SCENE)
+			# D-207: CONTINUE / NEW RUN e os 3 saves; dali para o mapa ou para a escolha de personagem.
+			get_tree().change_scene_to_file(SurvivalSaves.SCENE)
 		"Shutdown":
 			get_tree().quit()
 
@@ -154,6 +159,8 @@ func _set_fade(value: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if settings_overlay != null and is_instance_valid(settings_overlay) and settings_overlay.visible:
+		return
 	if event.is_action_pressed("ui_up"):
 		move_cursor(-1)
 	elif event.is_action_pressed("ui_down"):

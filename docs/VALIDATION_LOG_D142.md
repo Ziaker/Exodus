@@ -77,5 +77,4 @@ VERIFIED_V3_OK lines: 1512
 ```
 
 ## 5. Pendências
-- 3 pontos mecânicos em aberto: [`CANON_SKILLS_D142.md` §4](CANON_SKILLS_D142.md#4-pontos-mecânicos-em-aberto-aguardando-o-criador).
-- Implementação Godot + capturas reais nos dois modos (precisam de nova aprovação visual do criador).
+- Implementação Godot + capturas reais nos dois modos (precisam de nova aprovação visual do criador). *(Mecânica 100% fechada em 2026-12-01 — ver [`CANON_SKILLS_D142.md` §4](CANON_SKILLS_D142.md#4-decisões-mecânicas-fechadas-2026-12-01).)*

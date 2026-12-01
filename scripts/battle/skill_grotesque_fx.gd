@@ -665,7 +665,7 @@ const ALLY_CARD_SCALE := 0.72
 func unit_geom(u: BattleUnit) -> Dictionary:
 	if u.is_player:
 		var idx: int = hud.players.find(u)
-		var card: Rect2 = hud.status_rect(maxi(0, idx))
+		var card: Rect2 = hud.ally_rect(u) if u.is_soul else hud.status_rect(maxi(0, idx))
 		# Efeito centrado no cartão do herói, sem recorte ao cartão (D-137), porém 28% menor que em inimigos (criador 2026-11-28).
 		var ref := _enemy_reference()
 		var ak: float = float(ref.k) * ALLY_CARD_SCALE
@@ -751,7 +751,7 @@ func play_mazz_bite(caster: BattleUnit, target: BattleUnit) -> float:
 		var hit := qt >= HIT_MAZZ
 		var age := maxf(0.0, qt - HIT_MAZZ)
 		if t > 0.16 and age < 0.85:
-			var p := pow((qt - 0.16) / (HIT_MAZZ - 0.16), 1.8) if not hit else 1.0
+			var p := pow(maxf(0.0, qt - 0.16) / (HIT_MAZZ - 0.16), 1.8) if not hit else 1.0  # qt (12 FPS) pode ficar abaixo de 0,16: base negativa dava NaN
 			var a := minf(1.0, 0.35 + 0.65 * p) if not hit else maxf(0.0, 1.0 - age / 0.85)
 			var gap := (1.0 - p) * 52.0 if not hit else 0.0
 			_local(c, k)
@@ -2371,58 +2371,102 @@ func _play_stone_armor(user: BattleUnit, pal: Dictionary, is_zahav: bool) -> flo
 			_release_all([user]))
 
 
-## Geometria persistente de STURDY: no aliado, 100% dentro do cartão abaixo do Battle Log (0 px sobre o log, D-137).
+## Geometria persistente de STURDY num aliado: 100% dentro do cartão abaixo do Battle Log (0 px sobre o log,
+## D-137). Nos inimigos o STURDY é o contorno de pedra (draw_stone_outline, D-217).
 func sturdy_spot(u: BattleUnit) -> Dictionary:
-	var g := unit_geom(u)
-	if u.is_player:
-		var card: Rect2 = g.card
-		var log_bottom: float = hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE
-		var shift_x := 44.0 if u.sun_mark_hits > 0 else 22.0
-		var badge_pos := Vector2(card.end.x - shift_x, maxf(log_bottom + 12.0, card.position.y + minf(35.0, card.size.y * 0.66)))
-		return {"ally": true, "card": card, "badge": badge_pos, "r": 10.0 if u.sturdy_zahav else 8.5, "min_y": log_bottom + 2.0, "k": 1.0}
-	var k: float = g.k
-	var c: Vector2 = g.c
-	var w := float(g.h) * 0.62
-	var badge_y := maxf(STAGE_TOP * DESIGN_SCALE + 16.0, c.y - float(g.h) * 0.50)
-	return {"ally": false, "c": c, "w": w, "badge": Vector2(c.x + w * 0.52, badge_y), "r": (12.0 if u.sturdy_zahav else 10.0) * k, "min_y": STAGE_TOP * DESIGN_SCALE, "k": k}
+	var card: Rect2 = unit_geom(u).card
+	var log_bottom: float = hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE
+	var shift_x := 44.0 if u.sun_mark_hits > 0 else 22.0
+	var badge_pos := Vector2(card.end.x - shift_x, maxf(log_bottom + 12.0, card.position.y + minf(35.0, card.size.y * 0.66)))
+	return {"card": card, "badge": badge_pos, "r": 10.0 if u.sturdy_zahav else 8.5, "min_y": log_bottom + 2.0}
 
 
 func _draw_sturdies() -> void:
 	if hud == null or hud.get("players") == null:
 		return
+	# D-217: nos inimigos o STURDY é o contorno de pedra, que o HUD desenha junto da silhueta.
 	var f_idx := boil_index(time)
-	for list in [hud.players, hud.opponents]:
-		for u in list:
-			if not u.is_alive() or not u.has_status(&"sturdy"):
+	for u: BattleUnit in hud.players:
+		if not u.is_alive() or not u.has_status(&"sturdy"):
+			continue
+		var is_zahav: bool = u.sturdy_zahav
+		var pal := palette_for(&"stone", is_zahav)
+		var spot := sturdy_spot(u)
+		var pulse := float(_sturdy_pulse.get(u.id, 0.0))
+		var card: Rect2 = spot.card
+		var x0 := card.position.x
+		var y0 := maxf(float(spot.min_y), card.position.y)
+		var x1 := card.end.x
+		var y1 := card.end.y
+		var clen := 15.0 if is_zahav else 11.0
+		var corners: Array = [
+			PackedVector2Array([Vector2(x0, y0 + clen), Vector2(x0, y0), Vector2(x0 + clen, y0)]),
+			PackedVector2Array([Vector2(x1 - clen, y0), Vector2(x1, y0), Vector2(x1, y0 + clen)]),
+			PackedVector2Array([Vector2(x0, y1 - clen), Vector2(x0, y1), Vector2(x0 + clen, y1)]),
+			PackedVector2Array([Vector2(x1 - clen, y1), Vector2(x1, y1), Vector2(x1, y1 - clen)]),
+		]
+		for ci in corners.size():
+			draw_sketch_line(corners[ci], f_idx + ci * 11, pal.hi, 2.6 if is_zahav else 2.0, 0.9)
+			draw_sketch_line(corners[ci], f_idx + ci * 11 + 31, pal.accent, 1.3, 1.2)
+		_draw_sturdy_badge(spot.badge, float(spot.r), f_idx, pal, is_zahav, pulse)
+
+
+## D-217 (criador 2026-11-30): o STURDY de um inimigo é o contorno de pedra da própria figura, rabiscado
+## e animado, sem pedras nem escudo em volta. `canvas` é o HUD, para o contorno ficar sob menus e marcas e
+## acompanhar o bote; `art` é a caixa em que a silhueta acabou de ser desenhada (lógico).
+func draw_stone_outline(canvas: CanvasItem, unit: BattleUnit, texture: Texture2D, art: Rect2, alpha: float = 1.0) -> void:
+	if not unit.has_status(&"sturdy") or alpha <= 0.02:
+		return
+	var is_zahav := unit.sturdy_zahav
+	var pal := palette_for(&"stone", is_zahav)
+	# Segurar um COUNTER engrossa o contorno por um instante.
+	var pulse := float(_sturdy_pulse.get(unit.id, 0.0))
+	var f_idx := boil_index(time)
+	var outlines := silhouette_outlines(texture)
+	for n in outlines.size():
+		var shape := PackedVector2Array()
+		for p: Vector2 in outlines[n]:
+			shape.append(art.position + p * art.size)
+		shape.append(shape[0])
+		# Tremor e espessuras da prévia aprovada, em pixels de design (1,5 por unidade do HUD).
+		var hi: Color = pal.hi
+		var accent: Color = pal.accent
+		canvas.draw_polyline(_boiled(shape, f_idx + n * 5, 1.2), Color(hi, hi.a * 0.95 * alpha),
+				(2.2 + pulse * 1.4) / DESIGN_SCALE, false)
+		canvas.draw_polyline(_boiled(shape, f_idx + n * 5 + 31, 2.0), Color(accent, accent.a * 0.8 * alpha),
+				(1.2 + pulse) / DESIGN_SCALE, false)
+
+
+func _boiled(shape: PackedVector2Array, f_idx: int, jitter: float) -> PackedVector2Array:
+	var out := sketchy_pts(shape, f_idx, jitter / DESIGN_SCALE)
+	out[out.size() - 1] = out[0]  # o traço fecha onde começou
+	return out
+
+
+## textura -> contornos opacos em coordenadas 0..1 da arte.
+var _outline_cache: Dictionary = {}
+
+
+func silhouette_outlines(texture: Texture2D) -> Array:
+	if not _outline_cache.has(texture):
+		var image := texture.get_image()
+		var bits := BitMap.new()
+		bits.create_from_image_alpha(image, 0.5)
+		var size := Vector2(image.get_size())
+		var out: Array = []
+		for poly: PackedVector2Array in bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 1.6):
+			var box := Rect2(poly[0], Vector2.ZERO)
+			for p in poly:
+				box = box.expand(p)
+			# Ciscos soltos e a sombra solta de algumas artes não ganham contorno.
+			if box.get_area() < size.x * size.y * 0.004 or box.size.y < size.y * 0.06:
 				continue
-			var is_zahav: bool = u.sturdy_zahav
-			var pal := palette_for(&"stone", is_zahav)
-			var spot := sturdy_spot(u)
-			var pulse := float(_sturdy_pulse.get(u.id, 0.0))
-			if bool(spot.ally):
-				var card: Rect2 = spot.card
-				var x0 := card.position.x
-				var y0 := maxf(float(spot.min_y), card.position.y)
-				var x1 := card.end.x
-				var y1 := card.end.y
-				var clen := 15.0 if is_zahav else 11.0
-				var corners: Array = [
-					PackedVector2Array([Vector2(x0, y0 + clen), Vector2(x0, y0), Vector2(x0 + clen, y0)]),
-					PackedVector2Array([Vector2(x1 - clen, y0), Vector2(x1, y0), Vector2(x1, y0 + clen)]),
-					PackedVector2Array([Vector2(x0, y1 - clen), Vector2(x0, y1), Vector2(x0 + clen, y1)]),
-					PackedVector2Array([Vector2(x1 - clen, y1), Vector2(x1, y1), Vector2(x1, y1 - clen)]),
-				]
-				for ci in corners.size():
-					draw_sketch_line(corners[ci], f_idx + ci * 11, pal.hi, 2.6 if is_zahav else 2.0, 0.9)
-					draw_sketch_line(corners[ci], f_idx + ci * 11 + 31, pal.accent, 1.3, 1.2)
-				_draw_sturdy_badge(spot.badge, float(spot.r), f_idx, pal, is_zahav, pulse)
-			else:
-				var c: Vector2 = spot.c
-				var k: float = spot.k
-				var w: float = spot.w
-				_draw_rock_plate(c + Vector2(-w * 0.56, -6.0 * k), (14.0 if is_zahav else 11.0) * k, (24.0 if is_zahav else 18.0) * k, -0.22, 101, f_idx, pal, is_zahav)
-				_draw_rock_plate(c + Vector2(w * 0.56, -6.0 * k), (14.0 if is_zahav else 11.0) * k, (24.0 if is_zahav else 18.0) * k, 0.22, 137, f_idx, pal, is_zahav)
-				_draw_sturdy_badge(spot.badge, float(spot.r), f_idx, pal, is_zahav, pulse)
+			var normal := PackedVector2Array()
+			for p in poly:
+				normal.append(p / size)
+			out.append(normal)
+		_outline_cache[texture] = out
+	return _outline_cache[texture]
 
 
 ## Pulso de resistência de STURDY ao segurar um COUNTER sem ser interrompido (L1020-1045 do HTML canônico).

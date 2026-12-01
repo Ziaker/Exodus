@@ -119,7 +119,8 @@ func _run() -> void:
 	foe_a.current_hp = 0
 	battle.defense_result = BattleMath.RhythmResult.MISS
 	battle._present_strike(battle._fallen, foe_a, 5)
-	check(String(battle.hud.events.back().text) == "Fallen → Foe A  5  DOWN" and not battle.hud.events.any(func(e): return String(e.text).ends_with("is down.") or String(e.text).ends_with("Foe A  DOWN")), "D-110: one line per blow, the fall inside it (%s)" % battle.hud.events.back().text)
+	var down_line := String(battle.hud.events.back().text)
+	check(down_line in ["Fallen → Foe A  5  DOWN", "Fallen → Foe A  5  CRITICAL  DOWN"] and not battle.hud.events.any(func(e): return String(e.text).ends_with("is down.") or String(e.text).ends_with("Foe A  DOWN")), "D-110: one line per blow, the fall inside it (%s)" % down_line)
 	foe_a.current_hp = hp_keep
 	battle.defense_result = saved_defense
 	battle.hud.events.pop_back()

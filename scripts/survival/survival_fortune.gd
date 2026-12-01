@@ -5,6 +5,8 @@ extends RefCounted
 ## docs/plans/2026-11-28-survival-aleatoriedade-D143.md). O que depende da escolha do jogador
 ## (caminho/regra da descida, passos da lua, peregrino) é lido do estado da run.
 
+const GILDED_RULES := preload("res://scripts/survival/the_gilded_maw/rules.gd")
+
 # ------------------------------------------------------------------ 1 + 2: descida
 
 ## 1.2: os 4 caminhos.
@@ -40,10 +42,11 @@ const FAVOR_OFFER := 0.40       # 2.4
 
 # ------------------------------------------------------------------ 5: lua
 
-const MOON_STEPS := 16                                                   # 5.2
-const MOON_PHASES := ["NEW", "1/4", "HALF", "3/4", "FULL", "3/4", "HALF", "1/4"]  # 5.1
+## D-181 (criador 2026-11-28): 48 passos por fase (ciclo de 384) e 8 iluminações distintas.
+const MOON_STEPS := 48
+const MOON_PHASES := ["NEW", "1/4", "3/8", "HALF", "5/8", "3/4", "7/8", "FULL"]
 const MOON_NEW := 0
-const MOON_FULL := 4
+const MOON_FULL := 7
 const MOON_STAT := 0.10           # 5.3 / 5.4
 const MOON_FULL_CHASE := 8
 const MOON_NEW_CHASE := 4
@@ -62,7 +65,7 @@ const TREASURE_DEF_BONUS := 8
 
 # ------------------------------------------------------------------ 3: salas especiais
 
-const MIMIC_CHANCE := 0.10         # 3.5
+const MIMIC_CHANCE := 0.35         # D-181: era 0.10 na D-143 (3.5)
 const TRAPS_PER_STRATUM := 4       # 3.6
 const TRAP_HP_CUT := 0.10
 const TRAP_MACCA := 15
@@ -258,6 +261,8 @@ static func treasure_of(seed: int, stratum: int) -> String:
 
 
 static func is_treasure(seed: int, id: String) -> bool:
+	if SurvivalData.is_ghoul_id(id) or tag_of(id).begins_with("@post"):
+		return false
 	if id.is_empty() or id.contains("#") or id.contains("@"):
 		return false
 	var st := SurvivalStrata.stratum_of(id)
@@ -285,9 +290,9 @@ static func special_room_kind(seed: int, stratum: int) -> String:
 	return "challenge" if _rng(seed, stratum, 303).randf() < 0.5 else "vault"
 
 
-static func is_mimic(seed: int, stratum: int, chest_id: String) -> bool:
+static func is_mimic(seed: int, stratum: int, chest_id: String, authored: bool = false) -> bool:
 	var rng := _rng(seed, stratum, 311 + absi(chest_id.hash()) % 7919)
-	return rng.randf() < MIMIC_CHANCE
+	return rng.randf() < GILDED_RULES.mimic_chance(stratum, authored)
 
 
 static func trap_kind(seed: int, stratum: int, trap_id: String) -> String:
@@ -326,16 +331,27 @@ static func tag_of(id: String) -> String:
 ## Coloca na grade do estrato as salas especiais, armadilhas, mercador errante e o ponto do
 ## peregrino, em células livres e alcançáveis. `free` vem embaralhado pela semente.
 static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionary,
-		free: Array, occupied: Dictionary) -> Dictionary:
+		free: Array, occupied: Dictionary, authored_second := false, rooms: RefCounted = null) -> Dictionary:
 	var out := {"room": {}, "traps": [], "wanderer": {}, "pilgrim_cell": Vector2i(-1, -1)}
 	var max_d := 0
 	for v in dist.values():
 		max_d = maxi(max_d, int(v))
-	var take := func(accept: Callable) -> Vector2i:
+	# D-186: o que se usa com Z reserva o seu 3x3 de sala; a armadilha só ocupa a própria célula,
+	# que nenhum 3x3 pode incluir.
+	var take := func(accept: Callable, interactive := true) -> Vector2i:
 		for c in free:
 			var cell: Vector2i = c
 			if occupied.has(cell) or not accept.call(cell):
 				continue
+			if rooms != null:
+				if interactive:
+					if not rooms.fits(cell):
+						continue
+					rooms.claim(cell)
+				else:
+					if rooms.is_claimed(cell):
+						continue
+					rooms.block(cell)
 			occupied[cell] = true
 			return cell
 		return Vector2i(-1, -1)
@@ -353,7 +369,7 @@ static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionar
 		var open := 0
 		for d in SurvivalProps.DIRS:
 			var n: Vector2i = c + d
-			if SurvivalStrata.is_floor(rows, n) and SurvivalStrata.edge_is_open(c, n, stratum):
+			if SurvivalStrata.is_floor(rows, n) and SurvivalStrata.edge_is_open(c, n, stratum, authored_second):
 				open += 1
 		if open != 2:
 			return false
@@ -363,7 +379,7 @@ static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionar
 				return false
 		return true
 	for i in TRAPS_PER_STRATUM:
-		var tcell: Vector2i = take.call(corridor)
+		var tcell: Vector2i = take.call(corridor, false)
 		if tcell == Vector2i(-1, -1):
 			break
 		var tid := "s%d_t%d" % [stratum, i]

@@ -89,7 +89,8 @@ static func of(u: BattleUnit) -> Array[Dictionary]:
 	if u.has_status(&"break") or u.has_status(&"berserk"):
 		_add(list, "break", "DEF-", "D-", Kind.DEBUFF)
 	if u.has_status(&"slow"):
-		_add(list, "slow", "SLOW", "S-", Kind.DEBUFF)
+		# D-210: o SLOW do AK (o da água) tem a gravura de ondas; os outros, a ampulheta.
+		_add(list, "slow_water" if u.slow_ends_round else "slow", "SLOW", "S-", Kind.DEBUFF)
 	if not u.atk_stages.is_empty():
 		_add(list, "atk_up", "ATK+", "A+", Kind.BUFF, u.atk_stages.size())
 	if not u.mak_stages.is_empty():
@@ -119,6 +120,13 @@ static func of(u: BattleUnit) -> Array[Dictionary]:
 		_add(list, "regen", "REGEN", "REG", Kind.BUFF, maxi(u.regen_rounds, u.mends.size()))
 	if u.next_attack_high_speed:
 		_add(list, "high_speed", "FAST", "FST", Kind.BUFF)
+	# D-210: as marcas das magias do Anpu moram na mesma fileira das outras.
+	if u.is_silenced():
+		_add(list, "silence", "SILENCE", "SIL", Kind.STATUS)
+	if u.venom_stacks > 0:
+		_add(list, "venom", "VENOM", "VNM", Kind.STATUS, u.venom_stacks)
+	if u.has_status(&"mekhat"):
+		_add(list, "mekhat", "MEKHAT", "MKT", Kind.BUFF)
 	var out: Array[Dictionary] = []
 	out.assign(list)
 	return out

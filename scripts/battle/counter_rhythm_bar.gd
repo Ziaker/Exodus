@@ -16,14 +16,24 @@ const POINT_COLOR := Color("80df9c")
 ## "panel": the two rails inside the reacting hero's status panel.
 ## "enemy": the two rails over the counter-attacking enemy's column.
 var style := "panel"
+var visual_style: StringName = &""
 var red_rect := Rect2()
 var white_rect := Rect2()
 var white_duration := 1.0
 var red_duration := 1.0
 var white_half := BattleMath.POINT_HALF_WIDTH
 var red_half := BattleMath.POINT_HALF_WIDTH
+var white_blast_half := BattleMath.BEAM_HALF_WIDTH
+var red_blast_half := BattleMath.BEAM_HALF_WIDTH
+var white_ptr_px: int = BattleMath.DEFAULT_POINTER_PX
+var red_ptr_px: int = BattleMath.DEFAULT_POINTER_PX
+var wide_clash_enabled := true
+var cross_marker_enabled := true
+var slow_mo_enabled := true
+var clash_gap := BattleMath.WIDE_INTERRUPT_GAP
 var ai_press_time := 0.5
 var elapsed := 0.0
+var _anim_elapsed := 0.0
 var running := false
 var white_stop := -1.0
 var red_stop := -1.0
@@ -40,17 +50,45 @@ func _ready() -> void:
 	hide()
 
 
+func _white_ptr_half() -> float:
+	var w := maxf(1.0, white_rect.size.x - (2.0 if style == "panel" else 0.0))
+	return BattleMath.pointer_half_width(float(white_ptr_px), w)
+
+
+func _red_ptr_half() -> float:
+	var w := maxf(1.0, red_rect.size.x - (2.0 if style == "panel" else 0.0))
+	return BattleMath.pointer_half_width(float(red_ptr_px), w)
+
+
+func _recompute_clash_gap() -> void:
+	clash_gap = BattleMath.counter_clash_gap(_white_ptr_half(), _red_ptr_half(), wide_clash_enabled)
+
+
 func start(kind: String, top: Rect2, bottom: Rect2, white_seconds: float, red_seconds: float,
-		white_point_half: float, red_point_half: float, ai_time: float) -> void:
+		white_point_half: float, red_point_half: float, ai_time: float,
+		opts: Dictionary = {}) -> void:
 	style = kind
 	red_rect = top
 	white_rect = bottom
 	white_duration = maxf(0.05, white_seconds)
 	red_duration = maxf(0.05, red_seconds)
-	white_half = clampf(white_point_half, BattleMath.POINT_MIN_HALF_WIDTH, BattleMath.POINT_MAX_HALF_WIDTH)
-	red_half = clampf(red_point_half, BattleMath.POINT_MIN_HALF_WIDTH, BattleMath.POINT_MAX_HALF_WIDTH)
+	white_half = clampf(white_point_half, BattleMath.POINT_MIN_HALF_WIDTH * 0.5, BattleMath.BEAM_HALF_WIDTH * 0.9)
+	red_half = clampf(red_point_half, BattleMath.POINT_MIN_HALF_WIDTH * 0.5, BattleMath.BEAM_HALF_WIDTH * 0.9)
+	white_blast_half = clampf(float(opts.get("white_blast_half", BattleMath.BEAM_HALF_WIDTH)),
+		maxf(BattleMath.BLAST_MIN_HALF_WIDTH, white_half + 0.015), BattleMath.BLAST_MAX_HALF_WIDTH)
+	red_blast_half = clampf(float(opts.get("red_blast_half", BattleMath.BEAM_HALF_WIDTH)),
+		maxf(BattleMath.BLAST_MIN_HALF_WIDTH, red_half + 0.015), BattleMath.BLAST_MAX_HALF_WIDTH)
+	white_ptr_px = clampi(int(opts.get("white_ptr_px", BattleMath.DEFAULT_POINTER_PX)),
+		BattleMath.MIN_POINTER_PX, BattleMath.MAX_POINTER_PX)
+	red_ptr_px = clampi(int(opts.get("red_ptr_px", BattleMath.DEFAULT_POINTER_PX)),
+		BattleMath.MIN_POINTER_PX, BattleMath.MAX_POINTER_PX)
+	wide_clash_enabled = bool(opts.get("wide_clash", GameSettings.counter_option("counter_wide_clash")))
+	cross_marker_enabled = bool(opts.get("cross_marker", GameSettings.counter_option("counter_cross_marker")))
+	slow_mo_enabled = bool(opts.get("slow_mo", GameSettings.counter_option("counter_slow_mo")))
+	_recompute_clash_gap()
 	ai_press_time = clampf(ai_time, 0.0, red_duration)
 	elapsed = 0.0
+	_anim_elapsed = 0.0
 	white_stop = -1.0
 	red_stop = -1.0
 	white_result = BattleMath.RhythmResult.MISS
@@ -85,12 +123,20 @@ func both_moving() -> bool:
 	return white_moving() and red_moving()
 
 
+func in_slow_mo() -> bool:
+	return slow_mo_enabled and both_moving() and absf(white_position() - red_position()) <= BattleMath.COUNTER_SLOWMO_RANGE
+
+
+func is_aligned_now() -> bool:
+	return both_moving() and BattleMath.pointers_aligned(white_position(), red_position(), clash_gap)
+
+
 ## The player's Z / Enter / click.
 func press_player() -> void:
 	if not white_moving(): return
-	white_perfect = both_moving() and BattleMath.pointers_aligned(white_position(), red_position())
+	white_perfect = both_moving() and BattleMath.pointers_aligned(white_position(), red_position(), clash_gap)
 	white_stop = white_position()
-	white_result = BattleMath.rhythm_zone(white_stop, white_half)
+	white_result = BattleMath.rhythm_zone(white_stop, white_half, white_blast_half, _white_ptr_half())
 	if white_perfect:
 		# A perfect press interrupts the other side at once: its pointer freezes.
 		red_stop = red_position()
@@ -99,9 +145,9 @@ func press_player() -> void:
 
 func _press_ai() -> void:
 	if not red_moving(): return
-	red_perfect = both_moving() and BattleMath.pointers_aligned(white_position(), red_position())
+	red_perfect = both_moving() and BattleMath.pointers_aligned(white_position(), red_position(), clash_gap)
 	red_stop = red_position()
-	red_result = BattleMath.rhythm_zone(red_stop, red_half)
+	red_result = BattleMath.rhythm_zone(red_stop, red_half, red_blast_half, _red_ptr_half())
 	if red_perfect:
 		white_stop = white_position()
 	_check_done()
@@ -109,7 +155,9 @@ func _press_ai() -> void:
 
 func _process(delta: float) -> void:
 	if not running: return
-	elapsed += delta
+	_anim_elapsed += delta
+	var eff_delta := delta * (BattleMath.COUNTER_SLOWMO_SCALE if in_slow_mo() else 1.0)
+	elapsed += eff_delta
 	if red_stop < 0.0 and elapsed >= ai_press_time:
 		# Evaluate the AI press at its own moment, not at the end of a long frame.
 		var now := elapsed
@@ -152,37 +200,52 @@ func _emit() -> void:
 
 func _draw() -> void:
 	if not running: return
-	_rail(red_rect, red_half, red_position(), RED_POINTER)
-	_rail(white_rect, white_half, white_position(), WHITE_POINTER)
-
-
-func _rail(r: Rect2, half: float, at: float, pointer: Color) -> void:
-	var beam := BattleMath.BEAM_HALF_WIDTH
-	var spans: Array[Vector2] = [Vector2(0.5 - beam, 0.5 - half), Vector2(0.5 - half, 0.5 + half), Vector2(0.5 + half, 0.5 + beam)]
-	if style == "panel":
-		# Same look as the defense rail (.defense-rail in the HTML lab).
-		draw_rect(r, Color("100a0d"))
-		draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(1, 1, 1, 0.72), false, 1)
-		var inner := r.size.x - 2.0
-		_track(Rect2(r.position + Vector2(1, 3), Vector2(inner, 4)), Color(1, 1, 1, 0.7))
-		for i in 3:
-			draw_rect(Rect2(r.position + Vector2(1 + inner * spans[i].x, 4), Vector2(inner * (spans[i].y - spans[i].x), 2)), POINT_COLOR if i == 1 else BEAM_COLOR)
-		_cursor(Rect2(r.position + Vector2(1 + inner * at - 1, -1), Vector2(2, 12)), pointer)
-	else:
-		# Same look as the attack rail (.attack-rail in the HTML lab).
-		var w := r.size.x
-		draw_rect(Rect2(r.position + Vector2(0, 5), Vector2(w, 5)), Color("111111", 0.6))
-		_track(Rect2(r.position + Vector2(0, 4), Vector2(w, 5)), Color(1, 1, 1, 0.65))
-		for i in 3:
-			draw_rect(Rect2(r.position + Vector2(w * spans[i].x, 5), Vector2(w * (spans[i].y - spans[i].x), 3)), POINT_COLOR if i == 1 else BEAM_COLOR)
-		_cursor(Rect2(r.position + Vector2(w * at - 1, 0), Vector2(2, 13)), pointer)
-
-
-func _track(r: Rect2, border: Color) -> void:
-	draw_rect(r, Color(0, 0, 0, 0.7))
-	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), border, false, 1)
-
-
-func _cursor(r: Rect2, color: Color) -> void:
-	draw_rect(r.grow(1), Color(color, 0.3))
-	draw_rect(r, color)
+	var chosen_style := visual_style if visual_style != &"" else GameSettings.rhythm_style()
+	var w_pos := white_position()
+	var r_pos := red_position()
+	var red_frozen: Array[Dictionary] = []
+	if red_stop >= 0.0:
+		red_frozen.append({"pos": red_stop, "result": red_result})
+	var white_frozen: Array[Dictionary] = []
+	if white_stop >= 0.0:
+		white_frozen.append({"pos": white_stop, "result": white_result})
+	RhythmVisuals.draw_rail(self, red_rect, {
+		"style": chosen_style,
+		"mode": "counter_enemy",
+		"marks": [0.5],
+		"point_half": red_half,
+		"blast_half": red_blast_half,
+		"ptr_half": _red_ptr_half(),
+		"ptr_px": red_ptr_px,
+		"progress": r_pos,
+		"elapsed": _anim_elapsed,
+		"frozen_marks": red_frozen,
+		"is_enemy": true,
+		"accent_color": RED_POINTER,
+		"show_pointer": red_stop < 0.0,
+	})
+	RhythmVisuals.draw_rail(self, white_rect, {
+		"style": chosen_style,
+		"mode": "counter_hero",
+		"marks": [0.5],
+		"point_half": white_half,
+		"blast_half": white_blast_half,
+		"ptr_half": _white_ptr_half(),
+		"ptr_px": white_ptr_px,
+		"progress": w_pos,
+		"elapsed": _anim_elapsed,
+		"frozen_marks": white_frozen,
+		"is_enemy": false,
+		"accent_color": WHITE_POINTER,
+		"show_pointer": white_stop < 0.0,
+	})
+	RhythmVisuals.draw_counter_bridge(self, red_rect, white_rect, {
+		"style": chosen_style,
+		"cross_marker": cross_marker_enabled,
+		"in_slow_mo": in_slow_mo(),
+		"aligned": is_aligned_now(),
+		"x_cross": BattleMath.counter_crossing_fraction(white_duration, red_duration),
+		"red_pos": r_pos,
+		"white_pos": w_pos,
+		"elapsed": _anim_elapsed,
+	})
