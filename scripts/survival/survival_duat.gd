@@ -305,13 +305,14 @@ func open(unit: BattleUnit) -> bool:
 	return false
 
 
-## Anpu em AUTO: MUT (o de maior SP), depois HETEM SEK com HP ou EN abaixo da metade (a alma mais
-## fraca; o jogador escolhe o status), depois IMIUT (a mais forte). Devolve true se agiu.
-func auto_action(unit: BattleUnit) -> bool:
-	if unit.is_silenced() or not unit.is_alive():
+## Anpu em AUTO: respeita o perfil tático (D-224). MUT nunca roda em SPARE/HEAL/DEFEND;
+## IMIUT só em perfis ofensivos/equilibrados/suporte. Devolve true se agiu.
+func auto_action(unit: BattleUnit, profile: String = AllyAI.BALANCED) -> bool:
+	if unit.is_silenced() or not unit.is_alive() or profile == AllyAI.SPARE:
 		return false
 	var acts := unit.acts_available
-	if acts >= MUT_ACTS:
+	var allow_offense := profile in [AllyAI.BALANCED, AllyAI.ATTACK, AllyAI.SUPPORT]
+	if allow_offense and acts >= MUT_ACTS:
 		var best: BattleUnit = null
 		for foe: BattleUnit in battle.hud.opponents:
 			if mut_eligible(foe) and (best == null or foe.current_sp > best.current_sp):
@@ -326,7 +327,7 @@ func auto_action(unit: BattleUnit) -> bool:
 	if acts >= HETEM_ACTS and low:
 		await hetem(unit, _by_sp(souls, false))
 		return true
-	if acts >= IMIUT_ACTS and unit.current_en >= IMIUT_EN and summons().size() < MAX_SUMMONS:
+	if allow_offense and acts >= IMIUT_ACTS and unit.current_en >= IMIUT_EN and summons().size() < MAX_SUMMONS:
 		await imiut(unit, _by_sp(souls, true))
 		return true
 	return false

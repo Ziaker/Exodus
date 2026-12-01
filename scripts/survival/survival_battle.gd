@@ -40,8 +40,9 @@ var _members: Array[BattleUnit] = []
 var _member_uid: Dictionary = {}
 ## D-205: atributos que cada Fallen aliado absorveu nesta luta (unit.id -> {atributo: pontos}).
 var _ally_absorbed: Dictionary = {}
-## D-111: aliados em AUTO (unit.id -> true): a IA dos inimigos age por eles, sem barra e sem reação.
+## D-111 / D-224: aliados em AUTO (unit.id -> true) e seu perfil tático (unit.id -> profile).
 var _auto: Dictionary = {}
+var _profiles: Dictionary = {}
 ## D-111: ficha de cada inimigo ao começar a luta (a oferta ao vencer entra "igual ao inimigo").
 var _foe_base: Dictionary = {}
 ## D-111: luta-teste de um encontro do mapa (sem absorção e sem morte de verdade).
@@ -154,6 +155,7 @@ func _install_necropole_stage() -> void:
 
 
 func _exit_tree() -> void:
+	BattleUnit.enemy_hp_floor = 0
 	SkillBook.clear_survival_upgrades()
 
 
@@ -194,6 +196,7 @@ func _create_units() -> void:
 	_members.clear()
 	_member_uid.clear()
 	_auto.clear()
+	_profiles.clear()
 	_saved_pp.clear()
 	_foe_base.clear()
 	var slot := 0
@@ -203,8 +206,10 @@ func _create_units() -> void:
 		var u := _unit_from_member(m, slot, s)
 		_members.append(u)
 		_member_uid[u.id] = String(m.uid)
-		if bool(m.get("auto", false)):
+		var prof := AllyAI.profile_of(m)
+		if AllyAI.is_auto(prof):
 			_auto[u.id] = true
+			_profiles[u.id] = prof
 		slot += 1
 	_ally = _members[0] if not _members.is_empty() else null
 	var duel_state: Dictionary = s.get("duel", {})
@@ -1752,8 +1757,8 @@ func _unit_from_member(m: Dictionary, slot: int, s: Dictionary) -> BattleUnit:
 			pp += 2
 		u.start_praying(clampi(pp, 0, PrayerBook.MAX_PP))
 		u.set_meta("spells", (m.get("spells", []) as Array).duplicate())
-		# Em AUTO a IA dos inimigos ganha PP com PRAY (em MANUAL, PRAY é o comando do herói).
-		if bool(m.get("auto", false)):
+		# Em AUTO a IA ganha PP com PRAY (em MANUAL, PRAY é o comando do herói).
+		if AllyAI.is_auto(AllyAI.profile_of(m)):
 			_add_auto_prayers(u, skills)
 	else:
 		u.current_en = clampi(int(m.get("en", st.max_en)), 0, st.max_en)
@@ -1826,13 +1831,23 @@ func temperament_of(unit: BattleUnit) -> String:
 	return SurvivalStrata.temperament(encounter_instance if _sanctuary_twins else String(unit.kind))
 
 
-# ---- AUTO: a IA dos inimigos joga pelo aliado (sem barra, sem reação)
+# ---- AUTO: perfis táticos de IA aliada (D-111 / D-224; sem barra, sem reação)
+
+func profile_of_unit(unit: BattleUnit) -> String:
+	if unit == null:
+		return AllyAI.MANUAL
+	if _profiles.has(unit.id):
+		return String(_profiles[unit.id])
+	if _auto.has(unit.id):
+		return AllyAI.BALANCED
+	return AllyAI.MANUAL
+
 
 func is_auto(unit: BattleUnit) -> bool:
-	return unit != null and _auto.has(unit.id)
+	return unit != null and (_auto.has(unit.id) or AllyAI.is_auto(profile_of_unit(unit)))
 
 
-## Aliado em AUTO não escolhe alvo de buff: continua valendo no próprio usuário.
+## Aliado em AUTO só direciona buff para aliado quando AllyAI informa o alvo explicitamente.
 func _chooses_buff_ally(unit: BattleUnit) -> bool:
 	return super._chooses_buff_ally(unit) and not is_auto(unit)
 
@@ -1844,42 +1859,74 @@ func _player_turn(unit: BattleUnit) -> void:
 	await super._player_turn(unit)
 
 
-## Mesma regra de escolha dos inimigos (temperamento, rezas), mirando o lado inimigo.
+## D-224: turno do aliado em AUTO guiado pelo perfil tático (ou fallback do temperamento em BALANCED).
 func _auto_turn(unit: BattleUnit) -> void:
 	_turn_passed = false
 	active_actor = unit
 	action_attacker = unit
 	action_defender = null
 	_clear_roles()
-	_append_log("%s (AUTO): %d acts available." % [unit.display_name, unit.acts_available])
-	_event("%s's turn (AUTO)." % short_name(unit))
+	var profile := profile_of_unit(unit)
+	_append_log("%s (AUTO) [%s]: %d acts available." % [unit.display_name, AllyAI.short_label(profile), unit.acts_available])
+	_event("%s's turn (AUTO: %s)." % [short_name(unit), AllyAI.short_label(profile)])
 	_refresh_all()
 	_auto_actor = unit
 	var guard := 0
+	var defended_this_turn := false
 	while unit.is_alive() and not state.is_over() and unit.acts_available > 0 and guard < 8:
 		guard += 1
-		if SurvivalDuat.is_anpu(unit) and await duat.auto_action(unit):
+		BattleUnit.enemy_hp_floor = 1 if profile == AllyAI.SPARE else 0
+		if SurvivalDuat.is_anpu(unit) and await duat.auto_action(unit, profile):
+			BattleUnit.enemy_hp_floor = 0
 			if not is_inside_tree():
 				return
 			await _pause_result()
 			if not is_inside_tree():
 				return
 			continue
-		var skill := temperament_pick(unit, mini(2, unit.acts_available))
-		if unit.is_soul and skill in [&"flee", &"rest"]:
-			_execute_rest(unit, false)
-			waiting_players[unit.id] = true
-			break
-		var detail := {} if skill == &"" else {"skill": skill, "extra": 0}
-		var target: BattleUnit = null
-		if skill == &"" or String(SkillBook.def(skill).get("kind", "")) == "strike":
-			target = _auto_target(unit)
-			if target == null:
+		var act := AllyAI.choose_action(profile, unit, hud.players, hud.opponents, temperament_of(unit), defended_this_turn, unit.is_silenced())
+		var act_kind := String(act.get("kind", "fallback"))
+		if act_kind == "fallback":
+			var skill := temperament_pick(unit, mini(2, unit.acts_available))
+			if unit.is_soul and skill in [&"flee", &"rest"]:
+				BattleUnit.enemy_hp_floor = 0
+				_execute_rest(unit, false)
+				waiting_players[unit.id] = true
 				break
-		var done: bool = await _execute_command(unit, FIGHT, false, false, detail, target)
+			var detail := {} if skill == &"" else {"skill": skill, "extra": 0}
+			var target: BattleUnit = null
+			if skill == &"" or String(SkillBook.def(skill).get("kind", "")) == "strike":
+				target = _auto_target(unit)
+				if target == null:
+					BattleUnit.enemy_hp_floor = 0
+					break
+			var done_fb: bool = await _execute_command(unit, FIGHT, false, false, detail, target)
+			BattleUnit.enemy_hp_floor = 0
+			if not is_inside_tree():
+				return
+			if not done_fb:
+				break
+			await _pause_result()
+			if not is_inside_tree():
+				return
+			if unit.is_soul:
+				waiting_players[unit.id] = true  # D-204: uma ação por round
+				break
+			continue
+		var done: bool = await _run_auto_action(unit, act)
+		BattleUnit.enemy_hp_floor = 0
 		if not is_inside_tree():
 			return
 		if not done:
+			break
+		if act_kind == "defend":
+			defended_this_turn = true
+		if act_kind == "pass" or act_kind == "rest":
+			await _pause_result()
+			if not is_inside_tree():
+				return
+			if unit.is_soul:
+				waiting_players[unit.id] = true
 			break
 		await _pause_result()
 		if not is_inside_tree():
@@ -1887,8 +1934,52 @@ func _auto_turn(unit: BattleUnit) -> void:
 		if unit.is_soul:
 			waiting_players[unit.id] = true  # D-204: uma ação por round
 			break
+	BattleUnit.enemy_hp_floor = 0
 	_auto_actor = null
 	_refresh_all()
+
+
+func _run_auto_action(unit: BattleUnit, act: Dictionary) -> bool:
+	match String(act.get("kind", "")):
+		"pass":
+			if unit.is_soul:
+				return _execute_rest(unit, false)
+			return _execute_pass(unit)
+		"rest":
+			return _execute_rest(unit, false)
+		"defend":
+			return await _execute_command(unit, "DEFEND", false, false)
+		"attack":
+			var target: BattleUnit = act.get("target")
+			if target == null:
+				target = _auto_target(unit)
+			if target == null:
+				return false
+			return await _execute_command(unit, FIGHT, false, false, {}, target)
+		"skill":
+			var skill: StringName = act.skill
+			var detail := {"skill": skill, "extra": 0}
+			if act.has("ally") and act.get("ally") != null:
+				detail["ally"] = act.get("ally")
+			if act.has("second") and act.get("second") != null:
+				detail["second"] = act.get("second")
+			var sk_target: BattleUnit = act.get("target")
+			return await _execute_command(unit, FIGHT, false, false, detail, sk_target)
+		"prayer":
+			var pid: StringName = act.pray
+			if pid == PrayerBook.PRAY:
+				return await _execute_command(unit, "PRAY", false, false, {"pray": PrayerBook.PRAY})
+			var pp_cost := 0 if PrayerBook.uses_en(pid, unit) else PrayerBook.base_cost(pid)
+			if pp_cost > 0:
+				if unit.current_pp < pp_cost:
+					return false
+				unit.change_pp(-pp_cost)
+			var pr_target: BattleUnit = act.get("target")
+			if pr_target == null:
+				pr_target = unit
+			var pr_detail := {"pray": pid, "target": pr_target, "extra": 0, "paid": pp_cost, "owed": 0}
+			return await _execute_command(unit, "PRAY", false, false, pr_detail)
+	return false
 
 
 ## Alvo da IA do aliado: TAUNT primeiro; HUNTER persegue o inimigo com menos HP; os outros, o de mais SP.
@@ -1950,6 +2041,13 @@ func _enemy_counter_roll(enemy: BattleUnit) -> bool:
 	if _auto_actor != null:
 		return false
 	return super._enemy_counter_roll(enemy)
+
+
+## Ra'am de um aliado em AUTO também não abre contra-ataque em barra dupla.
+func _enemy_raam_counter_roll(enemy: BattleUnit) -> bool:
+	if _auto_actor != null:
+		return false
+	return super._enemy_raam_counter_roll(enemy)
 
 
 ## Aliado em AUTO nunca reage.
@@ -2104,7 +2202,7 @@ func soul_refuses(soul: BattleUnit) -> void:
 func join_soul(soul: BattleUnit, owner: BattleUnit) -> void:
 	state.join_now(soul)
 	if is_auto(owner):
-		_apply_auto(soul, true)
+		_apply_profile(soul, profile_of_unit(owner))
 	soul.damaged.connect(_on_soul_damaged.bind(soul))
 	_refresh_all()
 
@@ -2168,26 +2266,59 @@ func party_rows() -> Array[Dictionary]:
 
 
 func set_member_auto(uid: String, on: bool) -> void:
-	SurvivalState.update_member(uid, {"auto": on})
+	if on:
+		var m := SurvivalState.find_member(uid)
+		set_member_profile(uid, AllyAI.last_auto_of(m))
+	else:
+		set_member_profile(uid, AllyAI.MANUAL)
+
+
+func set_member_profile(uid: String, profile: String) -> void:
+	var prof := profile if AllyAI.is_valid(profile) else AllyAI.MANUAL
+	var on := AllyAI.is_auto(prof)
+	var changes := {"auto": on, "ai_profile": prof}
+	if on:
+		changes["last_auto_profile"] = prof
+	SurvivalState.update_member(uid, changes)
 	for u in _members:
 		if String(_member_uid.get(u.id, "")) != uid:
 			continue
-		_apply_auto(u, on)
-		# D-204: as almas seguem o modo do Anpu.
+		_apply_profile(u, prof)
+		# D-204: as almas seguem o modo e perfil do Anpu.
 		for soul in duat.summons():
 			if soul.get_meta("owner", &"") == u.id:
-				_apply_auto(soul, on)
+				_apply_profile(soul, prof)
 	if _party_panel != null:
 		_party_panel.queue_redraw()
+
+
+func cycle_member_profile(uid: String, delta: int = 1) -> void:
+	var m := SurvivalState.find_member(uid)
+	if m.is_empty():
+		return
+	set_member_profile(uid, AllyAI.next_profile(AllyAI.profile_of(m), delta))
+
+
+func _apply_profile(u: BattleUnit, profile: String) -> void:
+	var prof := profile if AllyAI.is_valid(profile) else AllyAI.MANUAL
+	if AllyAI.is_auto(prof):
+		_profiles[u.id] = prof
+		_apply_auto(u, true)
+	else:
+		_profiles.erase(u.id)
+		_apply_auto(u, false)
 
 
 func _apply_auto(u: BattleUnit, on: bool) -> void:
 	if on:
 		_auto[u.id] = true
+		if not _profiles.has(u.id):
+			_profiles[u.id] = AllyAI.BALANCED
 		if u.prays and not u.has_meta("auto_added"):
 			_add_auto_prayers(u, u.skills)
 	else:
 		_auto.erase(u.id)
+		_profiles.erase(u.id)
 		if u.prays:
 			for sk in u.get_meta("auto_added", []):
 				u.skills.erase(sk)
@@ -2203,13 +2334,19 @@ func overlay_key(keycode: int) -> void:
 	if not party_open:
 		return
 	var rows := party_rows()
+	var row: Dictionary = rows[clampi(party_index, 0, rows.size() - 1)]
 	match keycode:
-		KEY_UP, KEY_LEFT:
+		KEY_UP:
 			party_index = posmod(party_index - 1, rows.size())
-		KEY_DOWN, KEY_RIGHT:
+		KEY_DOWN:
 			party_index = posmod(party_index + 1, rows.size())
+		KEY_LEFT:
+			if not String(row.uid).is_empty():
+				cycle_member_profile(String(row.uid), -1)
+		KEY_RIGHT:
+			if not String(row.uid).is_empty():
+				cycle_member_profile(String(row.uid), 1)
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			var row: Dictionary = rows[clampi(party_index, 0, rows.size() - 1)]
 			if not String(row.uid).is_empty():
 				set_member_auto(String(row.uid), not bool((row.member as Dictionary).get("auto", false)))
 		KEY_X, KEY_ESCAPE:
@@ -2219,7 +2356,7 @@ func overlay_key(keycode: int) -> void:
 		_party_panel.queue_redraw()
 
 
-const PARTY_BOUNDS := Rect2(72, 70, 400, 210)
+const PARTY_BOUNDS := Rect2(72, 62, 400, 224)
 
 
 func _draw_party() -> void:
@@ -2233,6 +2370,8 @@ func _draw_party() -> void:
 	var regular: Font = hud.ui_font
 	_draw_centered(_party_panel, bold, "PARTY", b.get_center().x, b.position.y + 18, 12, Color("f5e08e"))
 	var rows := party_rows()
+	var selected_desc := ""
+	var selected_color := Color("f7f3ed")
 	for i in rows.size():
 		var row: Dictionary = rows[i]
 		var y := b.position.y + 30 + i * 34
@@ -2252,11 +2391,17 @@ func _draw_party() -> void:
 			line = "DOWN — revive with HEAL at the sanctuary"
 		_party_panel.draw_string(regular, Vector2(b.position.x + 26, y + 26), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f7f3ed"))
 		if not String(row.uid).is_empty():
-			var auto_on := bool((row.member as Dictionary).get("auto", false))
-			var tag := "AUTO" if auto_on else "MANUAL"
+			var prof := AllyAI.profile_of(row.member as Dictionary)
+			var tag := ("< %s >" % AllyAI.short_label(prof)) if active else AllyAI.short_label(prof)
+			var pcol := AllyAI.color(prof)
 			var w := bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			_party_panel.draw_string(bold, Vector2(b.end.x - 16 - w, y + 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
-					Color("7fd4ff") if auto_on else Color("81e6a8"))
+			_party_panel.draw_string(bold, Vector2(b.end.x - 16 - w, y + 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, pcol)
+			if active:
+				selected_desc = "%s: %s" % [AllyAI.label(prof), AllyAI.description(prof)]
+				selected_color = pcol
+	if not selected_desc.is_empty():
+		_party_panel.draw_string(regular, Vector2(b.position.x + 14, b.end.y - 44), selected_desc,
+				HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 28, 9, selected_color)
 	var s := SurvivalState.data()
 	var bag: Array[String] = []
 	for id in SurvivalState.ITEM_KEYS:
@@ -2264,7 +2409,7 @@ func _draw_party() -> void:
 			bag.append("%s x%d" % [String(SurvivalData.shop_item(id).name), int(s.get(id, 0))])
 	_party_panel.draw_string(regular, Vector2(b.position.x + 14, b.end.y - 26), "BAG: " + (", ".join(bag) if not bag.is_empty() else "empty"),
 			HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 28, 9, Color("f5e08e"))
-	_draw_centered(_party_panel, bold, "Up/Down: select   Z: MANUAL / AUTO   X: close", b.get_center().x, b.end.y - 9, 9, Color("f7f3ed"))
+	_draw_centered(_party_panel, bold, "Up/Down: select   Left/Right: AI profile   Z: MANUAL/AUTO   X: close", b.get_center().x, b.end.y - 9, 9, Color("f7f3ed"))
 
 
 # ---- Fim da luta: aliados, crescimento e oferta ao vencer

@@ -4446,7 +4446,7 @@ static var _menu_memory := {}
 func _menu_hint() -> String:
 	if menu_tab == 1:
 		return "Up/Down: spell   Z: cast   X: close"
-	return "Left/Right: tab   Z: MANUAL/AUTO or use item   X / C: close"
+	return "Left/Right: tab   Z: cycle AI profile or use item   X / C: close"
 
 
 ## D-185: posição (entre as unidades do menu) de quem mais precisa de "hp", "en" ou "full":
@@ -4545,9 +4545,14 @@ func confirm_menu() -> void:
 		if String(row.uid).is_empty():
 			menu_feedback = "%s is always under your command." % SurvivalState.hero_name()
 		else:
-			var on := not bool(row.member.get("auto", false))
-			SurvivalState.update_member(String(row.uid), {"auto": on})
-			menu_feedback = "%s: %s" % [String(row.name), "AUTO" if on else "MANUAL"]
+			var cur := AllyAI.profile_of(row.member)
+			var next_p := AllyAI.next_profile(cur, 1)
+			var on := AllyAI.is_auto(next_p)
+			var changes := {"auto": on, "ai_profile": next_p}
+			if on:
+				changes["last_auto_profile"] = next_p
+			SurvivalState.update_member(String(row.uid), changes)
+			menu_feedback = "%s: %s — %s" % [String(row.name), AllyAI.label(next_p), AllyAI.description(next_p)]
 	elif int(row.count) <= 0:
 		menu_feedback = "No %s in the bag." % String(row.name)
 	else:
@@ -4667,8 +4672,8 @@ func _draw_menu() -> void:
 					SurvivalState.member_hp(m), st.max_hp,
 					("PP %d/%d" % [int(m.get("pp", 0)), PrayerBook.MAX_PP]) if SurvivalAllies.prays(m) else ("EN %d/%d" % [int(m.get("en", 0)), st.max_en]),
 					st.sp_value()]
-				var auto_on := bool(m.get("auto", false))
-				_text(bold_font(), "AUTO" if auto_on else "MANUAL", b.end.x - 20, y + 1, 11, BLUE_INK if auto_on else GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+				var prof := AllyAI.profile_of(m)
+				_text(bold_font(), AllyAI.label(prof), b.end.x - 20, y + 1, 11, AllyAI.color(prof), HORIZONTAL_ALIGNMENT_RIGHT)
 			_text(bold_font(), ("> " if selected or target_sel else "  ") + String(row.name), b.position.x + 18, y + 1, 12, Color.WHITE if selected or target_sel else INK)
 			_text(ui_font, line, b.position.x + 36, y + 16, 10, INK)
 			y += 38

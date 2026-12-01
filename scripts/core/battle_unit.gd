@@ -493,6 +493,11 @@ func es_rest() -> int:
 	return _es_regen(ES_REST_REGEN)
 
 
+## D-224: when > 0, HP damage dealt to non-player units cannot reduce their HP below this floor.
+## Scoped around ally actions in the SPARE tactical profile.
+static var enemy_hp_floor: int = 0
+
+
 ## Ataques e magias: gastam o ES primeiro; o excedente do golpe que quebra se dissipa.
 ## `same_blow`: acréscimo do mesmo golpe (Marca do Sol, parte % do Drain Claw, detonação).
 ## Devolve o dano causado (no ES ou no HP).
@@ -530,7 +535,10 @@ func take_damage(amount: int, same_blow: bool = false) -> int:
 ## Dano contínuo (queimadura, veneno): ignora o ES e vai direto ao HP.
 func take_hp_damage(amount: int) -> int:
 	last_hit_es = false
-	var applied := mini(current_hp, maxi(0, amount))
+	var max_loss := current_hp
+	if not is_player and enemy_hp_floor > 0 and current_hp >= enemy_hp_floor:
+		max_loss = maxi(0, current_hp - enemy_hp_floor)
+	var applied := mini(max_loss, maxi(0, amount))
 	current_hp -= applied
 	damage_total += applied
 	if applied > 0:

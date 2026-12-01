@@ -2342,6 +2342,10 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 			if ally_target == null: return false
 		else:
 			ally_target = unit
+	elif detail.has("ally"):
+		var chosen_ally: BattleUnit = detail.get("ally")
+		if chosen_ally != null and chosen_ally.is_alive():
+			ally_target = chosen_ally
 	# D-124 FANG SPINE / IGNOMA ESH: the second hit goes to a second target (the same foe or another).
 	_second_target = null
 	if bool(d.get("dual", false)):

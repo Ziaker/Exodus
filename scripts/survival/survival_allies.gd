@@ -7,7 +7,7 @@ extends RefCounted
 ## Um aliado é um dicionário guardado na run (grupo ou reserva):
 ##   uid, kind ("demon" | "human" | "yoch" | "anubis" | "fallen"), id, name, picture, stats {7 atributos},
 ##   skills [String], spells [String] (rezas do Yoch que ele conhece), hp, en, pp, down,
-##   relics [String], fights, auto.
+##   relics [String], fights, auto, ai_profile (D-224).
 
 const PARTY_MAX := 2
 const RESERVE_MAX := 8
@@ -128,6 +128,7 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 		"relics": [],
 		"fights": 0,
 		"auto": false,
+		"ai_profile": AllyAI.MANUAL,
 	}
 
 
@@ -136,7 +137,8 @@ static func yoch_member(uid: String) -> Dictionary:
 		"uid": uid, "kind": "yoch", "id": "yoch", "name": "YOCH", "picture": YOCH_PICTURE,
 		"stats": {}, "skills": [],
 		"spells": ["refuah", "haganah", "raam"], "hp": -1, "en": 0,
-		"pp": int(SurvivalData.YOCH_BASE.pp), "down": false, "relics": [], "fights": 0, "auto": false,
+		"pp": int(SurvivalData.YOCH_BASE.pp), "down": false, "relics": [], "fights": 0,
+		"auto": false, "ai_profile": AllyAI.MANUAL,
 	}
 
 
@@ -147,7 +149,7 @@ static func anubis_member(uid: String) -> Dictionary:
 		"uid": uid, "kind": "anubis", "id": "anubis", "name": "ANPU", "picture": ANUBIS_PICTURE,
 		"stats": stats, "skills": SurvivalData.ANUBIS_SKILLS.duplicate(), "spells": [],
 		"hp": int(stats.max_hp), "en": int(stats.max_en),
-		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false,
+		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false, "ai_profile": AllyAI.MANUAL,
 	}
 
 
@@ -158,7 +160,7 @@ static func fallen_member(uid: String) -> Dictionary:
 		"uid": uid, "kind": "fallen", "id": "fallen", "name": "FALLEN", "picture": SurvivalData.FALLEN_PICTURE,
 		"stats": stats, "skills": [], "spells": [],
 		"hp": int(stats.max_hp), "en": int(stats.max_en),
-		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false,
+		"pp": 0, "down": false, "relics": [], "fights": 0, "auto": false, "ai_profile": AllyAI.MANUAL,
 	}
 
 

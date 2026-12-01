@@ -465,6 +465,10 @@ static func _valid_member(m: Variant, known_relics: Array) -> bool:
 			return false
 	if not (d.get("stats") is Dictionary) or not (d.get("down") is bool) or not (d.get("auto") is bool):
 		return false
+	if d.has("ai_profile") and (not (d.get("ai_profile") is String) or not AllyAI.is_valid(String(d.ai_profile))):
+		return false
+	if d.has("last_auto_profile") and (not (d.get("last_auto_profile") is String) or not AllyAI.is_auto(String(d.last_auto_profile))):
+		return false
 	if (d.relics as Array).size() > SurvivalRelics.cap_of(d):
 		return false
 	for id in (d.relics as Array):
@@ -714,7 +718,7 @@ static func hero_member() -> Dictionary:
 		"picture": SurvivalAllies.ANUBIS_PICTURE, "stats": stats, "skills": (s.get("skills", []) as Array).duplicate(),
 		"spells": [], "hp": int(s.get("fallen_hp", 1)), "en": int(s.get("fallen_en", 0)), "pp": 0, "down": false,
 		"relics": (s.get("fallen_relics", []) as Array).duplicate(), "fights": int(s.get("hero_fights", 0)),
-		"auto": false, "souls": (s.get("hero_souls", []) as Array).duplicate(true)}
+		"auto": false, "ai_profile": AllyAI.MANUAL, "souls": (s.get("hero_souls", []) as Array).duplicate(true)}
 
 
 static func _update_hero(changes: Dictionary) -> void:
