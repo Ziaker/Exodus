@@ -259,7 +259,7 @@ func _test_live_global_no_kill_and_ui_persistence() -> void:
 	b.overlay_key(KEY_X)
 	await process_frame
 	var ally: BattleUnit = b.hud.players[1]
-	ally.acts_available = 3
+	ally.acts_available = 4  # 3 ACT gastavam o ultimo ato levando o alvo a 1 HP, sem ato restante para o REST
 	var foe: BattleUnit = b.hud.opponents[0]
 	for f: BattleUnit in b.hud.opponents:
 		if f != foe:

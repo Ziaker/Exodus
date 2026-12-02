@@ -557,6 +557,15 @@ func _skill_victims(attacker: BattleUnit) -> Array:
 
 
 func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
+	if not AITrace.enabled:
+		return _temperament_pick_core(unit, budget)
+	var t0 := Time.get_ticks_usec()
+	var chosen := _temperament_pick_core(unit, budget)
+	AITrace.record_pick(self, unit, budget, chosen, Time.get_ticks_usec() - t0)
+	return chosen
+
+
+func _temperament_pick_core(unit: BattleUnit, budget: int) -> StringName:
 	var acts := mini(budget, maxi(unit.acts_available, 0))
 	if unit.race == &"floater_eye":
 		# D-129: Floater Eyes only cast buffs on their accompanied human/Mazik; if the host
