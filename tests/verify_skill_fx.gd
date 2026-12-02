@@ -110,9 +110,9 @@ func _run() -> void:
 		var sig := JSON.stringify(SkillBook.def(id).get("fx", {})) + str(SkillBook.def(id).get("powers", []))
 		check(not seen.has(sig), "%s has an effect no other skill has" % id)
 		seen[sig] = true
-	# renamed because the old name no longer fit the effect
-	for pair in [[&"spirit_wave", "SOUL LEECH"], [&"ember_touch", "EMBER BURST"],
-			[&"mind_blast", "MIND DRAIN"], [&"dark_siphon", "DARK BOON"]]:
+	# renamed because the old name no longer fit the effect (updated for D-220)
+	for pair in [[&"soul_leech", "SOUL LEECH"], [&"ember_ignoma", "EMBER IGNOMA"],
+			[&"kha_heka", "Kha Heka"], [&"dark_siphon", "DARK BOON"]]:
 		check(SkillBook.display_name(pair[0]) == pair[1], "%s is now %s" % [pair[0], pair[1]])
 
 	# ---- physical (D-139: BLADE DANCE is now fixed 15 PHYS, FROST LANCE removed, STONE GRASP -> ROCK BODY;
@@ -177,8 +177,8 @@ func _run() -> void:
 	reset()
 	hero.current_hp = 500
 	b.rng.seed = 7
-	b._magic_hit(hero, foe, &"spirit_wave", false, R.POINT, R.MISS)
-	check(hero.current_hp == 502, "SOUL LEECH heals 2 HP per foe hit")
+	b._skill_hit_fx(hero, foe, &"soul_leech", 0, false, R.POINT, R.MISS, false)
+	check(hero.current_hp == 515, "SOUL LEECH heals 5 + floor(ATK/2) = 15 HP on hit")
 	# D-131: SPIRIT BRAND became MARK OF SUN; the old MARK status still multiplies the next hit by 1.25.
 	reset()
 	foe.add_status(&"mark", 3)
@@ -188,10 +188,10 @@ func _run() -> void:
 	var unmarked := plain(7)
 	check(marked > unmarked and not foe.has_status(&"mark"), "A marked foe takes +25%% and the mark is used up (%d vs %d)" % [marked, unmarked])
 	reset()
-	var burst_plain := hit(&"ember_touch", 0, -1, true)
+	var burst_plain := hit(&"ember_ignoma", 0, -1, true)
 	reset(); foe.burns.append(3)
-	var burst_total := hit(&"ember_touch", 0, -1, true)
-	check(burst_total == burst_plain + SkillBook.BURN_DAMAGE, "EMBER BURST detonates an existing burn at once (%d vs %d)" % [burst_total, burst_plain])
+	var burst_total := hit(&"ember_ignoma", 0, -1, true)
+	check(burst_total == burst_plain + SkillBook.BURN_DAMAGE, "EMBER IGNOMA detonates an existing burn at once (%d vs %d)" % [burst_total, burst_plain])
 	reset()
 	b._magic_hit(hero, foe, &"shesasa", false, R.POINT, R.MISS)
 	check(foe.is_shesasa_bound() and foe.current_hp < 1000, "SHESASA deals MAGI damage and binds the target")
@@ -202,9 +202,9 @@ func _run() -> void:
 	reset()
 	b._magic_hit(hero, foe, &"metut_iguep", false, R.POINT, R.MISS)
 	check(foe.venom_clouds == [3], "METUT IGUEP leaves a 3-round venom cloud (%s)" % [foe.venom_clouds])
-	reset(); foe.current_en = 10
-	b._magic_hit(hero, foe, &"mind_blast", false, R.POINT, R.MISS)
-	check(foe.current_en == 7, "MIND DRAIN takes 3 EN")
+	reset(); foe.current_en = 20; hero.current_en = 0
+	b._magic_hit(hero, foe, &"kha_heka", false, R.POINT, R.MISS)
+	check(foe.current_en == 2 and hero.current_en == 18, "KHA HEKA steals 8 + floor(MAK/2) = 18 EN to the user (%d / %d)" % [foe.current_en, hero.current_en])
 	check(not SkillBook.affordable(&"lunge", 2, 0, 10), "With no EN a skill cannot be used")
 	reset()
 	var log_before: int = b.log_history.size()

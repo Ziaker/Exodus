@@ -67,7 +67,7 @@ func _run() -> void:
 	# 3. Kits de PAZUZU e BARONG no Survival
 	var pazuzu := SurvivalData.demon_by_id("pazuzu")
 	var barong := SurvivalData.demon_by_id("barong")
-	check(pazuzu.skills == [&"ember_touch", &"ignoma", &"twin_fang", &"rock_body"],
+	check(pazuzu.skills == [&"ember_ignoma", &"ignoma", &"twin_fang", &"rock_body"],
 		"PAZUZU kit updated cleanly without frost_lance (got %s)" % str(pazuzu.skills))
 	check(barong.skills == [&"rock_body", &"war_cry"],
 		"BARONG kit migrated from stone_grasp to rock_body (got %s)" % str(barong.skills))

@@ -38,6 +38,8 @@ const PAL_SUN_NORMAL := {"accent": Color("c94c14"), "hi": Color("f2d9b6"), "deep
 ## D-139 (Lote 3): paletas de Blade Dance (normal, zero ouro) e Stone Body (ZAHAV, outline/veios dourados).
 const PAL_BLADE := {"accent": Color("8c1d30"), "hi": Color("dfe4ee"), "deep": Color("17070c")}
 const PAL_ZAHAV_STONE := {"accent": Color("8c7252"), "hi": Color("ffd84a"), "deep": Color("1b140d")}
+## D-220 (Lote 5): paleta elétrica sem ouro (`#ffd84a` é proibido fora de ZAHAV).
+const PAL_THUNDER := {"accent": Color("1f6cb8"), "hi": Color("d8f3ff"), "deep": Color("061324")}
 ## Preenchimentos de corpo (negro abissal) usados pelos rabiscos.
 const FILL_BODY := Color("050208")
 const FILL_BODY_DARK := Color("030106")
@@ -153,6 +155,7 @@ static func palette_for(family: StringName, is_zahav: bool) -> Dictionary:
 		&"blue": return PAL_BLUE_STAT.duplicate()
 		&"sun": return PAL_SUN_NORMAL.duplicate()
 		&"blade": return PAL_BLADE.duplicate()
+		&"thunder": return PAL_THUNDER.duplicate()
 		_: return PAL_ABYSS_DARK.duplicate()
 
 
@@ -637,7 +640,9 @@ const DURATIONS := {&"mazz_bite": 2.35, &"fang_sting": 2.35, &"fang_spine": 2.70
 	&"stone_crush": 2.55, &"energy_blow": 2.65, &"drain_claw": 2.25, &"vital_claws": 2.40, &"weaken": 2.45, &"weakenen": 2.50,
 	&"mark_of_sun": 0.67,
 	# D-139 (Lote 3: Twin Fang, Blade Dance, Rock Body, Stone Body [ZAHAV]).
-	&"twin_fang": 2.35, &"blade_dance": 2.94, &"rock_body": 1.15, &"stone_body": 1.35}
+	&"twin_fang": 2.35, &"blade_dance": 2.94, &"rock_body": 1.15, &"stone_body": 1.35,
+	# D-220 (Lote 5: Thunder Call, Soul Leech, Ember Ignoma [ZAHAV]).
+	&"thunder_call": 2.10, &"soul_leech": 1.55, &"ember_ignoma": 2.25}
 const HIT_TWIN_FANG: Array[float] = [0.28, 0.86]
 const BLADE_DANCE_START := 0.34
 const BLADE_DANCE_STEP := 0.33
@@ -2540,3 +2545,449 @@ func play_sturdy_break(unit: BattleUnit, is_zahav: bool = false) -> float:
 				camera_shake(5.5, 0.08),
 		func(_fx: Node2D) -> void:
 			clear_field(key))
+
+
+# ====================================================================================================================
+# D-220 (Lote 5): Thunder Call, Soul Leech e Ember Ignoma [ZAHAV de Mazik] — Dual Inimigos + Cartões 256×52 (×0.72)
+# ====================================================================================================================
+
+const HIT_SOUL_LEECH := 0.36
+
+
+static func thunder_hit_age(target_idx: int, bolt_idx: int) -> float:
+	return 0.06 + float(maxi(0, target_idx)) * 0.16 + (0.22 if bolt_idx == 0 else 0.38)
+
+
+static func ember_ignoma_hit_age(target_idx: int) -> float:
+	return 0.06 + float(maxi(0, target_idx)) * 0.14 + 0.42
+
+
+func _log_top_d() -> float:
+	return hud.BATTLE_LOG_RECT.position.y * DESIGN_SCALE if hud != null else 450.0
+
+
+func _log_bottom_d() -> float:
+	return (hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE + 2.0) if hud != null else 506.0
+
+
+func _in_log_band_d(y: float, pad: float = 0.0) -> bool:
+	return y >= (_log_top_d() - pad) and y <= (_log_bottom_d() + pad)
+
+
+## Desenha uma linha rabiscada pulando a faixa do Battle Log (`0 px` sobre BATTLE_LOG_RECT).
+func _draw_sketch_line_outside_log(pts: PackedVector2Array, f_idx: int, col: Color, line_w: float, jitter: float, alpha: float) -> void:
+	if pts.size() < 2:
+		return
+	var jpts := sketchy_pts(pts, f_idx, jitter)
+	var lt := _log_top_d()
+	var lb := _log_bottom_d()
+	var dcol := Color(col, col.a * alpha)
+	for i in range(jpts.size() - 1):
+		var a := jpts[i]
+		var b := jpts[i + 1]
+		var a_in := a.y >= lt and a.y <= lb
+		var b_in := b.y >= lt and b.y <= lb
+		if a_in and b_in:
+			continue
+		if a_in or b_in:
+			var edge := lt if (a.y < lt or b.y < lt) else lb
+			var dy := b.y - a.y
+			var u := clampf((edge - a.y) / dy, 0.0, 1.0) if absf(dy) > 0.001 else 0.5
+			var cut := a.lerp(b, u)
+			if a_in:
+				draw_line(cut, b, dcol, line_w, false)
+			else:
+				draw_line(a, cut, dcol, line_w, false)
+		elif (a.y < lt and b.y > lb) or (a.y > lb and b.y < lt):
+			var dy := b.y - a.y
+			var u1 := clampf((lt - a.y) / dy, 0.0, 1.0)
+			var u2 := clampf((lb - a.y) / dy, 0.0, 1.0)
+			if a.y < lt:
+				draw_line(a, a.lerp(b, u1), dcol, line_w, false)
+				draw_line(a.lerp(b, u2), b, dcol, line_w, false)
+			else:
+				draw_line(a, a.lerp(b, u2), dcol, line_w, false)
+				draw_line(a.lerp(b, u1), b, dcol, line_w, false)
+		else:
+			draw_line(a, b, dcol, line_w, false)
+
+
+# ---- D-220 #1: THUNDER CALL (3T MAGI, STORM 1–2 raios) --------------------------------------------------------
+func play_thunder_call(_caster: BattleUnit, targets: Array, bolt_counts: Dictionary = {}) -> float:
+	var units: Array[BattleUnit] = []
+	var geoms: Array = []
+	var counts: Array[int] = []
+	for u in targets:
+		if u is BattleUnit and (u as BattleUnit).is_alive():
+			var bu := u as BattleUnit
+			units.append(bu)
+			geoms.append(unit_geom(bu))
+			counts.append(clampi(int(bolt_counts.get(bu.id, 1)), 1, 2))
+	if units.is_empty():
+		return -1.0
+	var pal := palette_for(&"thunder", false)
+	var dur := maxf(1.65, thunder_hit_age(units.size() - 1, 1) + 0.85)
+	var sparks: Array = []
+	for i in 8:
+		var ang := (float(i) / 8.0) * TAU + sketch_hash(float(i * 13)) * 0.4
+		var spd := 62.0 + sketch_hash(float(i * 29)) * 90.0
+		sparks.append({"vx": cos(ang) * spd, "vy": sin(ang) * spd - 16.0, "r": 2.8 + sketch_hash(float(i * 7)) * 3.4})
+	return add_effect(dur, func(_fx: Node2D, t: float) -> void:
+		var qt := _q(t)
+		var f_idx := boil_index(t)
+		var log_bot := _log_bottom_d()
+		for ui in units.size():
+			var u := units[ui]
+			var gg: Dictionary = geoms[ui]
+			var c: Vector2 = gg.c
+			var k: float = gg.k
+			var ally := u.is_player
+			var n_bolts := counts[ui]
+			var t0 := 0.06 + float(ui) * 0.16
+			var hit1 := thunder_hit_age(ui, 0)
+			var hit2 := thunder_hit_age(ui, 1)
+			var hit_last := hit2 if n_bolts >= 2 else hit1
+			if qt < t0 or qt > hit_last + 0.65:
+				continue
+			var ally_min_y := log_bot + 3.5
+			var sky_y: float
+			var bolt_end_y: float
+			if ally:
+				var card: Rect2 = gg.get("card", Rect2(c - Vector2(120.0, 36.0), Vector2(240.0, 72.0)))
+				sky_y = maxf(ally_min_y + 6.5, card.position.y + 8.0)
+				bolt_end_y = clampf(card.end.y - 5.0, sky_y + 22.0, 616.0)
+			else:
+				sky_y = maxf(104.0, c.y - 122.0 * k)
+				bolt_end_y = c.y + 12.0 * k
+			var reach_h := maxf(24.0, bolt_end_y - sky_y)
+			var fade := 1.0 if qt <= hit_last + 0.25 else clampf(1.0 - (qt - (hit_last + 0.25)) / 0.40, 0.0, 1.0)
+			var gdy := (4.5 if ally else 9.0) * k
+			var gash := PackedVector2Array([
+				Vector2(c.x - 40.0 * k, sky_y), Vector2(c.x - 15.0 * k, maxf(ally_min_y, sky_y - gdy) if ally else sky_y - gdy),
+				Vector2(c.x + 8.0 * k, maxf(ally_min_y, sky_y - gdy * 0.7) if ally else sky_y - gdy * 0.7), Vector2(c.x + 40.0 * k, sky_y + 2.0),
+				Vector2(c.x + 17.0 * k, sky_y + gdy), Vector2(c.x - 14.0 * k, sky_y + gdy * 0.8),
+			])
+			draw_sketch_shape(gash, f_idx + ui * 5 + 1, pal, (1.6 if ally else 2.6) * k, FILL_BODY, maxf(1.4, 2.0 * k), fade)
+			var b1_on := qt >= t0 + 0.14 and qt <= hit1 + 0.34
+			var b2_on := n_bolts >= 2 and qt >= hit2 - 0.08 and qt <= hit2 + 0.36
+			for bi in 2:
+				if (bi == 0 and not b1_on) or (bi == 1 and not b2_on):
+					continue
+				var ox := (16.0 * k) if bi == 1 else 0.0
+				var b_age := qt - (hit1 if bi == 0 else hit2)
+				var ba := fade * (clampf(1.0 - maxf(0.0, b_age) / 0.36, 0.2, 1.0))
+				var seed_off := ui * 17 + bi * 13 + 3
+				var left := PackedVector2Array()
+				var right: Array[Vector2] = []
+				var steps := 6
+				for si in range(steps + 1):
+					var u_s := float(si) / float(steps)
+					var zig := 0.0 if (si == 0 or si == steps) else (sketch_hash(float((f_idx + seed_off) * 19 + si * 11)) - 0.5) * 32.0 * k
+					var hw := (1.0 - u_s * 0.58) * (7.5 if ally else 9.5) * k
+					var px := c.x + ox + zig
+					var raw_py := sky_y + 3.0 + u_s * maxf(16.0, reach_h - 3.0)
+					var py := clampf(raw_py, ally_min_y, 617.0) if ally else raw_py
+					left.append(Vector2(px - hw, py))
+					right.push_front(Vector2(px + hw, py))
+				var bolt_pts := left.duplicate()
+				for rp in right:
+					bolt_pts.append(rp)
+				draw_sketch_shape(bolt_pts, f_idx + seed_off, pal, (1.6 if ally else 2.4) * k, FILL_BODY, maxf(1.4, 2.0 * k), ba)
+				var bx := left[2].x + 6.0 * k
+				var by := sky_y + reach_h * 0.42
+				var dir_b := 1.0 if bi == 0 else -1.0
+				var b_y1 := clampf(by + (12.0 if ally else 18.0) * k, ally_min_y, 617.0) if ally else (by + 18.0 * k)
+				var b_y2 := clampf(by + (22.0 if ally else 34.0) * k, ally_min_y, 617.0) if ally else (by + 34.0 * k)
+				draw_sketch_line(PackedVector2Array([
+					Vector2(bx, clampf(by, ally_min_y, 617.0) if ally else by),
+					Vector2(bx + dir_b * 22.0 * k, b_y1),
+					Vector2(bx + dir_b * 34.0 * k, b_y2),
+				]), f_idx + seed_off + 9, pal.hi, maxf(1.2, 1.8 * k), (1.4 if ally else 2.0) * k, ba)
+			var sp_age := qt - hit1
+			if sp_age >= 0.0 and sp_age < 0.48:
+				var sa := clampf(1.0 - sp_age / 0.48, 0.0, 1.0)
+				for si in sparks.size():
+					var sp: Dictionary = sparks[si]
+					var sx := c.x + float(sp.vx) * sp_age * k
+					var sy := c.y + float(sp.vy) * sp_age * k + 110.0 * sp_age * sp_age * k
+					if ally and (sy < ally_min_y + 2.0 or sy > 617.0):
+						continue
+					var sr := float(sp.r) * k
+					draw_sketch_shape(PackedVector2Array([
+						Vector2(sx - sr, sy), Vector2(sx + sr, sy - sr), Vector2(sx, sy + sr),
+					]), f_idx + si + ui * 7, pal, 1.4 * k, FILL_BODY, maxf(1.2, 1.5 * k), sa),
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var any_foe := false
+			for ui in units.size():
+				if not units[ui].is_player:
+					any_foe = true
+					break
+			set_darken(sin(clampf(qt / dur, 0.0, 1.0) * PI) * 0.22 if any_foe else 0.0)
+			var log_bot := _log_bottom_d()
+			for ui in units.size():
+				var u := units[ui]
+				var gg: Dictionary = geoms[ui]
+				var c: Vector2 = gg.c
+				var k: float = gg.k
+				var ally := u.is_player
+				var n_bolts := counts[ui]
+				var hit1 := thunder_hit_age(ui, 0)
+				var hit2 := thunder_hit_age(ui, 1)
+				var post1 := maxf(0.0, qt - hit1)
+				var post2 := maxf(0.0, qt - hit2) if n_bolts >= 2 else 0.0
+				var env1 := clampf(1.0 - post1 / 0.85, 0.0, 1.0) if qt >= hit1 else 0.0
+				var env2 := clampf(1.0 - post2 / 0.85, 0.0, 1.0) if (n_bolts >= 2 and qt >= hit2) else 0.0
+				var env := maxf(env1, env2)
+				var key := StringName("th_%d" % ui)
+				if env > 0.02:
+					var spec := {"mode": 0, "cx": c.x, "cy": c.y, "rx": 78.0 * k, "ry": 64.0 * k, "env": env, "pal": pal, "profile": &"v4", "free": ally}
+					if ally:
+						spec["min_y"] = log_bot
+					set_field(key, spec)
+				else:
+					clear_field(key)
+				var inv := 1.0 if ((qt >= hit1 and post1 < 0.13) or (n_bolts >= 2 and qt >= hit2 and post2 < 0.13)) else 0.0
+				drive_target_warp(u, maxf(env1 * 8.0, env2 * 10.0) * k, inv)
+				if (qt >= hit1 and post1 < 0.16) or (n_bolts >= 2 and qt >= hit2 and post2 < 0.16):
+					camera_shake(5.5, 0.10),
+		func(_fx: Node2D) -> void: _release_all(units))
+
+
+# ---- D-220 #2: SOUL LEECH (1T PHYS rework + cura 5 + floor(ATK/2) HP) ------------------------------------------
+func play_soul_leech(caster: BattleUnit, target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	var g := unit_geom(target)
+	var c: Vector2 = g.c
+	var k: float = g.k
+	var ally := target.is_player
+	var src := _origin_of(caster)
+	var pal := palette_for(&"blood", false)
+	var splats: Array = []
+	for i in 9:
+		var ang := -PI + (float(i) / 8.0) * PI * 1.9 + (sketch_hash(float(i * 19)) - 0.5) * 0.25
+		var sp := 68.0 + sketch_hash(float(i * 31)) * 110.0
+		splats.append({"vx": cos(ang) * sp, "vy": sin(ang) * sp - 24.0, "r": 3.4 + sketch_hash(float(i * 13)) * 4.4})
+	var strands: Array = []
+	for i in 12:
+		strands.append({
+			"ox": (sketch_hash(float(i * 17)) - 0.5) * 34.0,
+			"oy": (sketch_hash(float(i * 23)) - 0.5) * 34.0,
+			"arc": (sketch_hash(float(i * 29)) - 0.5) * 68.0,
+			"delay": 0.42 + (float(i) / 12.0) * 0.28,
+			"life": 0.66,
+		})
+	return add_effect(DURATIONS[&"soul_leech"], func(_fx: Node2D, t: float) -> void:
+		var qt := _q(t)
+		var f_idx := boil_index(t)
+		var post := maxf(0.0, qt - HIT_SOUL_LEECH)
+		var log_bot := _log_bottom_d()
+		if qt < 1.24:
+			var open_p := 1.0 - pow(clampf(qt / HIT_SOUL_LEECH, 0.0, 1.0), 2.0) if qt < HIT_SOUL_LEECH else minf(0.45, maxf(0.0, (post - 0.12) / 0.72))
+			var ja := 1.0 if qt < 0.85 else clampf(1.0 - (qt - 0.85) / 0.39, 0.0, 1.0)
+			var ys := 0.44 if ally else 1.0
+			var jcy := clampf(c.y, log_bot + 28.0, 592.0) if ally else c.y
+			var gap := (22.0 if ally else 48.0) * open_p * k
+			var mw := (42.0 if ally else 48.0) * k
+			var top_pts := PackedVector2Array([
+				Vector2(c.x - mw * 1.10, jcy - gap - 18.0 * k * ys), Vector2(c.x - mw * 0.62, jcy - gap - 32.0 * k * ys),
+				Vector2(c.x, jcy - gap - 36.0 * k * ys), Vector2(c.x + mw * 0.65, jcy - gap - 28.0 * k * ys), Vector2(c.x + mw * 1.12, jcy - gap - 14.0 * k * ys),
+				Vector2(c.x + mw * 0.72, jcy - gap + 14.0 * k * ys), Vector2(c.x + mw * 0.36, jcy - gap - 2.0 * k * ys),
+				Vector2(c.x + mw * 0.06, jcy - gap + 18.0 * k * ys), Vector2(c.x - mw * 0.28, jcy - gap - 2.0 * k * ys), Vector2(c.x - mw * 0.68, jcy - gap + 15.0 * k * ys),
+			])
+			var bot_pts := PackedVector2Array([
+				Vector2(c.x - mw * 1.05, jcy + gap + 14.0 * k * ys), Vector2(c.x - mw * 0.64, jcy + gap - 14.0 * k * ys),
+				Vector2(c.x - mw * 0.26, jcy + gap + 3.0 * k * ys), Vector2(c.x + mw * 0.08, jcy + gap - 16.0 * k * ys),
+				Vector2(c.x + mw * 0.42, jcy + gap + 4.0 * k * ys), Vector2(c.x + mw * 0.76, jcy + gap - 12.0 * k * ys),
+				Vector2(c.x + mw * 1.08, jcy + gap + 18.0 * k * ys), Vector2(c.x + mw * 0.56, jcy + gap + 32.0 * k * ys),
+				Vector2(c.x, jcy + gap + 35.0 * k * ys), Vector2(c.x - mw * 0.60, jcy + gap + 30.0 * k * ys),
+			])
+			if ally:
+				for pi in top_pts.size():
+					top_pts[pi].y = clampf(top_pts[pi].y, log_bot + 4.0, 616.0)
+				for pi in bot_pts.size():
+					bot_pts[pi].y = clampf(bot_pts[pi].y, log_bot + 4.0, 616.0)
+			draw_sketch_shape(top_pts, f_idx, pal, (1.6 if ally else 2.4) * k, FILL_BODY, maxf(1.5, 2.1 * k), ja)
+			draw_sketch_shape(bot_pts, f_idx + 17, pal, (1.6 if ally else 2.4) * k, FILL_BODY, maxf(1.5, 2.1 * k), ja)
+		if post > 0.0 and post < 0.72:
+			var sa := clampf(1.0 - post / 0.72, 0.0, 1.0)
+			for si in splats.size():
+				var s: Dictionary = splats[si]
+				var sx := c.x + float(s.vx) * post * k
+				var sy := c.y + float(s.vy) * post * k + 150.0 * post * post * k
+				if ally and (sy < log_bot + 4.0 or sy > 617.0):
+					continue
+				var sr := float(s.r) * k
+				draw_sketch_shape(PackedVector2Array([
+					Vector2(sx - sr, sy), Vector2(sx + sr, sy - sr * 0.8), Vector2(sx + sr * 0.4, sy + sr),
+				]), f_idx + si, pal, 1.5 * k, FILL_BODY, maxf(1.2, 1.5 * k), sa)
+		if post > 0.04:
+			for si in strands.size():
+				var st: Dictionary = strands[si]
+				var lt := qt - float(st.delay)
+				if lt < 0.0 or lt > float(st.life):
+					continue
+				var u := lt / float(st.life)
+				var sx := c.x + float(st.ox) * k
+				var sy := c.y + float(st.oy) * k
+				var pts := PackedVector2Array()
+				for p_i in 6:
+					var ku := clampf(u - 0.22 + (float(p_i) / 5.0) * 0.28, 0.0, 1.0)
+					pts.append(Vector2(lerpf(sx, src.x, ku), lerpf(sy, src.y, ku) + sin(ku * PI) * float(st.arc) * k))
+				var st_a := sin(u * PI)
+				_draw_sketch_line_outside_log(pts, f_idx + si * 7, pal.hi, maxf(1.4, 2.1 * k), 1.5 * k, st_a)
+				_draw_sketch_line_outside_log(pts, f_idx + si * 7 + 3, pal.accent, maxf(1.1, 1.4 * k), 1.9 * k, st_a)
+		if qt >= 0.84 and qt < 1.38:
+			var ra := clampf(1.0 - (qt - 0.84) / 0.54, 0.0, 1.0)
+			var rr := (14.0 + (1.0 - ra) * 26.0) * k
+			var ring := PackedVector2Array()
+			for ri in 10:
+				var a := (float(ri) / 10.0) * TAU
+				ring.append(Vector2(src.x + cos(a) * rr, src.y + sin(a) * rr * 0.65))
+			draw_sketch_shape(ring, f_idx + 41, pal, 1.6 * k, Color(0, 0, 0, 0), 1.6, ra),
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var post := maxf(0.0, qt - HIT_SOUL_LEECH)
+			var env := clampf(1.0 - post / 1.02, 0.0, 1.0) if qt >= HIT_SOUL_LEECH else clampf(qt / HIT_SOUL_LEECH, 0.0, 1.0) * 0.65
+			set_darken(0.18 if (not ally and qt < 1.38) else 0.0)
+			var spec := {"mode": 0, "cx": c.x, "cy": c.y, "rx": 86.0 * k, "ry": 66.0 * k, "env": env, "pal": pal, "profile": &"v4", "free": ally}
+			if ally:
+				spec["min_y"] = _log_bottom_d()
+			set_field(&"s_leech", spec)
+			drive_target_warp(target, env * 9.5 * k, 1.0 if (qt >= HIT_SOUL_LEECH and post < 0.14) else 0.0)
+			if qt >= HIT_SOUL_LEECH and post < 0.18:
+				camera_shake(5.0, 0.10),
+		func(_fx: Node2D) -> void: _release_all([target]))
+
+
+# ---- D-220 #3: EMBER IGNOMA [ZAHAV de Mazik] (3T MAGI, #ffd84a inato, DETONATE, ZERO hebraico) ----------------
+func play_ember_ignoma(caster: BattleUnit, targets: Array, detonated_ids: Array = []) -> float:
+	var units: Array[BattleUnit] = []
+	var geoms: Array = []
+	for u in targets:
+		if u is BattleUnit and (u as BattleUnit).is_alive():
+			var bu := u as BattleUnit
+			units.append(bu)
+			geoms.append(unit_geom(bu))
+	if units.is_empty():
+		return -1.0
+	var src := _origin_of(caster)
+	var pal := palette_for(&"fire", true)
+	var dur := maxf(1.90, ember_ignoma_hit_age(units.size() - 1) + 1.05)
+	var embers: Array = []
+	for i in 12:
+		var ang := -PI + (float(i) / 11.0) * PI * 1.9
+		var spd := 75.0 + sketch_hash(float(i * 37)) * 115.0
+		embers.append({"vx": cos(ang) * spd, "vy": sin(ang) * spd - 30.0, "r": 3.2 + sketch_hash(float(i * 11)) * 4.2})
+	return add_effect(dur, func(_fx: Node2D, t: float) -> void:
+		var qt := _q(t)
+		var f_idx := boil_index(t)
+		var log_bot := _log_bottom_d()
+		for ui in units.size():
+			var u := units[ui]
+			var gg: Dictionary = geoms[ui]
+			var c: Vector2 = gg.c
+			var k: float = gg.k
+			var ally := u.is_player
+			var is_det := detonated_ids.has(u.id)
+			var t0 := 0.06 + float(ui) * 0.14
+			var hit_i := ember_ignoma_hit_age(ui)
+			var arc_h := (42.0 if ally else (52.0 + float(ui) * 14.0)) * k
+			if qt < t0:
+				continue
+			if qt < hit_i:
+				var p := clampf((qt - t0) / maxf(0.01, hit_i - t0), 0.0, 1.0)
+				var p2 := maxf(0.0, p - 0.10)
+				var bp := Vector2(lerpf(src.x, c.x, p), lerpf(src.y, c.y, p) - sin(p * PI) * arc_h)
+				var tp := Vector2(lerpf(src.x, c.x, p2), lerpf(src.y, c.y, p2) - sin(p2 * PI) * arc_h)
+				if not _in_log_band_d(tp.y, 18.0 * k):
+					draw_sketch_flame(tp.x, tp.y, 0.55 * k, f_idx + ui * 5 + 5, pal, pal.deep, 0.65, &"v4")
+				if not _in_log_band_d(bp.y, 22.0 * k):
+					draw_sketch_flame(bp.x, bp.y, 1.0 * k, f_idx + ui * 5, pal, pal.deep, 0.98, &"v4")
+			else:
+				var post := qt - hit_i
+				var base_y := clampf(c.y + 18.0 * k, log_bot + 44.0, 602.0) if ally else c.y
+				if post < 1.15:
+					var pp := post / 1.15
+					var fa := clampf(1.0 - pp * 0.85, 0.0, 1.0)
+					if ally:
+						draw_sketch_flame(c.x, base_y - post * 5.0 * k, (0.64 - pp * 0.18) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
+						draw_sketch_flame(c.x - 22.0 * k, base_y + 4.0 - post * 4.0 * k, 0.44 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
+						draw_sketch_flame(c.x + 22.0 * k, base_y + 5.0 - post * 4.0 * k, 0.46 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
+					else:
+						draw_sketch_flame(c.x, base_y - post * 22.0 * k, (1.15 - pp * 0.45) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
+						draw_sketch_flame(c.x - 26.0 * k, base_y + 6.0 * k - post * 16.0 * k, 0.68 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
+						draw_sketch_flame(c.x + 26.0 * k, base_y + 8.0 * k - post * 18.0 * k, 0.72 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
+				if is_det and post >= 0.06 and post < 0.78:
+					var d_age := post - 0.06
+					var dp := d_age / 0.72
+					var da := clampf(1.0 - dp, 0.0, 1.0)
+					var rad := ((18.0 + dp * 26.0) if ally else (24.0 + dp * 52.0)) * k
+					var ry_mul := 0.56 if ally else 0.78
+					var dcy := clampf(c.y, log_bot + 26.0, 594.0) if ally else c.y
+					var ring := PackedVector2Array()
+					for ri in 16:
+						var a := (float(ri) / 16.0) * TAU + float(f_idx) * 0.05
+						var rr := rad * (1.0 if ri % 2 == 0 else 0.58)
+						var ry := dcy + sin(a) * rr * ry_mul
+						if ally:
+							ry = clampf(ry, log_bot + 4.0, 616.0)
+						ring.append(Vector2(c.x + cos(a) * rr, ry))
+					draw_sketch_shape(ring, f_idx + 23 + ui * 11, pal, (1.8 if ally else 2.8) * k, pal.deep if dp < 0.30 else Color(0, 0, 0, 0), maxf(1.4, 2.2 * k), da)
+					for ei in embers.size():
+						var em: Dictionary = embers[ei]
+						var ex := c.x + float(em.vx) * d_age * k
+						var ey := dcy + float(em.vy) * d_age * k + 140.0 * d_age * d_age * k
+						if ally and (ey < log_bot + 4.0 or ey > 617.0):
+							continue
+						var er := float(em.r) * k
+						draw_sketch_shape(PackedVector2Array([
+							Vector2(ex - er, ey), Vector2(ex + er, ey - er), Vector2(ex, ey + er),
+						]), f_idx + ei + ui * 13, pal, 1.5 * k, pal.deep, maxf(1.2, 1.5 * k), da),
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var any_foe := false
+			for u in units:
+				if not u.is_player:
+					any_foe = true
+					break
+			set_darken(0.20 if (any_foe and qt < dur - 0.35) else 0.0)
+			var log_bot := _log_bottom_d()
+			for ui in units.size():
+				var u := units[ui]
+				var gg: Dictionary = geoms[ui]
+				var c: Vector2 = gg.c
+				var k: float = gg.k
+				var ally := u.is_player
+				var is_det := detonated_ids.has(u.id)
+				var t0 := 0.06 + float(ui) * 0.14
+				var hit_i := ember_ignoma_hit_age(ui)
+				var arc_h := (42.0 if ally else (52.0 + float(ui) * 14.0)) * k
+				var key := StringName("eign_%d" % ui)
+				if qt >= t0 and qt < hit_i:
+					var p := clampf((qt - t0) / maxf(0.01, hit_i - t0), 0.0, 1.0)
+					var bp := Vector2(lerpf(src.x, c.x, p), lerpf(src.y, c.y, p) - sin(p * PI) * arc_h)
+					var over_cards := bp.y >= log_bot
+					if _in_log_band_d(bp.y, 12.0 * k):
+						clear_field(key)
+					else:
+						var fspec := {"mode": 0, "cx": bp.x, "cy": bp.y, "rx": 52.0 * k, "ry": 44.0 * k, "env": 0.68, "pal": pal, "profile": &"v4", "free": over_cards}
+						if over_cards:
+							fspec["min_y"] = log_bot
+						set_field(key, fspec)
+				elif qt >= hit_i and qt < hit_i + 1.05:
+					var post := qt - hit_i
+					var env := clampf(1.0 - post / 1.05, 0.0, 1.0)
+					var spec := {"mode": 0, "cx": c.x, "cy": c.y, "rx": 86.0 * k, "ry": 66.0 * k, "env": env, "pal": pal, "profile": &"v4", "free": ally}
+					if ally:
+						spec["min_y"] = log_bot
+					set_field(key, spec)
+					var inv := 1.0 if (post < 0.13 or (is_det and post >= 0.06 and post < 0.19)) else 0.0
+					drive_target_warp(u, (9.0 if is_det else 8.0) * env * k, inv)
+					if post < 0.18:
+						camera_shake(6.0, 0.10)
+				else:
+					clear_field(key)
+					drive_target_warp(u, 0.0, 0.0),
+		func(_fx: Node2D) -> void: _release_all(units))

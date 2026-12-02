@@ -80,12 +80,12 @@ func _run() -> void:
 				"Hebrew name for %s" % String(id))
 	_check(SurvivalData.hebrew_skill(&"nao_existe") == "???", "Unknown skill falls back to ???")
 	SurvivalState.reset()
-	SurvivalState.learn_skill(&"spirit_wave")
-	_check(not (SurvivalState.data().unidentified as Array).has("spirit_wave"), "D-120: a new move is never unidentified")
+	SurvivalState.learn_skill(&"soul_leech")
+	_check(not (SurvivalState.data().unidentified as Array).has("soul_leech"), "D-120: a new move is never unidentified")
 
 	# D-120: o submenu FIGHT mostra o nome real, mesmo com uma lista antiga de não identificadas.
-	SurvivalState.patch({"encounter_id": "pixie", "skills": ["spirit_wave"],
-		"unidentified": ["spirit_wave"],
+	SurvivalState.patch({"encounter_id": "pixie", "skills": ["soul_leech"],
+		"unidentified": ["soul_leech"],
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 20}})
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
 	b.suppress_scene_change = true
@@ -100,7 +100,7 @@ func _run() -> void:
 	b.submit_plan(cmds.find("FIGHT"))
 	b.exec_plan()
 	_check(await _wait_mode(b, "skill"), "FIGHT opens the skill submenu")
-	_check(b.hud.command_options[1] == NameCase.of(SkillBook.display_name(&"spirit_wave")) and not b.skill_info(1).contains("UNKNOWN"),
+	_check(b.hud.command_options[1] == NameCase.of(SkillBook.display_name(&"soul_leech")) and not b.skill_info(1).contains("UNKNOWN"),
 			"D-120: every skill shows its real name and info (%s)" % str(b.hud.command_options[1]))
 	b.queue_free()
 	await process_frame

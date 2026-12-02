@@ -3155,6 +3155,18 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		defender.add_sp(-int(fxd.sp_drain))
 	if fxd.has("en_drain"):
 		defender.current_en = maxi(0, defender.current_en - int(fxd.en_drain))
+	# D-220 KHA HEKA: steals 8 + floor(MAK / 2) EN directly to the caster.
+	if fxd.has("steal_en_base") or fxd.has("steal_en_mak_ratio"):
+		var want_en := int(fxd.get("steal_en_base", 0)) + int(floor(float(attacker.effective_mak()) * float(fxd.get("steal_en_mak_ratio", 0.0))))
+		var stolen_en := 0
+		if want_en > 0 and not defender.prays:
+			stolen_en = mini(want_en, defender.current_en)
+			defender.current_en -= stolen_en
+			if not attacker.prays and stolen_en > 0:
+				attacker.current_en = mini(attacker.effective_max_en(), attacker.current_en + stolen_en)
+		if stolen_en > 0:
+			_append_log("%s steals %d EN from %s." % [attacker.display_name, stolen_en, defender.display_name])
+			_event("%s  -%d EN" % [short_name(defender), stolen_en])
 	# D-131 DRAIN CLAW / VITAL CLAWS: the percentage part (capped against bosses) is taken on top of the
 	# mitigated fixed hit; the user heals 80% of the HP drained (BLEED applies) and VITAL CLAWS steals EN.
 	if fxd.has("drain_max_hp_ratio"):
@@ -3176,6 +3188,13 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 			"  +%d EN" % en_moved if en_moved > 0 else ""])
 	if fxd.has("leech"):
 		attacker.heal(int(fxd.leech))
+	# D-220 SOUL LEECH (rework): heals 5 + floor(ATK / 2) HP on the caster.
+	if fxd.has("leech_base") or fxd.has("leech_atk_ratio"):
+		var leech_want := int(fxd.get("leech_base", 0)) + int(floor(float(attacker.effective_atk()) * float(fxd.get("leech_atk_ratio", 0.0))))
+		var healed_leech := attacker.heal(leech_want)
+		if healed_leech > 0:
+			_append_log("%s leeches %d HP." % [attacker.display_name, healed_leech])
+			_event("%s  +%d HP" % [short_name(attacker), healed_leech])
 	if fxd.has("lifesteal"):
 		var drained := attacker.heal(int(round(float(applied) * float(fxd.lifesteal))))
 		if drained > 0:
@@ -3331,6 +3350,18 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 			enemy_timings[target] = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
 		await _dark_breath_flow(unit, targets, enemy_timings, paid, false)
 		return
+	if skill == &"thunder_call":
+		var enemy_timings := {}
+		for target in targets:
+			enemy_timings[target] = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
+		await _thunder_call_flow(unit, targets, enemy_timings, paid, false)
+		return
+	if skill == &"ember_ignoma":
+		var enemy_timings := {}
+		for target in targets:
+			enemy_timings[target] = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
+		await _ember_ignoma_flow(unit, targets, enemy_timings, paid, false)
+		return
 	if skill == PrayerBook.CHEREV and prayer != null:
 		await prayer.fx.play_cherev(false)
 		if not is_inside_tree(): return
@@ -3373,6 +3404,8 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 			return egyptian_fx.play_shesasa(victims)
 		if skill == &"metut_iguep":
 			return egyptian_fx.play_metut_iguep(victims)
+		if skill == &"kha_heka":
+			return egyptian_fx.play_kha_heka(attacker, aim)
 		var lost := &""
 		if aim == _announcing_unit and SkillBook.blocked_by_silence(_announced_skill):
 			lost = _announced_skill
@@ -3401,6 +3434,8 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 		&"blade_dance": return grotesque_fx.play_blade_dance(attacker, victims)
 		&"rock_body": return grotesque_fx.play_rock_body(attacker)
 		&"stone_body": return grotesque_fx.play_stone_body(attacker)
+		# D-220 (Lote 5)
+		&"soul_leech": return grotesque_fx.play_soul_leech(attacker, first)
 	return -1.0
 
 
@@ -3431,6 +3466,7 @@ func _gfx_wait(start: float, skill: StringName, index: int) -> void:
 		&"blade_dance": age = grotesque_fx.blade_dance_hit_age(index)
 		&"rock_body": age = grotesque_fx.HIT_ROCK_BODY
 		&"stone_body": age = grotesque_fx.HIT_STONE_BODY
+		&"soul_leech": age = grotesque_fx.HIT_SOUL_LEECH
 	await grotesque_fx.wait_age(start, age)
 
 
@@ -3458,6 +3494,71 @@ func _dark_breath_flow(caster: BattleUnit, targets: Array, timings: Dictionary, 
 		if start >= 0.0:
 			await grotesque_fx.wait_age(start, grotesque_fx.breath_hit_age(caster, t))
 		_magic_hit(caster, t, &"dark_breath", reacting, int(timings.get(t, BattleMath.RhythmResult.POINT)), int(defs[t]))
+
+
+## D-220 THUNDER CALL: all living targets defend first, then 1–2 STORM bolts strike in staggered cadence.
+func _thunder_call_flow(caster: BattleUnit, targets: Array, timings: Dictionary, paid: Dictionary, reacting: bool,
+		no_rail: BattleUnit = null) -> void:
+	var live: Array = []
+	var defs := {}
+	for t in targets:
+		if not t.is_alive(): continue
+		live.append(t)
+		if t == no_rail:
+			defs[t] = BattleMath.RhythmResult.MISS
+		else:
+			var rolled: Array[int] = await _skill_defense_timing(t, caster, [0.5], bool(paid.get(t, false)))
+			defs[t] = rolled[0]
+	if live.is_empty(): return
+	var second_bolts := {}
+	var bolt_counts := {}
+	for t in live:
+		var two := _fx_roll(50)
+		second_bolts[t] = two
+		bolt_counts[(t as BattleUnit).id] = 2 if two else 1
+	var start: float = grotesque_fx.play_thunder_call(caster, live, bolt_counts) if grotesque_fx != null else -1.0
+	for i in live.size():
+		var t: BattleUnit = live[i]
+		if start >= 0.0:
+			await grotesque_fx.wait_age(start, grotesque_fx.thunder_hit_age(i, 0))
+		if not t.is_alive(): continue
+		var atk_t := int(timings.get(t, BattleMath.RhythmResult.POINT))
+		var def_t := int(defs[t])
+		var applied := _skill_hit_fx(caster, t, &"thunder_call", 0, reacting, atk_t, def_t, true)
+		if applied >= 0 and bool(second_bolts.get(t, false)) and t.is_alive():
+			if start >= 0.0:
+				await grotesque_fx.wait_age(start, grotesque_fx.thunder_hit_age(i, 1))
+			if t.is_alive():
+				_skill_hit_fx(caster, t, &"thunder_call", 1, reacting, atk_t, def_t, true)
+				_append_log("%s is struck twice." % t.display_name)
+
+
+## D-220 EMBER IGNOMA [ZAHAV]: Ignoma fireballs (ZERO Hebrew, #ffd84a outline) hit all foes + DETONATE on burning foes.
+func _ember_ignoma_flow(caster: BattleUnit, targets: Array, timings: Dictionary, paid: Dictionary, reacting: bool,
+		no_rail: BattleUnit = null) -> void:
+	var live: Array = []
+	var defs := {}
+	for t in targets:
+		if not t.is_alive(): continue
+		live.append(t)
+		if t == no_rail:
+			defs[t] = BattleMath.RhythmResult.MISS
+		else:
+			var rolled: Array[int] = await _skill_defense_timing(t, caster, [0.5], bool(paid.get(t, false)))
+			defs[t] = rolled[0]
+	if live.is_empty(): return
+	var detonated_ids: Array = []
+	for t in live:
+		var bu := t as BattleUnit
+		if not bu.burns.is_empty() and BattleMath.has_contact(int(timings.get(t, BattleMath.RhythmResult.POINT)), int(defs[t])):
+			detonated_ids.append(bu.id)
+	var start: float = grotesque_fx.play_ember_ignoma(caster, live, detonated_ids) if grotesque_fx != null else -1.0
+	for i in live.size():
+		var t: BattleUnit = live[i]
+		if start >= 0.0:
+			await grotesque_fx.wait_age(start, grotesque_fx.ember_ignoma_hit_age(i))
+		if t.is_alive():
+			_magic_hit(caster, t, &"ember_ignoma", reacting, int(timings.get(t, BattleMath.RhythmResult.POINT)), int(defs[t]))
 
 
 ## D-202 SEGER: `unit` está silenciado e `skill` é uma das proibidas.
@@ -3656,6 +3757,16 @@ func _hero_magic(attacker: BattleUnit, skill: StringName, reacting: bool) -> voi
 		for foe in targets: all_timings[foe] = attack[0]
 		await _dark_breath_flow(attacker, targets, all_timings, {}, reacting)
 		return
+	if skill == &"thunder_call":
+		var all_timings := {}
+		for foe in targets: all_timings[foe] = attack[0]
+		await _thunder_call_flow(attacker, targets, all_timings, {}, reacting)
+		return
+	if skill == &"ember_ignoma":
+		var all_timings := {}
+		for foe in targets: all_timings[foe] = attack[0]
+		await _ember_ignoma_flow(attacker, targets, all_timings, {}, reacting)
+		return
 	if skill == PrayerBook.CHEREV and prayer != null:
 		await prayer.fx.play_cherev(true)
 		if not is_inside_tree(): return
@@ -3703,6 +3814,16 @@ func _hero_skill_lands(hero: BattleUnit, counterer: BattleUnit, skill: StringNam
 		for foe in hud.opponents: landed[foe] = timing
 		await _dark_breath_flow(hero, hud.opponents.duplicate(), landed, {}, false, counterer)
 		return
+	if skill == &"thunder_call":
+		var landed := {}
+		for foe in hud.opponents: landed[foe] = timing
+		await _thunder_call_flow(hero, hud.opponents.duplicate(), landed, {}, false, counterer)
+		return
+	if skill == &"ember_ignoma":
+		var landed := {}
+		for foe in hud.opponents: landed[foe] = timing
+		await _ember_ignoma_flow(hero, hud.opponents.duplicate(), landed, {}, false, counterer)
+		return
 	var first := true
 	for foe in hud.opponents.duplicate():
 		if not foe.is_alive(): continue
@@ -3737,6 +3858,16 @@ func _enemy_skill_lands(enemy: BattleUnit, target: BattleUnit, skill: StringName
 		var landed_on := {}
 		for hero in _party_targets(): landed_on[hero] = timing
 		await _dark_breath_flow(enemy, _party_targets(), landed_on, {}, false, target)
+		return
+	if skill == &"thunder_call":
+		var landed_on := {}
+		for hero in _party_targets(): landed_on[hero] = timing
+		await _thunder_call_flow(enemy, _party_targets(), landed_on, {}, false, target)
+		return
+	if skill == &"ember_ignoma":
+		var landed_on := {}
+		for hero in _party_targets(): landed_on[hero] = timing
+		await _ember_ignoma_flow(enemy, _party_targets(), landed_on, {}, false, target)
 		return
 	var first := true
 	for hero in _party_targets():

@@ -35,8 +35,8 @@ const ANGEL_RANDOM_PRAYERS: Array[StringName] = [
 const SURVIVAL_SKILLS: Array[StringName] = [
 	&"seshen", &"dark_breath", &"shesasa", &"mark_of_sun", &"weaken", &"mazz_bite",
 	&"fang_sting", &"stone_crush", &"howl", &"primal_roar", &"mend", &"dark_siphon",
-	&"vuln_pierce", &"twin_fang", &"war_cry", &"metut_iguep", &"mind_blast",
-	&"thunder_call", &"drain_claw", &"spirit_wave", &"energy_blow", &"ember_touch", &"renew",
+	&"vuln_pierce", &"twin_fang", &"war_cry", &"metut_iguep", &"kha_heka",
+	&"thunder_call", &"drain_claw", &"soul_leech", &"energy_blow", &"ember_ignoma", &"renew",
 	&"umbral_gaze", &"blade_dance", &"rock_body", &"ignoma",
 ]
 
@@ -47,9 +47,9 @@ const HEBREW_SKILLS := {
 	&"fang_sting": "סערת ניבים", &"stone_crush": "מעיכה כבדה", &"howl": "יללה",
 	&"primal_roar": "שאגה קדומה", &"mend": "תיקון", &"dark_siphon": "מתנה אפלה",
 	&"vuln_pierce": "חדירת נשמה", &"twin_fang": "ניב כפול", &"war_cry": "זעקת מלחמה",
-	&"metut_iguep": "ענן ארס", &"mind_blast": "שאיבת מוח",
-	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"spirit_wave": "עלוקת נשמה",
-	&"energy_blow": "מכת סיום", &"ember_touch": "התפרצות גחלת", &"renew": "חידוש",
+	&"metut_iguep": "ענן ארס", &"kha_heka": "שאיבת בה",
+	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"soul_leech": "עלוקת נשמה",
+	&"energy_blow": "מכת סיום", &"ember_ignoma": "אגנומה לוחשת", &"renew": "חידוש",
 	&"umbral_gaze": "מבט הריק", &"ignoma": "כדור אש", &"blade_dance": "מחול להבים", &"rock_body": "גוף סלע", &"stone_body": "גוף אבנים",
 	# D-129 Floater Eye buffs (hebrew placeholder when unidentified after absorption).
 	&"verdant_might": "עוצמה ירוקה", &"verdant_shell": "שריון ירוק",
@@ -360,7 +360,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "high_pixie.png",
 		"cell": Vector2i(3, 1),
 		"stats": {"max_hp": 30, "max_en": 16, "atk": 6, "mak": 10, "defense": 6, "mef": 8, "agi": 10},
-		"skills": [&"spirit_wave", &"renew"],
+		"skills": [&"soul_leech", &"renew"],
 	},
 	{
 		"id": "nekomata", "name": "NEKOMATA", "tier": 3, "macca": 50,
@@ -408,7 +408,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "incubus.png",
 		"cell": Vector2i(9, 7),
 		"stats": {"max_hp": 32, "max_en": 16, "atk": 7, "mak": 11, "defense": 6, "mef": 9, "agi": 9},
-		"skills": [&"mind_blast", &"dark_siphon"],
+		"skills": [&"kha_heka", &"dark_siphon"],
 	},
 	{
 		"id": "quetzalcoatl", "name": "QUETZALCOATL", "tier": 4, "macca": 65,
@@ -416,7 +416,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "quetzalcoatl.png",
 		"cell": Vector2i(15, 7),
 		"stats": {"max_hp": 48, "max_en": 16, "atk": 10, "mak": 11, "defense": 10, "mef": 9, "agi": 8},
-		"skills": [&"thunder_call", &"spirit_wave"],
+		"skills": [&"thunder_call", &"soul_leech"],
 	},
 	{
 		"id": "leviathan", "name": "LEVIATHAN", "tier": 5, "macca": 80,
@@ -456,7 +456,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "pazuzu.png",
 		"cell": Vector2i(3, 13),
 		"stats": {"max_hp": 44, "max_en": 15, "atk": 10, "mak": 12, "defense": 9, "mef": 9, "agi": 12},
-		"skills": [&"ember_touch", &"ignoma", &"twin_fang", &"rock_body"],
+		"skills": [&"ember_ignoma", &"ignoma", &"twin_fang", &"rock_body"],
 	},
 	{
 		"id": "isis", "name": "ISIS", "tier": 4, "macca": 65,
@@ -464,7 +464,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "isis.png",
 		"cell": Vector2i(21, 13),
 		"stats": {"max_hp": 42, "max_en": 20, "atk": 8, "mak": 13, "defense": 8, "mef": 12, "agi": 8},
-		"skills": [&"renew", &"mind_blast"],
+		"skills": [&"renew", &"kha_heka"],
 	},
 	{
 		"id": "izanami", "name": "IZANAMI", "tier": 5, "macca": 90,
@@ -700,7 +700,7 @@ const HUMAN_SPRITES := [
 	{"suffix": "priest", "name": "DARK PRIEST", "picture": BATTLERS_DIR + "Gaean Dark Priest.png", "uses_en": true,
 		"skills": [&"weaken", &"dark_breath", &"umbral_gaze", &"dark_siphon"]},
 	{"suffix": "occultist", "name": "OCCULTIST", "picture": BATTLERS_DIR + "Messian Magus.png", "uses_en": true,
-		"skills": [&"ignoma", &"thunder_call", &"mind_blast", &"mark_of_sun"]},
+		"skills": [&"ignoma", &"thunder_call", &"kha_heka", &"mark_of_sun"]},
 ]
 const HUMAN_SKILLS: Array[StringName] = [&"pray", &"sanverim", &"nechamah", &"cherav"]
 ## Pool ampliado de preces aleatórias para inimigos humanos que rezam (sem Ra'am nem exclusivas de Gabriel).
@@ -1004,7 +1004,7 @@ static func empower(stats: UnitStats, id: String, seed: int, omen: int) -> Dicti
 			"BRUTAL": stats.atk += 4
 			"SWIFT": stats.agi += 5
 			"STONE": stats.defense += 4
-			"BURNING": extra.append(&"ember_touch")
+			"BURNING": extra.append(&"ember_ignoma")
 			"VAMPIRIC": extra.append(&"drain_claw")
 	if omen >= 1:
 		stats.max_hp = int(round(float(stats.max_hp) * 1.15))

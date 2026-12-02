@@ -35,6 +35,15 @@ const METUT_DUR := 1.85
 const HIT_METUT := 0.65
 const METUT_SETTLE_START := 1.25
 const METUT_SETTLE_END := 1.75
+## D-220: Kha Heka (Opção 3 — Esvaziamento do Ba) — 100% fluido (D-221) e 2D chapado (D-140, zero 3D/órbita elíptica, zero #ffd84a).
+const KHA_HEKA_DUR := 1.48
+const HIT_KHA_HEKA := 0.42
+
+const PAL_KHA_HEKA := {
+	"dark": Color("0d2b45"), "main": Color("1b6ca8"), "bright": Color("5ec8f2"),
+	"accent": Color("5ec8f2"), "light": Color("d8f4ff"), "stone": Color("09131e"),
+	"grain": Color(0.37, 0.78, 0.95, 0.06),
+}
 
 const PAL_SESHEN := {
 	"main": Color("6072b8"), "dark": Color("3d2159"), "light": Color("ccd3ec"),
@@ -133,6 +142,12 @@ func play_metut_iguep(targets: Array) -> float:
 	return _add({"kind": "metut_iguep", "unit": units[0], "units": units, "dur": METUT_DUR})
 
 
+func play_kha_heka(caster: BattleUnit, target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	return _add({"kind": "kha_heka", "caster": caster, "unit": target, "dur": KHA_HEKA_DUR})
+
+
 func trigger_metut_rain(unit: BattleUnit) -> void:
 	if unit != null:
 		_metut_rain_at[unit.id] = time
@@ -155,6 +170,7 @@ func hit_age(skill: StringName) -> float:
 		&"seshen": return HIT_SESHEN
 		&"shesasa": return HIT_SHESASA
 		&"metut_iguep": return HIT_METUT
+		&"kha_heka": return HIT_KHA_HEKA
 	return HIT_SEGER
 
 
@@ -307,6 +323,7 @@ func _compose() -> void:
 			"seshen": _compose_seshen(ops, e, age)
 			"shesasa": _compose_shesasa(ops, e, age)
 			"metut_iguep": _compose_metut_iguep(ops, e, age)
+			"kha_heka": _compose_kha_heka(ops, e, age)
 	# D-142: camadas persistentes em inimigos (Shesasa unificada) e cartões aliados com recorte estrito por cartão.
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
@@ -484,6 +501,7 @@ func draw_back(canvas: CanvasItem) -> void:
 			"seshen": _draw_seshen_foe_back(e, t)
 			"shesasa": _draw_shesasa_foe_back(e, t)
 			"metut_iguep": _draw_metut_foe_back(e, t)
+			"kha_heka": _draw_kha_heka_foe_back(e, t)
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
 		for foe: BattleUnit in hud.opponents:
@@ -1688,5 +1706,270 @@ func _draw_metut_card(unit: BattleUnit, box: Rect2, cloud_form: float, settle: f
 		_egypt_cloud(box.position.x + 48.0 - drift * 0.5, top_y + 16.0, fsc, bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
 		_egypt_cloud(box.end.x - 48.0 + drift * 0.5, top_y + 16.0, fsc, -bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
 	_egypt_cloud(main_cx, main_cy, cloud_form * squeeze * lerpf(0.60, compact_sc, settle), bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
+
+
+# ------------------------------------------------------------------ D-220 KHA HEKA (Opção 3 — Esvaziamento do Ba · 2D Fluida)
+
+static func _kh_seg(t: float, a: float, b: float) -> float:
+	if b <= a + 0.0001:
+		return 1.0 if t >= b else 0.0
+	return clampf((t - a) / (b - a), 0.0, 1.0)
+
+
+static func _kh_ease_in(u: float) -> float:
+	return u * u
+
+
+static func _kh_ease_out(u: float) -> float:
+	return 1.0 - (1.0 - u) * (1.0 - u)
+
+
+static func _kh_ease_io(u: float) -> float:
+	return 2.0 * u * u if u < 0.5 else 1.0 - pow(-2.0 * u + 2.0, 2.0) * 0.5
+
+
+static func _kh_ease_back(u: float) -> float:
+	var c1 := 1.70158
+	var c3 := c1 + 1.0
+	return 1.0 + c3 * pow(u - 1.0, 3.0) + c1 * pow(u - 1.0, 2.0)
+
+
+static func _kh_ngon(cx: float, cy: float, r: float, n: int, spin: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := (float(i) / float(n)) * TAU + spin
+		pts.append(Vector2(cx + cos(a) * r, cy + sin(a) * r))
+	return pts
+
+
+static func _kh_unfold(t: float) -> float:
+	if t < 0.16:
+		return _kh_ease_out(_kh_seg(t, 0.0, 0.16))
+	if t > 1.20:
+		return 1.0 - _kh_ease_io(_kh_seg(t, 1.20, KHA_HEKA_DUR))
+	return 1.0
+
+
+func _kha_heka_foe_box(unit: BattleUnit) -> Rect2:
+	return _seshen_foe_box(unit)
+
+
+func _kha_heka_dest(caster: BattleUnit, target_is_player: bool) -> Vector2:
+	if caster != null and _unit_rect(caster).size != Vector2.ZERO:
+		return _scale_rect(_unit_rect(caster)).get_center()
+	if target_is_player:
+		return Vector2(408.0, 210.0)
+	return Vector2(140.0, 540.0)
+
+
+## Esfera mandala egípcia concêntrica 100% 2D chapada (sempre raio único r — ZERO elipse rx != ry).
+func _ba_mandala_sphere(cx: float, cy: float, r: float, spin: float) -> void:
+	if r <= 1.2:
+		return
+	_use(Transform2D.IDENTITY)
+	var outer := _kh_ngon(cx, cy, r, 16, spin * 0.2)
+	_poly(outer, PAL_KHA_HEKA.main, INK, maxf(1.4, r * 0.12))
+	var mid := _kh_ngon(cx, cy, r * 0.68, 12, -spin * 0.3)
+	_poly(mid, PAL_KHA_HEKA.bright, INK, 1.2)
+	var core := _kh_ngon(cx, cy, r * 0.36, 8, spin * 0.4)
+	_poly(core, PAL_KHA_HEKA.dark, PAL_KHA_HEKA.light, 1.1)
+	for i in 4:
+		var a := (float(i) / 4.0) * TAU + spin * 0.15
+		_line(_pts([
+			[cx + cos(a) * r * 0.48, cy + sin(a) * r * 0.48],
+			[cx + cos(a) * r * 0.90, cy + sin(a) * r * 0.90],
+		]), PAL_KHA_HEKA.light, 1.4)
+
+
+func _kha_heka_burst(cx: float, cy: float, k: float, radius: float) -> void:
+	if k <= 0.0 or k >= 1.0:
+		return
+	_use(Transform2D.IDENTITY)
+	var s := _kh_ease_out(k / 0.3) if k < 0.3 else 1.0 - _kh_ease_in((k - 0.3) / 0.7)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in 16:
+		var a := (float(i) / 16.0) * TAU - PI * 0.5
+		var rr := (0.38 if i % 2 == 1 else 1.0) * radius * s
+		outer.append(Vector2(cx + cos(a) * rr, cy + sin(a) * rr))
+		inner.append(Vector2(cx + cos(a) * rr * 0.54, cy + sin(a) * rr * 0.54))
+	_poly(outer, PAL_KHA_HEKA.light, INK, 1.5)
+	_poly(inner, PAL_KHA_HEKA.bright, INK, 1.0)
+
+
+func _kha_heka_arrival_ring(cx: float, cy: float, k: float, max_r: float) -> void:
+	if k <= 0.0 or k >= 1.0:
+		return
+	_use(Transform2D.IDENTITY)
+	var alpha := 1.0 - _kh_ease_in(k)
+	var rad := 4.0 + max_r * _kh_ease_out(k)
+	var ring := _kh_ngon(cx, cy, rad, 14, k * 0.4)
+	var closed := ring.duplicate()
+	closed.append(ring[0])
+	_line(closed, Color(PAL_KHA_HEKA.light, alpha), 2.2)
+
+
+func _draw_kha_heka_silhouette_echo(tex: Texture2D, rect: Rect2, col: Color, outline: bool) -> void:
+	if tex == null or rect.size.x <= 1.0 or rect.size.y <= 1.0:
+		return
+	_use(Transform2D.IDENTITY)
+	var region := Rect2(Vector2.ZERO, tex.get_size())
+	if outline:
+		var off := 1.6
+		var ink_col := Color(INK, col.a)
+		for d: Vector2 in [Vector2(-off, 0.0), Vector2(off, 0.0), Vector2(0.0, -off), Vector2(0.0, off)]:
+			_c.draw_texture_rect_region(tex, Rect2(rect.position + d, rect.size), region, ink_col)
+	_c.draw_texture_rect_region(tex, rect, region, col)
+
+
+func _draw_kha_heka_foe_back(e: Dictionary, t: float) -> void:
+	var target: BattleUnit = e.unit
+	var box := _kha_heka_foe_box(target)
+	if box.size == Vector2.ZERO:
+		return
+	var un := _kh_unfold(t)
+	_cartouche(box, un, PAL_KHA_HEKA, false, 0.02)
+	var rim_alpha := _kh_seg(t, 0.04, 0.18) * (1.0 - _kh_seg(t, 0.44, 0.56))
+	if rim_alpha > 0.02 and hud != null and hud.silhouettes.size() > 0:
+		var idx: int = hud.opponents.find(target)
+		if idx >= 0:
+			var tex: Texture2D = hud.silhouettes[idx % hud.silhouettes.size()]
+			var art := _scale_rect(hud.enemy_sprite_rect(idx))
+			var region := Rect2(Vector2.ZERO, tex.get_size())
+			var rim_col := Color(PAL_KHA_HEKA.bright, rim_alpha)
+			_use(Transform2D.IDENTITY)
+			for d: Vector2 in [Vector2(-2.5, 0.0), Vector2(2.5, 0.0), Vector2(0.0, -2.5), Vector2(0.0, 2.5)]:
+				_c.draw_texture_rect_region(tex, Rect2(art.position + d, art.size), region, rim_col)
+
+
+func _compose_kha_heka(ops: Array, e: Dictionary, t: float) -> void:
+	var target: BattleUnit = e.unit
+	var caster: BattleUnit = e.get("caster")
+	var ally := target.is_player
+	var box := _card_shake_box(target) if ally else _kha_heka_foe_box(target)
+	if box.size == Vector2.ZERO:
+		return
+	var feet := Vector2(box.get_center().x + 46.0, box.get_center().y) if ally else Vector2(_scale_rect(_unit_rect(target)).get_center().x, _scale_rect(_unit_rect(target)).end.y - 14.0)
+	var dest := _kha_heka_dest(caster, ally)
+	if ally:
+		ops.append([box, _draw_kha_heka_card.bind(box, feet, t)])
+	else:
+		ops.append([box, _draw_kha_heka_foe_front.bind(target, box, feet, t)])
+	# Voo + chegada estritamente FORA do Battle Log (0 px sobre BATTLE_LOG_RECT).
+	var log_top: float = hud.BATTLE_LOG_RECT.position.y * DESIGN_SCALE if hud != null else 450.0
+	var log_bot: float = hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE if hud != null else 504.0
+	var top_strip := Rect2(0.0, 0.0, 544.0 * DESIGN_SCALE, log_top)
+	var bot_strip := Rect2(0.0, log_bot, 544.0 * DESIGN_SCALE, 416.0 * DESIGN_SCALE - log_bot)
+	ops.append([top_strip, _draw_kha_heka_flight_and_arrival.bind(feet, dest, ally, box, t)])
+	ops.append([bot_strip, _draw_kha_heka_flight_and_arrival.bind(feet, dest, ally, box, t)])
+
+
+func _draw_kha_heka_foe_front(target: BattleUnit, box: Rect2, feet: Vector2, t: float) -> void:
+	_use(Transform2D.IDENTITY)
+	var r := _scale_rect(_unit_rect(target))
+	var idx: int = hud.opponents.find(target) if hud != null else -1
+	var tex: Texture2D = hud.silhouettes[idx % hud.silhouettes.size()] if (idx >= 0 and hud != null and not hud.silhouettes.is_empty()) else null
+	if t >= 0.06 and t < 0.64:
+		var delays: Array[float] = [0.0, 0.06, 0.12]
+		for i in delays.size():
+			var u := _kh_seg(t, 0.06 + delays[i], 0.50 + delays[i])
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var k := _kh_ease_in(u)
+			var sc := 1.06 * (1.0 - k * 0.80)
+			var cx := lerpf(r.get_center().x, feet.x, k)
+			var cy := lerpf(r.get_center().y, feet.y, k)
+			var a := (1.0 - k * 0.35) * 0.82
+			var col: Color = PAL_KHA_HEKA.bright if i % 2 == 0 else PAL_KHA_HEKA.main
+			col.a = a
+			if tex != null:
+				var sz := r.size * sc
+				_draw_kha_heka_silhouette_echo(tex, Rect2(Vector2(cx, cy) - sz * 0.5, sz), col, true)
+			else:
+				var w := 42.0 * sc
+				var h := 56.0 * sc
+				_poly(_pts([[cx - w, cy - h], [cx + w, cy - h], [cx + w, cy + h], [cx - w, cy + h]]), col, Color(INK, a), 1.4)
+		for i in 12:
+			var dly := float(i % 4) * 0.045
+			var u := _kh_seg(t, 0.08 + dly, 0.46 + dly)
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var ek := _kh_ease_in(u)
+			var sx := r.get_center().x + (float(i) - 5.5) * 7.0
+			var sy := r.get_center().y - 34.0 + float(i % 3) * 18.0
+			var px := lerpf(sx, feet.x, ek)
+			var py := lerpf(sy, feet.y, ek)
+			_poly(_pts([[px, py - 6.0], [px + 3.5, py + 2.0], [px, py + 6.0], [px - 3.5, py + 2.0]]), PAL_KHA_HEKA.light, INK, 1.1)
+	if t >= 0.02 and t < 0.54:
+		var base_r := lerpf(4.0, 18.0, _kh_ease_back(_kh_seg(t, 0.02, HIT_KHA_HEKA))) if t < HIT_KHA_HEKA else 18.0
+		_ba_mandala_sphere(feet.x, feet.y, base_r, t * 5.0)
+	_kha_heka_burst(feet.x, feet.y, _kh_seg(t, HIT_KHA_HEKA - 0.02, HIT_KHA_HEKA + 0.24), 26.0)
+
+
+func _draw_kha_heka_card(box: Rect2, feet: Vector2, t: float) -> void:
+	var un := _kh_unfold(t)
+	_cartouche(box, un, PAL_KHA_HEKA, true, 0.02)
+	_use(Transform2D.IDENTITY)
+	if t >= 0.06 and t < 0.64:
+		var delays: Array[float] = [0.0, 0.06, 0.12]
+		for i in delays.size():
+			var u := _kh_seg(t, 0.06 + delays[i], 0.50 + delays[i])
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var k := _kh_ease_in(u)
+			var w := lerpf(box.size.x - 10.0, 14.0, k)
+			var h := lerpf(box.size.y - 8.0, 10.0, k)
+			var cx := lerpf(box.get_center().x, feet.x, k)
+			var cy := box.get_center().y
+			var stroke_col: Color = PAL_KHA_HEKA.bright if i % 2 == 0 else PAL_KHA_HEKA.main
+			_c.draw_rect(Rect2(cx - w * 0.5, cy - h * 0.5, w, h), INK, false, 3.2)
+			_c.draw_rect(Rect2(cx - w * 0.5, cy - h * 0.5, w, h), stroke_col, false, 1.8)
+		for i in 8:
+			var u := _kh_seg(t, 0.08 + float(i % 3) * 0.045, 0.52)
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var ek := _kh_ease_in(u)
+			var px := lerpf(box.position.x + 18.0 + float(i) * 24.0, feet.x, ek)
+			var py := lerpf(box.position.y + 12.0 + float(i % 2) * 26.0, feet.y, ek)
+			_poly(_pts([[px - 4.0, py], [px + 2.0, py - 2.5], [px + 5.0, py], [px + 2.0, py + 2.5]]), PAL_KHA_HEKA.light, INK, 1.0)
+	if t >= 0.02 and t < 0.54:
+		var card_r := lerpf(3.0, 13.5, _kh_ease_back(_kh_seg(t, 0.02, HIT_KHA_HEKA))) if t < HIT_KHA_HEKA else 13.5
+		_ba_mandala_sphere(feet.x, feet.y, card_r, t * 5.0)
+	_kha_heka_burst(feet.x, feet.y, _kh_seg(t, HIT_KHA_HEKA - 0.02, HIT_KHA_HEKA + 0.24), 20.0)
+
+
+func _draw_kha_heka_flight_and_arrival(feet: Vector2, dest: Vector2, target_is_player: bool, box: Rect2, t: float) -> void:
+	_use(Transform2D.IDENTITY)
+	var fly_a := 0.52
+	if t >= fly_a and t < 1.04:
+		var delays: Array[float] = [0.0, 0.06, 0.12]
+		for i in delays.size():
+			var k := _kh_seg(t, fly_a + delays[i], fly_a + delays[i] + 0.36)
+			if k <= 0.0 or k >= 1.0:
+				continue
+			var ctrl := Vector2(box.get_center().x + 12.0 + float(i) * 22.0, (dest.y + feet.y) * 0.5) if target_is_player \
+				else Vector2(feet.x - 95.0 - float(i) * 42.0, maxf(60.0, feet.y - 48.0 + float(i) * 24.0))
+			var rad := (9.5 - float(i) * 0.8) if target_is_player else (11.0 - float(i))
+			var at := _kh_bez(feet, ctrl, dest, _kh_ease_io(k))
+			for j in range(4, 0, -1):
+				var kk := k - float(j) * 0.055
+				if kk <= 0.0:
+					continue
+				var ap := _kh_bez(feet, ctrl, dest, _kh_ease_io(kk))
+				var aa := 0.55 * (1.0 - float(j) / 5.0)
+				var gcol: Color = PAL_KHA_HEKA.bright if j % 2 == 1 else PAL_KHA_HEKA.main
+				gcol.a = aa
+				_poly(_kh_ngon(ap.x, ap.y, rad * (1.0 - float(j) * 0.14), 8, float(j) * 0.3), gcol, Color(INK, aa), 1.0)
+			_ba_mandala_sphere(at.x, at.y, rad, t * 11.0 + float(i))
+	if t >= 0.88 and t < 1.36:
+		var arr_k := _kh_seg(t, 0.88, 1.26)
+		var max_r := 32.0 if target_is_player else 24.0
+		_kha_heka_arrival_ring(dest.x, dest.y, arr_k, max_r)
+		_kha_heka_burst(dest.x, dest.y, _kh_seg(t, 0.88, 1.14), 24.0 if target_is_player else 20.0)
+
+
+static func _kh_bez(p0: Vector2, p1: Vector2, p2: Vector2, u: float) -> Vector2:
+	var m := 1.0 - u
+	return p0 * (m * m) + p1 * (2.0 * m * u) + p2 * (u * u)
 
 
