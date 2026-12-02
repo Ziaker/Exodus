@@ -103,7 +103,7 @@ func _run() -> void:
 				var num := 0.0
 				var den := 0.0
 				for key in c.cons:
-					var wi := float(weights.get(key, 0.0))
+					var wi := float(weights.get(key, EnemyUtility.AWARE_WEIGHTS.get(t, {}).get(key, EnemyUtility.DEFAULT_AWARE_WEIGHT)))
 					if wi > 0.0:
 						num += wi * float(c.cons[key])
 						den += wi

@@ -26,6 +26,15 @@ const WEIGHTS := {
 	"trickster": {"prior": 1.0, "execution": 0.4, "triage": 0.4, "resource": 0.8},
 }
 const DEFAULT_WEIGHTS := {"prior": 1.0, "execution": 0.5, "triage": 0.5, "resource": 0.5}
+## Fase 3 (EnemyAwareness): pesos por temperamento das considerações de mecânica nativa (EXPERIMENTAIS).
+const AWARE_WEIGHTS := {
+	"brute": {"sp_control": 0.6, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.2, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.4},
+	"caster": {"sp_control": 0.6, "absorb": 0.6, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 1.0, "act_economy": 0.6, "status_synergy": 0.8},
+	"support": {"sp_control": 0.5, "absorb": 0.6, "duat": 1.5, "es_breaker": 0.4, "es_preservation": 0.5, "act_economy": 0.3, "status_synergy": 0.3},
+	"hunter": {"sp_control": 1.0, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.5, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.8},
+	"trickster": {"sp_control": 0.6, "absorb": 0.5, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 0.5, "act_economy": 0.5, "status_synergy": 1.2},
+}
+const DEFAULT_AWARE_WEIGHT := 0.5
 ## Quanto menor, mais a melhor opção domina (BRUTE/HUNTER/CASTER focados; TRICKSTER disperso).
 const TEMPERATURE := {"brute": 0.30, "caster": 0.25, "support": 0.30, "hunter": 0.25, "trickster": 0.90}
 const DEFAULT_TEMPERATURE := 0.40
@@ -52,6 +61,9 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 	var max_raw := 0.0  # PRIOR relativo: a opção preferida pelo temperamento vale 1 (não depende da escala da tabela)
 	for skill in choices:
 		max_raw = maxf(max_raw, battle.choice_weight(unit, skill))
+	var ctx := EnemyAwareness.context(battle, unit)
+	var best_per_act := EnemyAwareness.best_power_per_act(choices)
+	var aw: Dictionary = AWARE_WEIGHTS.get(t, {})
 	var seen := {}
 	var out: Array[Dictionary] = []
 	for skill in choices:
@@ -84,10 +96,23 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 			# gasto esvazia o EN (senão toda habilidade paga perderia sempre para o ATTACK gratuito).
 			var reserve := maxf(1.0, RESERVE * float(unit.effective_max_en()))
 			c["resource"] = _clamp01((float(unit.current_en) - cost) / reserve)
+		# Fase 3: mecânicas nativas (cada uma só entra quando se aplica ao candidato)
+		var extra := {
+			"sp_control": EnemyAwareness.sp_control(ctx, unit, skill, def, kind),
+			"absorb": EnemyAwareness.absorb(ctx, unit, def),
+			"duat": EnemyAwareness.duat(ctx, battle, unit, kind),
+			"es_breaker": EnemyAwareness.es_breaker(ctx, skill, def, kind),
+			"es_preservation": EnemyAwareness.es_preservation(unit, def),
+			"act_economy": EnemyAwareness.act_economy(skill, def, kind, best_per_act),
+			"status_synergy": EnemyAwareness.status_synergy(ctx, def),
+		}
+		for key in extra:
+			if extra[key] != null:
+				c[key] = _clamp01(float(extra[key]))
 		var num := 0.0
 		var den := 0.0
 		for key in c:
-			var wi: float = float(w.get(key, 0.0))
+			var wi: float = float(w.get(key, aw.get(key, DEFAULT_AWARE_WEIGHT if key in extra else 0.0)))
 			if wi > 0.0:
 				num += wi * float(c[key])
 				den += wi
