@@ -59,6 +59,7 @@ var reaction_actor: BattleUnit
 ## acts and reach an enemy announcement quickly (the old D-047 flow).
 var offer_reserve := false
 var target_side := "enemy"
+var _target_filter_skill: StringName = &""
 var action_attacker: BattleUnit
 var action_defender: BattleUnit
 var phase_text := "PLAYER COMMAND"
@@ -593,6 +594,11 @@ func _wait_plan_command(options: Array[String]) -> int:
 
 
 func target_units() -> Array[BattleUnit]:
+	if target_side == "any":
+		var all_units: Array[BattleUnit] = []
+		all_units.append_array(hud.opponents)
+		all_units.append_array(hud.players)
+		return all_units
 	if target_side != "player":
 		return hud.opponents
 	# D-204: a alma que está agindo pode escolher a si mesma; os heróis nunca a miram.
@@ -605,10 +611,21 @@ func target_units() -> Array[BattleUnit]:
 
 func first_living_target() -> int:
 	var units := target_units()
+	if _target_filter_skill != &"":
+		for i in units.size():
+			if units[i].is_alive() and SkillFx.cond_met(_target_filter_skill, units[i], false):
+				return i
 	for i in units.size():
 		if units[i].is_alive():
 			return i
 	return -1
+
+
+func _wait_filtered_target(side: String, filter_skill: StringName) -> BattleUnit:
+	_target_filter_skill = filter_skill
+	var chosen: BattleUnit = await _wait_target(side)
+	_target_filter_skill = &""
+	return chosen
 
 
 func _wait_target(side: String = "enemy") -> BattleUnit:
@@ -617,33 +634,46 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 	target_side = side
 	# D-057: queuing several commands on one target keeps the cursor on the last target.
 	var units := target_units()
-	if not same_side or hud.target < 0 or hud.target >= units.size() or not units[hud.target].is_alive():
+	var valid_cursor: bool = same_side and hud.target >= 0 and hud.target < units.size() and units[hud.target].is_alive()
+	if valid_cursor and _target_filter_skill != &"" and not SkillFx.cond_met(_target_filter_skill, units[hud.target], false):
+		valid_cursor = false
+	if not valid_cursor:
 		hud.target = first_living_target()
 	if hud.target < 0:
+		_target_filter_skill = &""
 		return null
 	# D-182: alvo único (o único vivo, mesmo com outros caídos) não pede confirmação.
 	var living: Array[BattleUnit] = []
 	for u in units:
 		if u.is_alive():
 			living.append(u)
-	if living.size() == 1:
+	if living.size() == 1 and (_target_filter_skill == &"" or SkillFx.cond_met(_target_filter_skill, living[0], false)):
 		var only := units.find(living[0])
 		_selected_target = only
 		hud.target = only
 		hud.mode = "busy"
+		_target_filter_skill = &""
 		return living[0]
 	hud.mode = "target"
-	hud.message = "Choose %s: Left / Right or click. Z: confirm. X: back." % ("ally" if target_side == "player" else "enemy")
+	var label := "target" if target_side == "any" else ("ally" if target_side == "player" else "enemy")
+	hud.message = "Choose %s: Left / Right or click. Z: confirm. X: back." % label
 	_selected_target = -1
 	await target_selected
 	hud.mode = "busy"
-	return target_units()[_selected_target] if _selected_target >= 0 else null
+	var out: BattleUnit = target_units()[_selected_target] if _selected_target >= 0 else null
+	_target_filter_skill = &""
+	return out
 
 
 func submit_target(index: int) -> void:
 	if hud.mode != "target" or index < 0 or index >= target_units().size():
 		return
-	if not target_units()[index].is_alive():
+	var u: BattleUnit = target_units()[index]
+	if not u.is_alive():
+		return
+	if _target_filter_skill != &"" and not SkillFx.cond_met(_target_filter_skill, u, false):
+		var msg := "NO VENOM" if bool(SkillFx.fx_of(_target_filter_skill).get("req_venom", false)) else "INVALID TARGET"
+		hud.announce(msg)
 		return
 	_selected_target = index
 	hud.target = index
@@ -2170,9 +2200,9 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = _short_reason(skill, acts_left, en_left, hp_left)
 			elif not _any_foe_meets_cond(skill):
-				# D-131 ENERGY BLOW `COND`: no foe is vulnerable or at 1/4 HP, so the menu says why it is off.
+				# D-131 ENERGY BLOW `COND` / D-222 `req_venom`: no eligible target satisfies the precondition.
 				skill_disabled.append(labels.size() - 1)
-				skill_reasons[labels.size() - 1] = "NO VULNERABLE FOE"
+				skill_reasons[labels.size() - 1] = "NO VENOM" if bool(SkillFx.fx_of(skill).get("req_venom", false)) else "NO VULNERABLE FOE"
 		hud.command_options = labels
 		# D-185: o cursor volta na última skill que este herói escolheu.
 		hud.command_index = maxi(0, skill_ids.find(_last_skill.get(unit.id, &"")))
@@ -2197,12 +2227,17 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 	return {}
 
 
-## D-131: does any living foe satisfy the skill's `COND` (true for a skill without one)?
+## D-131 / D-222: does any eligible living target satisfy the skill's `COND` / `req_venom`?
 func _any_foe_meets_cond(skill: StringName) -> bool:
-	if String(SkillFx.fx_of(skill).get("cond", "")).is_empty():
+	var fxd := SkillFx.fx_of(skill)
+	if String(fxd.get("cond", "")).is_empty() and not bool(fxd.get("req_venom", false)):
 		return true
-	for foe in hud.opponents:
-		if foe.is_alive() and SkillFx.cond_met(skill, foe, false):
+	var candidates: Array[BattleUnit] = []
+	candidates.append_array(hud.opponents)
+	if String(SkillBook.def(skill).get("targets", "")) == "ANY":
+		candidates.append_array(hud.players)
+	for unit in candidates:
+		if unit != null and unit.is_alive() and SkillFx.cond_met(skill, unit, false):
 			return true
 	return false
 
@@ -2903,6 +2938,8 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		_hit_mods["calm"] = true
 	if String(SkillBook.def(skill).get("dmg_type", "")) == "DMG":
 		_hit_mods["untyped"] = true
+	if bool(SkillBook.def(skill).get("no_atk_scale", false)) or bool(SkillBook.def(skill).get("flat_power", false)):
+		_hit_mods["flat_power"] = true
 	var was_burning := not defender.burns.is_empty()
 	# Item 6 (criador 2026-11-30): efetuar efeitos/status ANTES do impacto do ataque,
 	# para melhor leitura no log e no campo (preservando contato e multiplicadores).

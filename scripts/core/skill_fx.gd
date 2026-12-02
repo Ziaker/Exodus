@@ -72,11 +72,17 @@ static func sun_mark_damage(defender: BattleUnit) -> int:
 	return maxi(SUN_MARK_MIN, SUN_MARK_MAGI - defender.effective_mef())
 
 
-## D-131 ENERGY BLOW `COND`: only on a vulnerable target or one with 1/4 of its max HP or less.
+## D-131 ENERGY BLOW `COND` / D-222 `req_venom`: checks target preconditions.
 static func cond_met(skill: StringName, target: BattleUnit, defending: bool = false) -> bool:
-	if String(fx_of(skill).get("cond", "")) != "vuln_or_quarter_hp":
+	return fx_cond_met(fx_of(skill), target, defending)
+
+
+static func fx_cond_met(fxd: Dictionary, target: BattleUnit, defending: bool = false) -> bool:
+	if bool(fxd.get("req_venom", false)):
+		return target != null and target.is_alive() and target.venom_stacks > 0
+	if String(fxd.get("cond", "")) != "vuln_or_quarter_hp":
 		return true
-	return target.is_vulnerable(defending) or target.current_hp * 4 <= target.stats.max_hp
+	return target != null and target.is_alive() and (target.is_vulnerable(defending) or target.current_hp * 4 <= target.stats.max_hp)
 
 
 ## Multiplier on the damage of a hit by `attacker` (CHILL, WEAKEN, D-112 GEVURAH).

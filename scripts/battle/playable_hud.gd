@@ -447,6 +447,10 @@ func focus_lit(unit: BattleUnit) -> bool:
 			var own: Array[BattleUnit] = battle.target_units()
 			if target >= 0 and target < own.size() and own[target] == unit:
 				return true
+		elif battle.target_side == "any":
+			var all_units: Array[BattleUnit] = battle.target_units()
+			if target >= 0 and target < all_units.size() and all_units[target] == unit:
+				return true
 		else:
 			var chosen := _selected_enemy()
 			if chosen >= 0 and opponents[chosen] == unit:
@@ -521,11 +525,21 @@ func alert_visible() -> bool:
 ## the ally being chosen for an item, and the player the enemy has chosen.
 func mark_targets() -> Dictionary:
 	var result := {}
-	var sel := _selected_enemy()
-	if sel >= 0:
-		result["enemy:%d" % sel] = enemy_mark_rect(sel)
-	if mode == "target" and battle.target_side == "player" and target >= 0 and target < battle.target_units().size():
-		result["player:%d" % target] = ally_rect(battle.target_units()[target])
+	if mode == "target" and battle.target_side == "any":
+		var all_units: Array[BattleUnit] = battle.target_units()
+		if target >= 0 and target < all_units.size():
+			var u := all_units[target]
+			if opponents.has(u):
+				var ei := opponents.find(u)
+				result["enemy:%d" % ei] = enemy_mark_rect(ei)
+			elif players.has(u):
+				result["player:%d" % players.find(u)] = ally_rect(u)
+	else:
+		var sel := _selected_enemy()
+		if sel >= 0:
+			result["enemy:%d" % sel] = enemy_mark_rect(sel)
+		if mode == "target" and battle.target_side == "player" and target >= 0 and target < battle.target_units().size():
+			result["player:%d" % target] = ally_rect(battle.target_units()[target])
 	var chosen: BattleUnit = null
 	if battle.in_reaction: chosen = battle.reaction_defender
 	elif mode in ["react", "announce"] or (mode == "timing" and battle.timing_role == "DEFEND"): chosen = battle.action_defender
@@ -1138,6 +1152,10 @@ func _sp_window() -> void:
 
 func _selected_enemy() -> int:
 	if opponents.is_empty(): return -1
+	if mode == "target" and battle.target_side == "any":
+		if target >= 0 and target < opponents.size() and opponents[target].is_alive():
+			return target
+		return -1
 	var showing: bool = mode in ["command", "target", "turn"] and not (mode == "target" and battle.target_side == "player")
 	if mode in ["command", "turn"] and battle.in_reaction: showing = false
 	if mode == "timing" and battle.timing_role == "ATTACK" and opponents.has(battle.action_defender):
@@ -1281,7 +1299,7 @@ func _enemy(_x: float, index: int) -> void:
 		draw_polyline(PackedVector2Array([head[0], head[1], head[2], head[0]]),
 				Color(0.05, 0.1, 0.06, 0.8), 1.0)
 	# Creator 2026-11-22: enemy HP is never shown (no bar, no value).
-	if mode == "target" and battle.target_side == "enemy":
+	if mode == "target" and battle.target_side in ["enemy", "any"]:
 		hitboxes.append({"rect": column, "key": "target:" + str(index)})
 
 
@@ -2008,8 +2026,9 @@ func _character(who: int, r: Rect2) -> void:
 		_role_tags[-1]["hidden"] = true
 		# Arrows stop at the top edge of the log, above this hero, so they never cross its text.
 		_role_tags[-1]["anchor"] = Vector2(r.get_center().x, BATTLE_LOG_RECT.position.y - 2.0)
-	if mode == "target" and battle.target_side == "player":
-		hitboxes.append({"rect": r, "key": "player-target:" + str(who)})
+	if mode == "target" and battle.target_side in ["player", "any"]:
+		var t_idx: int = (opponents.size() + who) if battle.target_side == "any" else who
+		hitboxes.append({"rect": r, "key": "player-target:" + str(t_idx)})
 	elif mode == "react":
 		hitboxes.append({"rect": r, "key": "reactor:" + str(who)})
 

@@ -332,10 +332,15 @@ static func extra_block_rolls(advantage: int) -> int:
 ## attacker_atk is a float so ATK stages (+25% each) keep their fraction.
 static func physical_damage(power: int, attacker_atk: float, attacker_agi: int,
 		defender_defense: int, attacker_sp: int, defender_sp: int,
-		rng: RandomNumberGenerator, untyped: bool = false) -> Dictionary:
+		rng: RandomNumberGenerator, untyped: bool = false, flat_power: bool = false) -> Dictionary:
 	var difference := attacker_sp - defender_sp
 	var base := float(power) * float(attacker_atk) / maxf(float(defender_defense), 1.0)
-	if untyped:
+	if flat_power and untyped:
+		base = float(power)
+	elif flat_power:
+		# D-222 (criador 2026-12-01): dano fixo sem somar ATK/MAK, mitigado por DEF/MEF padrao.
+		base = maxf(0.0, float(power) - float(defender_defense))
+	elif untyped:
 		# D-131 DMG ("25 DMG + MAK"): sem tipagem = poder + atributo, sem DEF/MEF (ritmo, SP e variacao continuam).
 		base = float(power) + float(attacker_atk)
 

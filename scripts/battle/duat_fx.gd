@@ -1,8 +1,9 @@
 class_name DuatFX
 extends "res://scripts/battle/animal_egyptian_fx.gd"
-## D-204: AK e o DUAT do Anpu (Mut, Hetem Sek, Imiut, almas invocadas). Porte do protótipo aprovado
-## (prototypes/anubis-magics/anpu_ak_duat.html) com as decisões do criador: cadência de 10 FPS (a do
-## jogo), sem ZAHAV, AK sem tremor nem piscada, MUT treme e pisca. Desenha em coordenadas lógicas
+## D-204 / D-221: AK e o DUAT do Anpu (Mut, Hetem Sek, Imiut, almas invocadas). Porte do protótipo aprovado
+## (prototypes/anubis-magics/anpu_ak_duat.html) com animação 100% fluida contínua (D-221, sem trava de 10 FPS)
+## e as leis da D-140 (2D chapado, contorno #0a0608, zero gradientes/blur/hebraico, #ffd84a exclusivo ZAHAV,
+## recorte estrito): sem ZAHAV, AK sem tremor nem piscada, MUT treme e pisca. Desenha em coordenadas lógicas
 ## 544×416, as mesmas do HTML.
 
 const SIZE := Vector2(544, 416)
@@ -641,7 +642,7 @@ func _extra_layer(area: Rect2) -> Control:
 
 
 func _age(e: Dictionary) -> float:
-	return _quantized(time - float(e.at))
+	return time - float(e.at)
 
 
 func _front(list: Array) -> void:
@@ -755,7 +756,7 @@ func draw_souls(canvas: CanvasItem, souls: Array) -> void:
 	_c = canvas
 	_base = Transform2D.IDENTITY
 	_use(Transform2D.IDENTITY)
-	var clock := _quantized(time)
+	var clock := time
 	for soul: BattleUnit in souls:
 		if not _imiut_of(soul).is_empty():
 			continue
@@ -970,7 +971,7 @@ func draw_foe_marks(canvas: CanvasItem, unit: BattleUnit, art: Rect2) -> void:
 	_c = canvas
 	_base = Transform2D.IDENTITY
 	_use(Transform2D.IDENTITY)
-	_ak_foe_water(unit, art, _quantized(time))
+	_ak_foe_water(unit, art, time)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -985,7 +986,7 @@ func draw_card_water(canvas: CanvasItem, unit: BattleUnit, card: Rect2, shift: V
 	_c = canvas
 	_base = Transform2D(0.0, shift)
 	_use(Transform2D.IDENTITY)
-	_ak_card_water(unit, card, _quantized(time))
+	_ak_card_water(unit, card, time)
 	_base = Transform2D.IDENTITY
 	canvas.draw_set_transform(shift)
 
@@ -1034,7 +1035,7 @@ func draw_soul_spheres(canvas: CanvasItem, unit: BattleUnit, card: Rect2, count:
 
 ## Item 9 (aprovado pelo criador 2026-12-01 — Opção B com ponta entalhada / 2 pontas):
 ## 2 faixas de linho com ponta de 2 entalhes (notch) nos cantos inferiores do inimigo elegível ao MUT,
-## em cadência 10 FPS e paleta LINEN. Esconde enquanto o próprio MUT já está rodando nesse alvo.
+## em animação 100% fluida contínua (D-221) e paleta LINEN. Esconde enquanto o próprio MUT já está rodando nesse alvo.
 func draw_mut_bands(canvas: CanvasItem, unit: BattleUnit, art: Rect2, seed_phase: float = 0.0) -> void:
 	for e in _effects:
 		if e.kind == "mut" and e.get("unit") == unit:
@@ -1042,7 +1043,7 @@ func draw_mut_bands(canvas: CanvasItem, unit: BattleUnit, art: Rect2, seed_phase
 	_c = canvas
 	_base = Transform2D.IDENTITY
 	_use(Transform2D.IDENTITY)
-	var qt := floorf(time * 10.0) / 10.0
+	var qt := time
 	var c := art.get_center()
 	var corners: Array = [[-1.0, 1.0, 3.1], [1.0, 1.0, 4.6]]
 	for b in corners:
@@ -1234,7 +1235,7 @@ func _imiut_front(e: Dictionary, t: float) -> void:
 		_cocoon(_morph(art, r, 1.0 - open, c, 12.0, 1.5), 1.0 - open, 1.0 - _seg(t, 1.8, 2.1))
 	_threads(c, _seg(t, 1.2, 1.7), 14.0)
 	if t >= 1.75:
-		var clock := _quantized(time)
+		var clock := time
 		var rr := Rect2(r.position + Vector2(0, sin(clock * 2.4) * 1.3 * _seg(t, 2.8, 3.2)), r.size)
 		_soul_figure(art, rr, soul.race == &"floater_eye", clock, _seg(t, 2.0, 2.9), _seg(t, 1.75, 2.05))
 		if t >= 2.85:

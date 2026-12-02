@@ -1,8 +1,9 @@
 class_name AnimalEgyptianFX
 extends Node2D
-## D-140 / D-202: magias dos Animais em arte egípcia 2D. Porte 1:1 do protótipo aprovado pelo criador
-## (prototypes/anubis-magics/anpu_seger_mekhat.html): SEGER (cabeças de chacal nos cantos, ondas, ícone de
-## silêncio) e MEKHAT (balança, ânfora e pena). Sem dano: nada pisca nem treme. Sem ZAHAV.
+## D-140 / D-202 / D-221: magias dos Animais em arte egípcia 2D fluida (zero quantização 10 FPS).
+## Porte do protótipo aprovado pelo criador (prototypes/anubis-magics/anpu_seger_mekhat.html):
+## SEGER (cabeças de chacal nos cantos, ondas, ícone de silêncio) e MEKHAT (balança, ânfora e pena).
+## Sem dano: nada pisca nem treme. Sem ZAHAV.
 ## Coordenadas das animações: espaço de design 816×624 (lógico × 1.5). Marcas persistentes: lógico 544×416.
 
 const DESIGN_SCALE := 1.5
@@ -11,7 +12,7 @@ const PAPYRUS := Color("d4c198")
 
 const SEGER_DUR := 2.8
 const SNAP := 0.85          # a voz do alvo vira linha reta
-const HIT_SEGER := 0.9      # primeiro quadro de 10 FPS depois do SNAP: o status entra aqui
+const HIT_SEGER := 0.9      # instante logo após o SNAP: o status entra aqui
 const MEKHAT_DUR := 2.9
 const LEVEL := 1.2          # os pratos se igualam: o status entra aqui
 const MEKHAT_MARK_AT := 2.5
@@ -174,10 +175,6 @@ static func _pose(t: float, list: Array) -> float:
 	return value
 
 
-static func _quantized(age: float) -> float:
-	return floorf(age * 10.0 + 0.000001) / 10.0
-
-
 # ------------------------------------------------------------------ composição das camadas
 
 func _compose() -> void:
@@ -188,8 +185,8 @@ func _compose() -> void:
 			continue
 		var age := time - float(e.at)
 		match String(e.kind):
-			"seger": _compose_seger(ops, e, _quantized(age))
-			"mekhat": _compose_mekhat(ops, e, _quantized(age))
+			"seger": _compose_seger(ops, e, age)
+			"mekhat": _compose_mekhat(ops, e, age)
 			"fail": _compose_fail(ops, e, age)
 	while _layers.size() < ops.size():
 		var clip := Control.new()
@@ -342,7 +339,7 @@ func draw_back(canvas: CanvasItem) -> void:
 		var unit: BattleUnit = e.unit
 		if unit.is_player or _unit_rect(unit).size == Vector2.ZERO:
 			continue
-		var t := _quantized(time - float(e.at))
+		var t := time - float(e.at)
 		match String(e.kind):
 			"seger": _cartouche(box_of(unit), _unfold(t, SEGER_DUR), PAL_DARK, false)
 			"mekhat": _cartouche(box_of(unit), _unfold(t, MEKHAT_DUR), PAL_LEAF, false)
@@ -385,7 +382,7 @@ func mark_arriving(_unit: BattleUnit, _id: String) -> bool:
 ## A marca do Mekhat só entra no fim da animação.
 func _mekhat_running(unit: BattleUnit) -> bool:
 	for e in _effects:
-		if e.kind == "mekhat" and e.unit == unit and _quantized(time - float(e.at)) < MEKHAT_MARK_AT:
+		if e.kind == "mekhat" and e.unit == unit and (time - float(e.at)) < MEKHAT_MARK_AT:
 			return true
 	return false
 
@@ -527,7 +524,7 @@ func _voice(t: float, m: Vector2, ally: bool) -> void:
 	for side in [-1.0, 1.0]:
 		for i in 2:
 			var flat := t >= SNAP
-			var k := 3 if flat else (int(floor(t * 10.0 + 0.000001)) + i * 2) % 6
+			var k := 3.0 if flat else fmod(t * 10.0 + float(i) * 2.0, 6.0)
 			var x: float = m.x + side * ((3.0 if ally else 14.0) + k * (2.0 if ally else 6.0))
 			var y := m.y + (i - 0.5) * (10.0 if ally else 16.0)
 			var s := 5.0 if ally else 8.0
@@ -589,7 +586,7 @@ func _seger_over(e: Dictionary, t: float) -> void:
 		var cost := int(d.get("pp", 0)) if unit.prays and int(d.get("pp", 0)) > 0 else int(d.get("en", 0))
 		if cost > 0:
 			var label := "-%d %s" % [cost, "PP" if unit.prays and int(d.get("pp", 0)) > 0 else "EN"]
-			_text(label, Vector2(r.get_center().x, _under_header(r.position.y - 6.0 - minf(34.0, floorf(post * 12.0) * 3.2), 19)),
+			_text(label, Vector2(r.get_center().x, _under_header(r.position.y - 6.0 - minf(34.0, post * 38.4), 19)),
 				PAL_DARK.light, 19, true, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -700,7 +697,7 @@ func _scales(e: Dictionary, t: float) -> void:
 				var y := sy
 				var n := 0
 				while y <= minf(stop, sy + (t - 0.55) * 420.0):
-					zig.append(Vector2(sx + (3.0 if (n + int(floor(t * 10.0 + 0.000001))) % 2 == 1 else -3.0), y))
+					zig.append(Vector2(sx + sin(float(n) * PI + t * 24.0) * 3.0, y))
 					n += 1
 					y += 5.0 if ally else 8.0
 				if zig.size() > 1:
@@ -728,7 +725,7 @@ func _mekhat_over(e: Dictionary, t: float) -> void:
 		var parts: Array[String] = []
 		for stat: StringName in plan.weak:
 			parts.append("+%d %s" % [int(plan.add[stat]), "DEF" if stat == &"defense" else String(stat).to_upper()])
-		var rise := minf(34.0, floorf(post * 12.0) * 3.2)
+		var rise := minf(34.0, post * 38.4)
 		if ally:
 			_mekhat_card_gain(plan.weak, parts, r, rise)
 		else:
