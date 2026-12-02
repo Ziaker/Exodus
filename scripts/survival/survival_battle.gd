@@ -568,7 +568,7 @@ func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
 		var weights: Array[float] = []
 		var total_w := 0.0
 		for skill in unit.skills:
-			if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
+			if EnemyActionValidator.eligible(self, unit, skill, acts, false):
 				var w := _floater_buff_weight(host, skill)
 				buffs.append(skill)
 				weights.append(w)
@@ -581,10 +581,14 @@ func temperament_pick(unit: BattleUnit, budget: int) -> StringName:
 			if roll < 0.0:
 				return buffs[i]
 		return buffs[buffs.size() - 1]
-	var choices: Array[StringName] = [&""]
+	var choices: Array[StringName] = []
+	if EnemyActionValidator.attack_allowed(unit):
+		choices.append(&"")
 	for skill in unit.skills:
-		if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+		if EnemyActionValidator.eligible(self, unit, skill, acts):
 			choices.append(skill)
+	if choices.is_empty():
+		return &"rest"
 	var total := 0.0
 	for c in choices:
 		total += choice_weight(unit, c)
@@ -717,7 +721,7 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 			return &"flee" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
 		if skill == &"rest":
 			return &"rest" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
-		if skill == &"" or not _silence_blocks(unit, skill) and SkillBook.affordable(skill, mini(budget, unit.acts_available), unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+		if (skill == &"" and EnemyActionValidator.attack_allowed(unit)) or (skill != &"" and EnemyActionValidator.eligible(self, unit, skill, mini(budget, unit.acts_available))):
 			var t: BattleUnit = it.target
 			_forced_target = t if t != null and t.is_alive() else null
 			return skill

@@ -3223,21 +3223,17 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 		var buffs: Array[StringName] = []
 		var f_acts := mini(budget, unit.acts_available)
 		for skill in unit.skills:
-			if not _silence_blocks(unit, skill) and SkillBook.affordable(skill, f_acts, unit.current_en, unit.current_hp, 99, unit.stats.max_hp):
+			if EnemyActionValidator.eligible(self, unit, skill, f_acts, false):
 				buffs.append(skill)
 		if buffs.is_empty():
 			return &"rest"
 		return buffs[clampi(_enemy_skill_pick(buffs.size()), 0, buffs.size() - 1)]
 	var choices: Array[StringName] = []
-	if not unit.is_shesasa_bound():
+	if EnemyActionValidator.attack_allowed(unit):
 		choices.append(&"")
 	var acts := mini(budget, unit.acts_available)
 	for skill in unit.skills:
-		if unit.skill_cooldown(skill) <= 0 and not _silence_blocks(unit, skill) \
-				and not (unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill)) \
-				and not (bool(SkillBook.def(skill).get("unique_field", false)) and _is_shesasa_in_play()) \
-				and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp) \
-				and _cond_target_for_enemy(skill) != null:
+		if EnemyActionValidator.eligible(self, unit, skill, acts):
 			choices.append(skill)
 	if choices.is_empty():
 		return &"rest"
