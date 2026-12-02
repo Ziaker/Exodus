@@ -86,6 +86,10 @@
 
 ---
 
+
+**D-226 — `Heka Ra'am` como evolução ZAHAV de `Ra'am` para Anpu (design de campanha, implementação pendente):** a nova magia nasce da **observação de Yoch** durante o encontro especial com Anpu e só integra o kit deste último **se a interação de combate ocorrer**. Ficha autoral: **`4 ACT / 35 EN / 1 alvo inimigo`**, dano-base **`8×` o valor puro de `Ra'am` sem seus modificadores** (**`10×8=80` nominal antes do tratamento de dano ainda pendente**), **VFX egípcio sem letras hebraicas** (D-140/D-221), e golpe narrativo deixando **Yoch com 1 HP**. **Não confundir** a cópia de Anpu com a reza original de Yoch: `Ra'am` segue o sistema PP e letras hebraicas D-113. A D-226 não definiu se os **20 SP**, **+2 estágios** ou **+20%** do ZAHAV padrão (D-118) se acumulam, nem como selecionar a versão evoluída. Preservar as regras anteriores e **não acrescentar mecanicamente os bônus genéricos à nova ficha sem aprovação**. Detalhes e cronologia: GDD §15.8; COMBAT_SPEC §D-226.
+
+
 ## 6. Pendências técnicas para antes da implementação
 
 1. **Terminologia `MP` em `Adin`/`Adina`/`Adinut`:** confirmar se `MP` equivale ao recurso `EN` do jogo.
