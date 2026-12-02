@@ -324,7 +324,7 @@ func _compose() -> void:
 			if hero.is_shesasa_bound() and not _running_kind_on("shesasa", hero):
 				ops.append([card, _draw_shesasa_card.bind(hero, card, 1.0, 1.0, 0.78, 1.0, 0.0, _shesasa_flare_level(), 0.0)])
 			if not hero.venom_clouds.is_empty() and not _running_kind_on("metut_iguep", hero):
-				ops.append([card, _draw_metut_card.bind(hero, card, 1.0, 1.0)])
+				ops.append([_metut_card_clip(card), _draw_metut_card.bind(hero, card, 1.0, 1.0)])
 	while _layers.size() < ops.size():
 		var clip := Control.new()
 		clip.clip_contents = true
@@ -1052,52 +1052,45 @@ func _speckled_sepal(pos: Vector2, length: float, width: float, ang: float, pal:
 	_use(Transform2D.IDENTITY)
 
 
-func _blue_lotus_cup(cx: float, cy: float, sc: float, bloom: float, spin: float, pal: Dictionary) -> void:
+func _blue_lotus_cup(cx: float, cy: float, sc: float, bloom: float, sway_t: float, pal: Dictionary) -> void:
 	if bloom <= 0.04:
 		return
 	var root_xf := Transform2D(0.0, Vector2(cx, cy)) * Transform2D.IDENTITY.scaled(Vector2(sc, sc))
-	var spread := 0.28 + bloom * 0.72
+	var spread := 0.24 + bloom * 0.76
+	var sway := sin(sway_t * 2.2) * 0.045 * bloom
 	_use(root_xf)
-	_poly(_pts([[-2.5, 2], [2.5, 2], [2.0, 20], [-2.0, 20]]), pal.accent, INK, 1.3)
-	for i in 8:
-		var a := spin + float(i) / 8.0 * TAU
-		if sin(a) >= 0.0:
-			continue
-		var ca := cos(a)
-		var ang := -PI * 0.5 + ca * 1.12 * spread
-		var plen := (31.0 + (1.0 - absf(ca)) * 6.0) * (0.48 + bloom * 0.52)
-		var pxf := root_xf * Transform2D(ang, Vector2(ca * 6.0 * bloom, 2.0))
-		_use(pxf)
+	_poly(_pts([[-2.5, 2], [2.5, 2], [2.0, 9], [-2.0, 9]]), pal.accent, INK, 1.3)
+	var back_angs := [-0.86, -0.44, 0.0, 0.44, 0.86]
+	for a: float in back_angs:
+		var ang := -PI * 0.5 + a * spread + sway
+		var plen := (32.0 - absf(a) * 5.0) * (0.45 + bloom * 0.55)
+		_use(root_xf * Transform2D(ang, Vector2(a * 4.0 * bloom, 2.0)))
 		_poly(_pts([[0, 0], [plen * 0.38, -5.6], [plen, 0]]), pal.light, INK, 1.3)
 		_poly(_pts([[0, 0], [plen * 0.38, 5.6], [plen, 0]]), pal.main, INK, 1.3)
 		_line(_pts([[plen * 0.14, 0], [plen * 0.90, 0]]), pal.light, 1.0)
-	if bloom > 0.35:
+	if bloom > 0.30:
 		_use(root_xf)
-		var core_h := 12.0 * bloom
-		_poly(_pts([[-11.0 * bloom, 2], [-8.0 * bloom, -core_h * 0.48], [8.0 * bloom, -core_h * 0.48], [11.0 * bloom, 2]]), pal.ochre, INK, 1.2)
+		var core_h := 11.0 * bloom
+		_poly(_pts([[-10.0 * bloom, 2], [-7.5 * bloom, -core_h * 0.48], [7.5 * bloom, -core_h * 0.48], [10.0 * bloom, 2]]), pal.ochre, INK, 1.2)
 		for k in 7:
 			var u := float(k) / 6.0 - 0.5
-			var sx := u * 16.0 * bloom
-			var tx := sx * 1.45 + sin(spin * 1.2 + float(k)) * 2.2
-			var ty := -core_h - (1.0 - absf(u) * 1.2) * 8.0 * bloom
+			var sx := u * 15.0 * bloom
+			var tx := sx * 1.42 + sin(sway_t * 2.0 + float(k)) * 1.2
+			var ty := -core_h - (1.0 - absf(u) * 1.2) * 7.5 * bloom
 			_line(_pts([[sx, 0], [tx, ty]]), INK, 2.8)
 			_line(_pts([[sx, 0], [tx, ty]]), pal.dark, 1.6)
 			_c.draw_rect(Rect2(tx - 1.2, ty - 1.2, 2.4, 2.4), pal.ochre)
-	for i in 8:
-		var a := spin + float(i) / 8.0 * TAU
-		if sin(a) < 0.0:
-			continue
-		var ca := cos(a)
-		var ang := -PI * 0.5 + ca * 1.05 * spread
-		var plen := (25.0 + (1.0 - absf(ca)) * 5.0) * (0.48 + bloom * 0.52)
-		var pxf := root_xf * Transform2D(ang, Vector2(ca * 8.0 * bloom, 4.0))
-		_use(pxf)
+	var front_angs := [-0.64, -0.22, 0.22, 0.64]
+	for a: float in front_angs:
+		var ang := -PI * 0.5 + a * spread + sway * 0.6
+		var plen := (25.0 - absf(a) * 4.0) * (0.45 + bloom * 0.55)
+		_use(root_xf * Transform2D(ang, Vector2(a * 5.0 * bloom, 4.0)))
 		_poly(_pts([[0, 0], [plen * 0.38, -5.2], [plen, 0]]), pal.main, INK, 1.3)
 		_poly(_pts([[0, 0], [plen * 0.38, 5.2], [plen, 0]]), pal.light, INK, 1.3)
 		_line(_pts([[plen * 0.14, 0], [plen * 0.90, 0]]), pal.light, 1.0)
 	var sep_len := 25.0 * (0.5 + bloom * 0.5)
 	for side_s: float in [-1.0, 1.0]:
-		_use(root_xf * Transform2D(-PI * 0.5 + side_s * 0.95 * spread, Vector2(side_s * 4.0, 5.0)))
+		_use(root_xf * Transform2D(-PI * 0.5 + side_s * 1.02 * spread + sway * 0.4, Vector2(side_s * 4.0, 5.0)))
 		_poly(_pts([[0, 0], [sep_len * 0.42, -5.2], [sep_len, 0], [sep_len * 0.42, 5.2]]), pal.accent, INK, 1.4)
 		_line(_pts([[sep_len * 0.15, 0], [sep_len * 0.85, 0]]), Color("9bb58e"), 1.0)
 		_c.draw_rect(Rect2(sep_len * 0.24, -5.2 * 0.35, 2.0, 2.0), INK)
@@ -1108,52 +1101,6 @@ func _blue_lotus_cup(cx: float, cy: float, sc: float, bloom: float, spin: float,
 	_c.draw_rect(Rect2(-2.0, -4.0 * bloom, 2.0, 2.0), INK)
 	_c.draw_rect(Rect2(1.0, -8.0 * bloom, 2.0, 2.0), INK)
 	_use(Transform2D.IDENTITY)
-
-
-func _spinning_lotus_ring(cx: float, cy: float, rx: float, ry: float, bloom: float, spin: float, half: String, pal: Dictionary) -> void:
-	if bloom <= 0.04:
-		return
-	for i in 4:
-		var a := spin * 0.5 + float(i) / 4.0 * TAU
-		var sa := sin(a)
-		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
-			continue
-		var p := Vector2(cx + cos(a) * rx * 0.38 * bloom, cy + sa * ry * 0.38 * bloom)
-		var tip := Vector2(cx + cos(a) * rx * 1.18 * bloom, cy + sa * ry * 1.18 * bloom - (8.0 if half == "back" else 2.0) * bloom)
-		_speckled_sepal(p, p.distance_to(tip), 6.2 * bloom, (tip - p).angle(), pal)
-	var core_pts := PackedVector2Array()
-	for k in 13:
-		var a := (PI if half == "back" else 0.0) + float(k) / 12.0 * PI
-		core_pts.append(Vector2(cx + cos(a) * rx * 0.44 * bloom, cy + sin(a) * ry * 0.44 * bloom))
-	_use(Transform2D.IDENTITY)
-	_line(core_pts, INK, 6.0)
-	_line(core_pts, pal.ochre, 3.4)
-	for i in 12:
-		var a := spin + float(i) / 12.0 * TAU
-		var sa := sin(a)
-		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
-			continue
-		var ir := 0.30 if i % 2 == 0 else 0.22
-		var or_ := 1.06 if i % 2 == 0 else 0.88
-		var p := Vector2(cx + cos(a) * rx * ir * bloom, cy + sa * ry * ir * bloom)
-		var lift := (22.0 if half == "back" else 12.0) * bloom
-		var tip := Vector2(cx + cos(a) * rx * or_ * bloom, cy + sa * ry * or_ * bloom - lift)
-		var ca: Color = pal.light if i % 2 == 0 else pal.main
-		var cb: Color = pal.main if i % 2 == 0 else pal.dark
-		_lotus_petal(p, p.distance_to(tip), (7.2 if i % 2 == 0 else 5.8) * bloom, (tip - p).angle(), ca, cb, pal.light)
-	for i in 8:
-		var a := -spin * 0.75 + float(i) / 8.0 * TAU
-		var sa := sin(a)
-		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
-			continue
-		var bx := cx + cos(a) * rx * 0.36 * bloom
-		var by := cy + sa * ry * 0.36 * bloom
-		var tx := cx + cos(a) * rx * 0.56 * bloom
-		var ty := by - (14.0 + float(i % 2) * 5.0) * bloom
-		_use(Transform2D.IDENTITY)
-		_line(_pts([[bx, by], [tx, ty]]), INK, 3.0)
-		_line(_pts([[bx, by], [tx, ty]]), pal.dark, 1.8)
-		_c.draw_rect(Rect2(tx - 1.5, ty - 1.5, 3.0, 3.0), pal.ochre)
 
 
 func _drowsy_eye(x: float, y: float, r: float, close_frac: float, pal: Dictionary) -> void:
@@ -1186,13 +1133,19 @@ func _draw_seshen_foe_back(e: Dictionary, t: float) -> void:
 	var r := _scale_rect(_unit_rect(unit))
 	var m := _seshen_metrics(t)
 	var un := float(m.unfold)
+	var bl := float(m.bloom)
 	_cartouche(box, un, PAL_SESHEN, false, 0.02)
 	if un > 0.10:
 		var fx := r.get_center().x
 		var fy := r.end.y - 4.0
 		var ww := (box.size.x - 16.0) * clampf(t / 0.36, 0.0, 1.0)
 		_draw_nile_band(fx - ww * 0.5, fx + ww * 0.5, fy + 4.0, 2.8, 16.0, 10.0, t * 26.0, PAL_SESHEN.water, PAL_SESHEN.light)
-		_spinning_lotus_ring(fx, fy, 72.0, 20.0, float(m.bloom), float(m.spin), "back", PAL_SESHEN)
+		# Friso 100% 2D chapado (elevação mural egípcia, zero profundidade/órbita 3D).
+		_blue_lotus_cup(fx - 84.0, fy - 2.0, 0.62, bl * 0.72, t + 0.6, PAL_SESHEN)
+		_blue_lotus_cup(fx + 84.0, fy - 2.0, 0.62, bl * 0.72, -t + 0.6, PAL_SESHEN)
+		_blue_lotus_cup(fx - 52.0, fy - 4.0, 1.05, bl, t, PAL_SESHEN)
+		_blue_lotus_cup(fx + 52.0, fy - 4.0, 1.05, bl, -t, PAL_SESHEN)
+		_blue_lotus_cup(fx, fy - 4.0, 1.45, bl, t * 0.7, PAL_SESHEN)
 
 
 func _compose_seshen(ops: Array, e: Dictionary, t: float) -> void:
@@ -1201,7 +1154,6 @@ func _compose_seshen(ops: Array, e: Dictionary, t: float) -> void:
 	var m := _seshen_metrics(t)
 	var un := float(m.unfold)
 	var bloom := float(m.bloom)
-	var spin := float(m.spin)
 	if not ally:
 		var box := _seshen_foe_box(unit)
 		var r := _scale_rect(_unit_rect(unit))
@@ -1210,15 +1162,16 @@ func _compose_seshen(ops: Array, e: Dictionary, t: float) -> void:
 				return
 			var fx := r.get_center().x
 			var fy := r.end.y - 4.0
-			_spinning_lotus_ring(fx, fy, 72.0, 20.0, bloom, spin, "front", PAL_SESHEN)
+			_blue_lotus_cup(fx - 64.0, fy - 2.0, 0.68, bloom, t + 0.4, PAL_SESHEN)
+			_blue_lotus_cup(fx + 64.0, fy - 2.0, 0.68, bloom, -t + 0.4, PAL_SESHEN)
 			if t > 0.36 and t < 2.55:
 				for i in 10:
 					var u := fposmod((t - 0.36) * 0.72 + float(i) * 0.19, 1.0)
-					var ang := spin * 1.1 + float(i) * 1.15 + u * 2.4
-					var px := fx + cos(ang) * (28.0 + float(i % 3) * 18.0) * bloom
+					var sway_x := sin(t * 2.2 + float(i)) * 10.0
+					var px := box.position.x + 22.0 + (float(i) / 9.0) * (box.size.x - 44.0) + sway_x
 					var py := fy - 8.0 - u * 108.0
 					if i % 2 == 0:
-						_lotus_petal(Vector2(px, py), 12.0, 2.8, ang * 0.4 - PI * 0.5, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
+						_lotus_petal(Vector2(px, py), 11.5, 2.7, -PI * 0.5 + sin(t * 2.0 + float(i)) * 0.35, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
 					else:
 						_use(Transform2D.IDENTITY)
 						_poly(_pts([[px, py - 3.2], [px + 3.2, py], [px, py + 3.2], [px - 3.2, py]]),
@@ -1237,23 +1190,23 @@ func _compose_seshen(ops: Array, e: Dictionary, t: float) -> void:
 			return
 		var bot_y := card.end.y - 4.0
 		_draw_nile_band(card.position.x + 3.0, card.end.x - 3.0, bot_y - 5.0, 2.2, 14.0, 8.0, t * 28.0, PAL_SESHEN.water, PAL_SESHEN.light)
-		_blue_lotus_cup(card.position.x + 32.0, bot_y - 4.0, 0.56, bloom, spin, PAL_SESHEN)
-		_blue_lotus_cup(card.get_center().x, bot_y - 3.0, 0.76, bloom, spin + 0.9, PAL_SESHEN)
-		_blue_lotus_cup(card.end.x - 32.0, bot_y - 4.0, 0.56, bloom, -spin, PAL_SESHEN)
+		_blue_lotus_cup(card.position.x + 32.0, bot_y - 4.0, 0.56, bloom, t, PAL_SESHEN)
+		_blue_lotus_cup(card.get_center().x, bot_y - 3.0, 0.76, bloom, t + 0.9, PAL_SESHEN)
+		_blue_lotus_cup(card.end.x - 32.0, bot_y - 4.0, 0.56, bloom, -t, PAL_SESHEN)
 		if t > 0.34 and t < 2.52:
 			for i in 8:
 				var u := fposmod((t - 0.34) * 0.85 + float(i) * 0.21, 1.0)
-				var px := card.position.x + 18.0 + (float(i) / 7.0) * (card.size.x - 36.0) + sin(spin + float(i)) * 7.0
+				var px := card.position.x + 18.0 + (float(i) / 7.0) * (card.size.x - 36.0) + sin(t * 2.4 + float(i)) * 7.0
 				var py := bot_y - 6.0 - u * (card.size.y - 14.0)
 				if i % 2 == 0:
-					_lotus_petal(Vector2(px, py), 9.0, 2.1, -PI * 0.5 + sin(spin + float(i)) * 0.4, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
+					_lotus_petal(Vector2(px, py), 9.0, 2.1, -PI * 0.5 + sin(t * 2.4 + float(i)) * 0.4, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
 				else:
 					_use(Transform2D.IDENTITY)
 					_poly(_pts([[px, py - 2.3], [px + 2.3, py], [px, py + 2.3], [px - 2.3, py]]), PAL_SESHEN.ochre, INK, 1.1)
 		if t > 0.65 and t < 2.48:
 			var cf := clampf((t - 0.72) / 0.55, 0.0, 1.0)
-			_drowsy_eye(card.get_center().x - card.size.x * 0.24, card.position.y + 24.0, 5.4, cf, PAL_SESHEN)
-			_drowsy_eye(card.get_center().x + card.size.x * 0.24, card.position.y + 24.0, 5.4, cf, PAL_SESHEN)
+			_drowsy_eye(card.get_center().x - card.size.x * 0.14, card.position.y + 27.0, 4.6, cf, PAL_SESHEN)
+			_drowsy_eye(card.get_center().x + card.size.x * 0.26, card.position.y + 27.0, 4.6, cf, PAL_SESHEN)
 	])
 
 
@@ -1522,18 +1475,29 @@ func _egypt_wisp(cx: float, cy: float, sc: float, bob: float) -> void:
 	_use(Transform2D.IDENTITY)
 
 
+static func _zigzag_x(w: float) -> float:
+	var m := fposmod(w, 12.0)
+	return lerpf(-2.2, 2.2, m / 6.0) if m < 6.0 else lerpf(2.2, -2.2, (m - 6.0) / 6.0)
+
+
 func _zigzag_rain(x: float, y0: float, length: float, phase: float) -> void:
-	if length < 5.0:
+	if length < 6.0:
 		return
-	var pts := PackedVector2Array()
-	var yy := 0.0
-	var idx := 0
-	while yy <= length:
-		pts.append(Vector2(x + sin(float(idx) * PI + phase) * 2.2, y0 + yy))
-		idx += 1
-		yy += 6.0
+	var pts := PackedVector2Array([Vector2(x + _zigzag_x(-phase), y0)])
+	var k_start := int(floor(-phase / 6.0)) + 1
+	var k := k_start
+	while true:
+		var y := y0 + float(k) * 6.0 + phase
+		if y >= y0 + length - 0.05:
+			break
+		if y > y0 + 0.05:
+			pts.append(Vector2(x + (-2.2 if posmod(k, 2) == 0 else 2.2), y))
+		k += 1
+	pts.append(Vector2(x + _zigzag_x(length - phase), y0 + length))
+	if pts.size() < 2:
+		return
 	_use(Transform2D.IDENTITY)
-	_line(pts, INK, 2.6)
+	_line(pts, INK, 2.8)
 	_line(pts, PAL_METUT.light, 1.2)
 
 
@@ -1590,15 +1554,32 @@ func _draw_metut_foe_back(e: Dictionary, t: float) -> void:
 	var box := _foe_all_box(units)
 	var st := _metut_state(t)
 	var settle := float(st.settle)
-	_cartouche(box, float(st.unfold), PAL_METUT, false)
+	_cartouche(box, float(st.unfold), PAL_METUT, false, 0.02)
 	var back_sc := float(st.cloud_form) * (1.0 - settle)
 	if back_sc > 0.06:
-		for idx in units.size():
-			var r := _scale_rect(_unit_rect(units[idx] as BattleUnit))
+		var rects: Array[Rect2] = []
+		for u in units:
+			var bu := u as BattleUnit
+			if bu == null:
+				continue
+			var r := _scale_rect(_unit_rect(bu))
 			if r.size == Vector2.ZERO:
 				continue
-			var drift := sin(t * 1.8 + float(idx) * 1.5) * 9.0
-			_egypt_cloud(r.get_center().x + drift, r.get_center().y - 24.0, back_sc * 1.05, sin(t * 6.0 + float(idx)) * 1.5, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.main)
+			rects.append(r)
+			var idx := float(abs(bu.id.hash() % 7))
+			var drift := sin(time * 1.8 + idx * 1.5) * 9.0
+			_egypt_cloud(r.get_center().x + drift, r.get_center().y - 24.0, back_sc * 1.05, sin(time * 6.0 + idx) * 1.5, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.main)
+		for i in range(rects.size() - 1):
+			var mid_x := (rects[i].get_center().x + rects[i + 1].get_center().x) * 0.5
+			var mid_y := (rects[i].get_center().y + rects[i + 1].get_center().y) * 0.5 - 16.0
+			var b_drift := (-1.0 if i % 2 == 0 else 1.0) * sin(time * 1.6) * 7.0
+			_egypt_cloud(mid_x + b_drift, mid_y, back_sc * 0.80, sin(time * 6.0 + float(i + 2)) * 1.4, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.main)
+
+
+func _metut_card_clip(card: Rect2) -> Rect2:
+	var log_bot: float = (hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE + 0.5) if hud != null else card.position.y
+	var top := minf(card.position.y, log_bot)
+	return Rect2(card.position.x, top, card.size.x, card.end.y - top)
 
 
 func _compose_metut_iguep(ops: Array, e: Dictionary, t: float) -> void:
@@ -1614,35 +1595,37 @@ func _compose_metut_iguep(ops: Array, e: Dictionary, t: float) -> void:
 				continue
 			var card := _card_shake_box(hu)
 			if card.size != Vector2.ZERO:
-				ops.append([card, func() -> void:
-					_cartouche(card, float(st.unfold), PAL_METUT, true)
+				ops.append([_metut_card_clip(card), func() -> void:
+					_cartouche(card, float(st.unfold), PAL_METUT, true, 0.02)
 					_draw_metut_card(hu, card, cloud_form, settle)
 				])
 		return
 	ops.append([null, func() -> void:
 		if cloud_form <= 0.05:
 			return
-		for idx in units.size():
-			var u := units[idx] as BattleUnit
-			var r := _scale_rect(_unit_rect(u))
+		for u in units:
+			var bu := u as BattleUnit
+			if bu == null:
+				continue
+			var r := _scale_rect(_unit_rect(bu))
 			if r.size == Vector2.ZERO:
 				continue
-			var drift_top := -sin(t * 2.0 + float(idx) * 1.7) * lerpf(7.0, 4.0, settle)
+			var idx_i := absi(bu.id.hash() % 7)
+			var idx := float(idx_i)
+			var drift_top := -sin(time * 2.0 + idx * 1.7) * lerpf(7.0, 4.0, settle)
 			var c_sc := cloud_form * lerpf(0.94, 0.48, settle)
 			var c_y := lerpf(r.position.y - 20.0, r.position.y - 34.0, settle)
-			var bob := sin(t * 6.0 + float(idx)) * 1.4
+			var bob := sin(time * 6.0 + idx) * 1.3
 			_egypt_cloud(r.get_center().x + drift_top, c_y, c_sc, bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
-			var d_low := sin(t * 2.4 + float(idx) * 2.0) * lerpf(10.0, 5.0, settle)
-			_egypt_wisp(r.get_center().x - 34.0 + d_low, r.end.y - 8.0, cloud_form * lerpf(0.88, 0.46, settle), bob * 0.7)
-			if 1.0 - settle > 0.08:
-				_egypt_wisp(r.get_center().x + 34.0 - d_low, r.end.y - 8.0, cloud_form * (1.0 - settle) * 0.82, -bob * 0.7)
-			var bt := fposmod(t + float(idx) * 0.37, 0.90)
-			_oct_vapor_pop(r.get_center().x + (-28.0 if idx % 2 == 0 else 28.0), c_y - 4.0 - bt * 14.0, bt, lerpf(0.95, 0.65, settle))
+			var bt := fposmod(time + idx * 0.37, 0.90)
+			var pop_x := r.get_center().x + (-28.0 if idx_i % 2 == 0 else 28.0)
+			_oct_vapor_pop(pop_x, c_y - 4.0 - bt * 14.0, bt, lerpf(0.95, 0.65, settle))
 	])
 
 
 func _draw_metut_foe_persist(unit: BattleUnit, r: Rect2) -> void:
-	var idx := float(abs(unit.id.hash() % 7))
+	var idx_i := absi(unit.id.hash() % 7)
+	var idx := float(idx_i)
 	var drift_top := -sin(time * 2.0 + idx * 1.7) * 4.0
 	var c_y := r.position.y - 34.0
 	var bob := sin(time * 6.0 + idx) * 1.3
@@ -1660,49 +1643,50 @@ func _draw_metut_foe_persist(unit: BattleUnit, r: Rect2) -> void:
 				continue
 			var dx := r.get_center().x + (float(d) - 1.5) * 16.0
 			var dy := base_under + u * drop_h
-			_zigzag_rain(dx, base_under, minf(24.0, dy - base_under), time * 14.0 + float(d))
+			_zigzag_rain(dx, base_under, minf(24.0, dy - base_under), time * 26.0 + float(d) * 4.0)
 			_venom_drop(dx, dy, 3.8)
 			if u > 0.80:
 				_venom_splash(dx, r.end.y - 6.0, (u - 0.80) / 0.20)
 	_egypt_cloud(r.get_center().x + drift_top, cy_eff, c_sc, bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
-	var d_low := sin(time * 2.4 + idx * 2.0) * 5.0
-	_egypt_wisp(r.get_center().x - 34.0 + d_low, r.end.y - 6.0, 0.46, bob * 0.7)
 	var bt := fposmod(time + idx * 0.37, 0.90)
-	_oct_vapor_pop(r.get_center().x + 26.0, cy_eff - 4.0 - bt * 14.0, bt, 0.65)
+	var pop_x := r.get_center().x + (-28.0 if idx_i % 2 == 0 else 28.0)
+	_oct_vapor_pop(pop_x, cy_eff - 4.0 - bt * 14.0, bt, 0.65)
 
 
 func _draw_metut_card(unit: BattleUnit, box: Rect2, cloud_form: float, settle: float) -> void:
 	if cloud_form <= 0.05:
 		return
-	var idx := float(abs(unit.id.hash() % 7))
+	var idx := float(absi(unit.id.hash() % 7))
 	var top_y := box.position.y + lerpf(4.0, 1.0, settle)
-	var bot_y := box.end.y - lerpf(4.0, 2.0, settle)
+	var bot_y := box.end.y - lerpf(4.0, 10.0, settle)
 	var drift := sin(time * 2.2 + idx * 1.5) * lerpf(5.0, 3.0, settle)
 	var bob := sin(time * 6.0 + idx) * 1.0
-	var target_cx := box.end.x - 16.0
-	var main_cx := lerpf(box.get_center().x, target_cx, settle) + drift * 0.15
-	var main_cy := lerpf(top_y + 16.0, box.position.y + 30.0, settle)
-	var compact_sc := 0.16
+	var log_bot: float = (hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE + 0.5) if hud != null else box.position.y
+	var target_cx := box.position.x + box.size.x * 0.30
+	var target_cy: float = log_bot + 4.8
+	var main_cx := lerpf(box.get_center().x, target_cx, settle) + drift * 0.16
+	var main_cy := lerpf(top_y + 16.0, target_cy, settle)
+	var compact_sc := 0.20
 	var rain_age := time - float(_metut_rain_at.get(unit.id, -10.0))
 	var squeeze := 0.93 if rain_age >= 0.0 and rain_age < 0.26 else 1.0
 	if rain_age >= 0.0 and rain_age < 1.05:
-		for d in 4:
+		var streams := 3 if settle > 0.5 else 4
+		for d in streams:
 			var delay := float(d % 2) * 0.08
 			var u := (rain_age - delay) / 0.48
 			if u <= 0.0 or u >= 1.0:
 				continue
-			var dx := lerpf(box.position.x + 36.0 + (float(d) / 3.0) * (box.size.x - 72.0), main_cx - 5.25 + float(d) * 3.5, settle)
-			var rain_top := lerpf(top_y + 12.0, main_cy + 4.0, settle)
-			var dy := rain_top + u * maxf(8.0, bot_y - rain_top - 1.0)
-			_zigzag_rain(dx, rain_top, minf(10.0, dy - rain_top), time * 14.0 + float(d))
+			var inv_dx := box.position.x + 36.0 + (float(d) / maxf(1.0, float(streams - 1))) * (box.size.x - 72.0)
+			var dx := lerpf(inv_dx, main_cx - 5.5 + float(d) * 5.5, settle)
+			var rain_top := lerpf(top_y + 12.0, main_cy + 2.8, settle)
+			var rain_bot := lerpf(bot_y, box.position.y + 30.0, settle)
+			var dy := rain_top + u * maxf(10.0, rain_bot - rain_top)
+			_zigzag_rain(dx, rain_top, minf(11.0, dy - rain_top), time * 26.0 + float(d) * 4.0)
 			_venom_drop(dx, dy, 2.0)
 	if 1.0 - settle > 0.06:
 		var fsc := cloud_form * (1.0 - settle) * 0.44
 		_egypt_cloud(box.position.x + 48.0 - drift * 0.5, top_y + 16.0, fsc, bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
 		_egypt_cloud(box.end.x - 48.0 + drift * 0.5, top_y + 16.0, fsc, -bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
 	_egypt_cloud(main_cx, main_cy, cloud_form * squeeze * lerpf(0.60, compact_sc, settle), bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
-	if 1.0 - settle > 0.06:
-		_egypt_wisp(box.position.x + 28.0 - drift * 0.5, bot_y - 5.0, cloud_form * (1.0 - settle) * 0.60, bob * 0.6)
-	_egypt_wisp(box.end.x - 16.0 + drift * 0.15, lerpf(bot_y - 5.0, bot_y - 2.0, settle), cloud_form * lerpf(0.60, 0.20, settle), -bob * 0.6)
 
 

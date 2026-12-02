@@ -29,7 +29,7 @@ func _setup_battle() -> void:
 	SurvivalState.reset()
 	var anpu := SurvivalAllies.anubis_member("cap_a")
 	anpu.stats.agi = 99
-	SurvivalState.patch({"seed": 7, "stratum": 1, "encounter_id": "pixie",
+	SurvivalState.patch({"seed": 42, "stratum": 1, "encounter_id": "humans_s1",
 		"party": [anpu, SurvivalAllies.yoch_member("cap_y")],
 		"gains": {"max_hp": 100, "max_en": 30, "atk": 10, "mak": 15, "defense": 5, "mef": 5, "agi": 40}})
 	battle = load(SurvivalData.BATTLE_SCENE).instantiate()
@@ -92,15 +92,16 @@ func _run() -> void:
 
 	var fired := {}
 
-	# 1) Seshen — Inimigo (3.4 s = 204 frames)
+	# 1) Seshen — Inimigo central (3.4 s = 204 frames)
 	_clear_statuses()
+	var seshen_foe: BattleUnit = foes[1] if foes.size() > 1 else foes[0]
 	await _record_clip("01_seshen_foe", 204, func(i: int, t: float) -> void:
 		if i == 0:
-			fx.play_seshen(foes[0])
+			fx.play_seshen(seshen_foe)
 		if not fired.has("s1_hit") and t >= 0.95:
 			fired["s1_hit"] = true
-			(foes[0] as BattleUnit).add_status(&"drowsy", 1, {})
-			(foes[0] as BattleUnit).seshen_magi_penalty = 10
+			seshen_foe.add_status(&"drowsy", 1, {})
+			seshen_foe.seshen_magi_penalty = 10
 	)
 
 	# 2) Seshen — Cartão Aliado (3.4 s = 204 frames)

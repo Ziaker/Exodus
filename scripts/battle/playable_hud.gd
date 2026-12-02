@@ -212,6 +212,20 @@ var _hp_last: Dictionary = {}
 var _es_last: Dictionary = {}
 
 
+class _StatusBadgeLayer:
+	extends Control
+	var hud: Control
+
+	func _draw() -> void:
+		if hud != null:
+			hud._draw_status_overlay(self)
+
+
+var _status_overlay: Control = null
+var _status_queue: Array[Dictionary] = []
+var _sc: CanvasItem = null
+
+
 func _ready() -> void:
 	super._ready()
 	# O preview isolado troca o título da janela; na batalha real isso fazia o
@@ -835,14 +849,18 @@ func _footer_caption() -> String:
 # ---------------------------------------------------------------- text helpers
 
 func _str(value: String, x: float, baseline: float, color: Color, px: int, bold := false, align := HORIZONTAL_ALIGNMENT_LEFT, shadow := Color(0, 0, 0, 0)) -> float:
+	return _str_on(self, value, x, baseline, color, px, bold, align, shadow)
+
+
+func _str_on(cv: CanvasItem, value: String, x: float, baseline: float, color: Color, px: int, bold := false, align := HORIZONTAL_ALIGNMENT_LEFT, shadow := Color(0, 0, 0, 0)) -> float:
 	var f: Font = ui_bold if bold else ui_font
 	var w := f.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var left := x
 	if align == HORIZONTAL_ALIGNMENT_RIGHT: left = x - w
 	elif align == HORIZONTAL_ALIGNMENT_CENTER: left = x - w * 0.5
 	if shadow.a > 0:
-		draw_string(f, Vector2(left, baseline + 1), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, shadow)
-	draw_string(f, Vector2(left, baseline), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+		cv.draw_string(f, Vector2(left, baseline + 1), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, shadow)
+	cv.draw_string(f, Vector2(left, baseline), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 	return w
 
 
@@ -910,6 +928,7 @@ func _keyframes(age: float, duration: float, stops: Array, values: Array, steps:
 
 func _draw() -> void:
 	_role_tags.clear()
+	_status_queue.clear()
 	if role_layer != null: role_layer.queue_redraw()
 	if font == null or ui_font == null or battle == null: return
 	hitboxes.clear()
@@ -977,6 +996,14 @@ func _draw() -> void:
 				hitboxes.append({"rect": ally_rect(soul), "key": "soul-refuses:" + str(souls.find(soul))})
 	if mode in ["timing", "counter", "absorb", "continue", "announce", "turn", "result"]:
 		hitboxes.append({"rect": Rect2(Vector2.ZERO, SCREEN), "key": "live-confirm"})
+	if _status_overlay == null:
+		_status_overlay = _StatusBadgeLayer.new()
+		_status_overlay.hud = self
+		_status_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_status_overlay.size = SCREEN
+		_status_overlay.z_index = 60
+		add_child(_status_overlay)
+	_status_overlay.queue_redraw()
 
 
 func _backdrop() -> void:
@@ -1251,7 +1278,10 @@ func _enemy(_x: float, index: int) -> void:
 	if duat_band_visible(unit) and not warp_hidden.has(unit.id) and fx_node != null and fx_node.has_method("draw_mut_bands"):
 		fx_node.draw_mut_bands(self, unit, art, float(index) * 0.7)
 	# D-211: positivas à direita da figura, negativas à esquerda; as colunas acompanham o bote e o tremor.
-	_draw_status_slots(_foe_status_slots(index), art.position - enemy_sprite_rect(index).position)
+	if mode in TRANSIENT_LOG_MODES:
+		_draw_status_slots(_foe_status_slots(index), art.position - enemy_sprite_rect(index).position)
+	else:
+		_status_queue.append({"kind": "foe", "slots": _foe_status_slots(index), "shift": art.position - enemy_sprite_rect(index).position})
 	var selected := _selected_enemy() == index
 	if alert_visible() and alert_unit == unit:
 		var t := announcement_age / 0.75
@@ -2008,10 +2038,10 @@ func _character(who: int, r: Rect2) -> void:
 	if not role_cue.is_empty() and bool(role_cue.show_label):
 		_str(String(role_cue.role), float(role_cue.label_right), bottom_line, Color(role_cue.ink),
 				int(role_cue.label_px), true, HORIZONTAL_ALIGNMENT_RIGHT, Color(0, 0, 0, 0.75))
-	# Opção C do protótipo de ícones de status: fileira sobre a borda inferior do cartão (4 px dentro, 6 fora),
-	# desenhada dentro do transform do cartão para tremer junto no impacto.
+	# Opção C do protótipo de ícones de status: fileira sobre a borda inferior do cartão (sempre acima dos VFX).
 	if unit.is_alive():
-		_status_icon_row(unit, r.end.x - 6.0, r.end.y - STATUS_ICON_INSET, r.size.x - 12.0)
+		_status_queue.append({"kind": "hero", "unit": unit, "anchor_x": r.end.x - 6.0, "top": _hero_status_top(r),
+				"max_w": r.size.x - 12.0, "shift": shake_offset(unit)})
 	# D-193: luz ao receber ES, número do golpe e a quebra em pixels sobre o cartão inteiro.
 	if unit.stats.es_bearer and unit.is_alive():
 		es_hud.draw_card_overlay(self, unit, r)
@@ -2058,13 +2088,37 @@ func _status_tag_width(icon: Dictionary, density: int) -> float:
 	return ceilf(pad + _width(txt, STATUS_TAG_PX, true))
 
 
+func _hero_status_top(r: Rect2) -> float:
+	return minf(r.end.y - STATUS_ICON_INSET, SCREEN.y - STATUS_TAG_H - 1.0)
+
+
 ## Fileira de status de um cartão de aliado, alinhada à direita.
 func _status_icon_row(unit: BattleUnit, anchor_x: float, top: float, max_w: float) -> void:
+	var cv: CanvasItem = _sc if _sc != null else self
 	var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
 	if fx != null:
 		# D-210: a água do SLOW fica atrás da fileira.
-		fx.draw_card_water(self, unit, status_rect(players.find(unit)), shake_offset(unit))
+		fx.draw_card_water(cv, unit, status_rect(players.find(unit)), shake_offset(unit))
 	_draw_status_slots(_status_slots(unit, anchor_x, top, max_w), Vector2.ZERO)
+
+
+func _draw_status_overlay(cv: CanvasItem) -> void:
+	_sc = cv
+	for entry in _status_queue:
+		if String(entry.kind) == "foe":
+			_draw_status_slots(entry.slots, entry.shift)
+		else:
+			var hu: BattleUnit = entry.unit
+			var idx := players.find(hu)
+			if hu == null or idx < 0 or not hu.is_alive():
+				continue
+			cv.draw_set_transform(entry.shift)
+			var fx: Node2D = battle.get("egyptian_fx") if battle != null else null
+			if fx != null:
+				fx.draw_card_water(cv, hu, status_rect(idx), Vector2.ZERO)
+			_draw_status_slots(_status_slots(hu, float(entry.anchor_x), float(entry.top), float(entry.max_w)), Vector2.ZERO)
+			cv.draw_set_transform(Vector2.ZERO)
+	_sc = null
 
 
 func _draw_status_slots(slots: Array[Dictionary], shift: Vector2) -> void:
@@ -2251,7 +2305,7 @@ func status_badge_rect(unit: BattleUnit, id: String) -> Rect2:
 		slots = _foe_status_slots(foe)
 	elif hero >= 0:
 		var r := status_rect(hero)
-		slots = _status_slots(unit, r.end.x - 6.0, r.end.y - STATUS_ICON_INSET, r.size.x - 12.0)
+		slots = _status_slots(unit, r.end.x - 6.0, _hero_status_top(r), r.size.x - 12.0)
 	for slot in slots:
 		if (slot.has("icon") and String(slot.icon.id) == id) or (slot.has("more") and (slot.ids as Array).has(id)):
 			return slot.rect
@@ -2259,46 +2313,49 @@ func status_badge_rect(unit: BattleUnit, id: String) -> Rect2:
 
 
 func _draw_status_badge(r: Rect2, icon: Dictionary, density: int) -> void:
+	var cv: CanvasItem = _sc if _sc != null else self
 	var kind := int(icon.kind)
 	var accent: Color = StatusIcons.ACCENTS.get(kind, StatusIcons.MORE_ACCENT)
 	var text_ink: Color = StatusIcons.TEXT_INKS.get(kind, StatusIcons.MORE_TEXT)
-	draw_rect(r, STATUS_TAG_FILL)
-	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), STATUS_TAG_BORDER, false, 1.0)
+	cv.draw_rect(r, STATUS_TAG_FILL)
+	cv.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), STATUS_TAG_BORDER, false, 1.0)
 	if density == StatusIcons.Density.ICON:
 		# Modo mais compacto: só a gravura monocromática + filete sutil de 1 px na base
-		draw_rect(Rect2(r.position.x + 1.0, r.end.y - 2.0, r.size.x - 2.0, 1.0), accent)
+		cv.draw_rect(Rect2(r.position.x + 1.0, r.end.y - 2.0, r.size.x - 2.0, 1.0), accent)
 		_draw_status_glyph(String(icon.id), Rect2(r.position.x + 1.0, r.position.y + 0.5, r.size.x - 2.0, r.size.y - 2.0))
 		var ct := int(icon.get("count", 0))
 		if ct > 1:
 			var ct_str := str(ct)
 			var cw := _width(ct_str, 5, true)
-			draw_rect(Rect2(r.end.x - cw - 1.5, r.end.y - 5.5, cw + 1.5, 5.5), STATUS_TAG_FILL)
-			_str(ct_str, r.end.x - cw - 0.5, r.end.y - 0.5, Color("f7f3ed"), 5, true)
+			cv.draw_rect(Rect2(r.end.x - cw - 1.5, r.end.y - 5.5, cw + 1.5, 5.5), STATUS_TAG_FILL)
+			_str_on(cv, ct_str, r.end.x - cw - 0.5, r.end.y - 0.5, Color("f7f3ed"), 5, true)
 		return
 	# Modos FULL e SHORT: filete fino esquerdo + gravura + rótulo legível
-	draw_rect(Rect2(r.position.x + 1.0, r.position.y + 1.0, 1.5, r.size.y - 2.0), accent)
+	cv.draw_rect(Rect2(r.position.x + 1.0, r.position.y + 1.0, 1.5, r.size.y - 2.0), accent)
 	_draw_status_glyph(String(icon.id), Rect2(r.position.x + 2.8, r.position.y + 1.0, 8.0, r.size.y - 2.0))
 	var txt := StatusIcons.text_for(icon, density)
 	var tx := r.position.x + (11.8 if density == StatusIcons.Density.FULL else 11.2)
-	_str(txt, tx, r.end.y - 2.8, text_ink, STATUS_TAG_PX, true)
+	_str_on(cv, txt, tx, r.end.y - 2.8, text_ink, STATUS_TAG_PX, true)
 
 
 func _draw_status_more(r: Rect2, more: int) -> void:
-	draw_rect(r, STATUS_TAG_FILL)
-	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(STATUS_TAG_BORDER, 0.38), false, 1.0)
+	var cv: CanvasItem = _sc if _sc != null else self
+	cv.draw_rect(r, STATUS_TAG_FILL)
+	cv.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(STATUS_TAG_BORDER, 0.38), false, 1.0)
 	var lbl := "+%d" % more
 	var tw := _width(lbl, 5, true)
-	_str(lbl, r.position.x + (r.size.x - tw) * 0.5, r.end.y - 2.8, StatusIcons.MORE_TEXT, 5, true)
+	_str_on(cv, lbl, r.position.x + (r.size.x - tw) * 0.5, r.end.y - 2.8, StatusIcons.MORE_TEXT, 5, true)
 
 
 ## Gravuras monocromáticas minimalistas desenhadas em espaço lógico (escala 1.5x na tela).
 func _draw_status_glyph(id: String, box: Rect2) -> void:
+	var cv: CanvasItem = _sc if _sc != null else self
 	var c := box.get_center()
 	var s := minf(box.size.x, box.size.y)
 	var ink := StatusIcons.GLYPH_INK
 	match id:
 		"bleed":
-			draw_colored_polygon(PackedVector2Array([
+			cv.draw_colored_polygon(PackedVector2Array([
 				Vector2(c.x, box.position.y + 1.0),
 				Vector2(c.x + s * 0.30, c.y + s * 0.08),
 				Vector2(c.x + s * 0.22, box.end.y - 1.5),
@@ -2308,7 +2365,7 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink)
 		"burn":
 			# Chama assimétrica com língua principal e base cheia (evita silhueta de folha)
-			draw_colored_polygon(PackedVector2Array([
+			cv.draw_colored_polygon(PackedVector2Array([
 				Vector2(c.x + 0.4, box.position.y + 0.7),
 				Vector2(c.x + 2.6, c.y - 0.2),
 				Vector2(c.x + 2.2, box.end.y - 1.4),
@@ -2318,7 +2375,7 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 				Vector2(c.x - 1.5, c.y - 1.6),
 				Vector2(c.x - 0.5, c.y - 0.2),
 			]), ink)
-			draw_colored_polygon(PackedVector2Array([
+			cv.draw_colored_polygon(PackedVector2Array([
 				Vector2(c.x + 0.2, c.y + 0.2),
 				Vector2(c.x + 1.1, box.end.y - 1.7),
 				Vector2(c.x, box.end.y - 1.2),
@@ -2332,18 +2389,18 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 				Vector2(c.x, box.end.y - 2.0),
 				Vector2(box.position.x + 1.0, c.y),
 			])
-			draw_polyline(pts, ink, 0.9)
-			draw_circle(c, 1.0, ink)
-			draw_line(Vector2(box.position.x + 1.4, box.end.y - 1.4), Vector2(box.end.x - 1.4, box.position.y + 1.4), ink, 1.0)
+			cv.draw_polyline(pts, ink, 0.9)
+			cv.draw_circle(c, 1.0, ink)
+			cv.draw_line(Vector2(box.position.x + 1.4, box.end.y - 1.4), Vector2(box.end.x - 1.4, box.position.y + 1.4), ink, 1.0)
 		"sleep":
-			draw_arc(c, s * 0.34, 0.6, PI * 1.65, 8, ink, 1.1)
-			draw_arc(c + Vector2(1.2, -0.6), s * 0.24, 0.8, PI * 1.55, 6, STATUS_TAG_FILL, 1.2)
+			cv.draw_arc(c, s * 0.34, 0.6, PI * 1.65, 8, ink, 1.1)
+			cv.draw_arc(c + Vector2(1.2, -0.6), s * 0.24, 0.8, PI * 1.55, 6, STATUS_TAG_FILL, 1.2)
 		"trapped":
-			draw_rect(Rect2(c.x - 2.6, c.y - 2.6, 5.2, 5.2), ink, false, 0.9)
-			draw_line(Vector2(c.x - 2.6, c.y - 2.6), Vector2(c.x + 2.6, c.y + 2.6), ink, 0.85)
-			draw_line(Vector2(c.x + 2.6, c.y - 2.6), Vector2(c.x - 2.6, c.y + 2.6), ink, 0.85)
+			cv.draw_rect(Rect2(c.x - 2.6, c.y - 2.6, 5.2, 5.2), ink, false, 0.9)
+			cv.draw_line(Vector2(c.x - 2.6, c.y - 2.6), Vector2(c.x + 2.6, c.y + 2.6), ink, 0.85)
+			cv.draw_line(Vector2(c.x + 2.6, c.y - 2.6), Vector2(c.x - 2.6, c.y + 2.6), ink, 0.85)
 		"paralyzed":
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x + 1.2, box.position.y + 1.0),
 				Vector2(c.x - 1.6, c.y),
 				Vector2(c.x + 1.4, c.y),
@@ -2351,24 +2408,24 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink, 1.05)
 		"chaki":
 			var tw := _width("ח", 6, true)
-			_str("ח", c.x - tw * 0.5, box.end.y - 1.5, ink, 6, true)
+			_str_on(cv, "ח", c.x - tw * 0.5, box.end.y - 1.5, ink, 6, true)
 		"gods_message":
 			var tw := _width("ד", 6, true)
-			_str("ד", c.x - tw * 0.5, box.end.y - 1.5, ink, 6, true)
+			_str_on(cv, "ד", c.x - tw * 0.5, box.end.y - 1.5, ink, 6, true)
 		"mark":
-			draw_circle(c, s * 0.30, ink, false, 0.9)
-			draw_line(Vector2(c.x, box.position.y + 1.0), Vector2(c.x, box.end.y - 1.0), ink, 0.8)
-			draw_line(Vector2(box.position.x + 1.0, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.8)
+			cv.draw_circle(c, s * 0.30, ink, false, 0.9)
+			cv.draw_line(Vector2(c.x, box.position.y + 1.0), Vector2(c.x, box.end.y - 1.0), ink, 0.8)
+			cv.draw_line(Vector2(box.position.x + 1.0, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.8)
 		"shield":
 			# Haganah (הֲגָנָה): glifo hebraico ה para diferenciar claramente de DEF+ (escudo)
 			var tw := _width("ה", 7, true)
-			_str("ה", c.x - tw * 0.5, box.end.y - 1.2, ink, 7, true)
+			_str_on(cv, "ה", c.x - tw * 0.5, box.end.y - 1.2, ink, 7, true)
 		"atk_up", "weaken":
-			draw_line(Vector2(box.position.x + 1.8, box.end.y - 1.8), Vector2(box.end.x - 1.5, box.position.y + 1.5), ink, 1.05)
-			draw_line(Vector2(box.position.x + 2.0, box.end.y - 3.6), Vector2(box.position.x + 3.8, box.end.y - 1.8), ink, 0.9)
+			cv.draw_line(Vector2(box.position.x + 1.8, box.end.y - 1.8), Vector2(box.end.x - 1.5, box.position.y + 1.5), ink, 1.05)
+			cv.draw_line(Vector2(box.position.x + 2.0, box.end.y - 3.6), Vector2(box.position.x + 3.8, box.end.y - 1.8), ink, 0.9)
 			_draw_glyph_arrow(box, id == "atk_up")
 		"def_up", "break":
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x - 2.0, box.position.y + 2.0),
 				Vector2(c.x + 2.6, box.position.y + 2.0),
 				Vector2(c.x + 2.6, c.y + 0.8),
@@ -2378,7 +2435,7 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink, 0.9)
 			_draw_glyph_arrow(box, id == "def_up")
 		"mef_up", "weaken_mef":
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x + 0.4, box.position.y + 1.4),
 				Vector2(box.end.x - 1.2, c.y),
 				Vector2(c.x + 0.4, box.end.y - 1.4),
@@ -2387,71 +2444,71 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink, 0.9)
 			_draw_glyph_arrow(box, id == "mef_up")
 		"mak_up", "weaken_mak":
-			draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.95)
-			draw_line(Vector2(box.position.x + 1.8, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.95)
+			cv.draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.95)
+			cv.draw_line(Vector2(box.position.x + 1.8, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.95)
 			_draw_glyph_arrow(box, id == "mak_up")
 		"agi_up", "high_speed":
-			draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y - 2.2), Vector2(c.x - 0.2, c.y), Vector2(c.x - 2.4, c.y + 2.2)]), ink, 0.95)
-			draw_polyline(PackedVector2Array([Vector2(c.x + 0.2, c.y - 2.2), Vector2(c.x + 2.4, c.y), Vector2(c.x + 0.2, c.y + 2.2)]), ink, 0.95)
+			cv.draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y - 2.2), Vector2(c.x - 0.2, c.y), Vector2(c.x - 2.4, c.y + 2.2)]), ink, 0.95)
+			cv.draw_polyline(PackedVector2Array([Vector2(c.x + 0.2, c.y - 2.2), Vector2(c.x + 2.4, c.y), Vector2(c.x + 0.2, c.y + 2.2)]), ink, 0.95)
 		"sp_up":
-			draw_circle(c + Vector2(0.5, 0.2), s * 0.26, ink, false, 0.9)
+			cv.draw_circle(c + Vector2(0.5, 0.2), s * 0.26, ink, false, 0.9)
 			_draw_glyph_arrow(box, true)
 		"chill":
 			# Cristal de gelo (6 pontas) + seta vermelha
-			draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.85)
-			draw_line(Vector2(c.x - 2.0, c.y - 1.4), Vector2(c.x + 2.8, c.y + 1.4), ink, 0.85)
-			draw_line(Vector2(c.x - 2.0, c.y + 1.4), Vector2(c.x + 2.8, c.y - 1.4), ink, 0.85)
+			cv.draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.85)
+			cv.draw_line(Vector2(c.x - 2.0, c.y - 1.4), Vector2(c.x + 2.8, c.y + 1.4), ink, 0.85)
+			cv.draw_line(Vector2(c.x - 2.0, c.y + 1.4), Vector2(c.x + 2.8, c.y - 1.4), ink, 0.85)
 			_draw_glyph_arrow(box, false)
 		"snare":
 			# Armadilha/laço fechado + seta vermelha
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x - 1.8, box.position.y + 2.0),
 				Vector2(c.x + 0.5, c.y + 0.4),
 				Vector2(c.x + 2.8, box.position.y + 2.0),
 			]), ink, 0.95)
-			draw_line(Vector2(c.x - 2.0, box.end.y - 1.8), Vector2(c.x + 2.8, box.end.y - 1.8), ink, 0.95)
+			cv.draw_line(Vector2(c.x - 2.0, box.end.y - 1.8), Vector2(c.x + 2.8, box.end.y - 1.8), ink, 0.95)
 			_draw_glyph_arrow(box, false)
 		"silence":  # balão de fala com um X
-			draw_polyline(PackedVector2Array([c + Vector2(-3.2, -3.0), c + Vector2(3.2, -3.0), c + Vector2(3.2, 1.4),
+			cv.draw_polyline(PackedVector2Array([c + Vector2(-3.2, -3.0), c + Vector2(3.2, -3.0), c + Vector2(3.2, 1.4),
 					c + Vector2(-0.4, 1.4), c + Vector2(-2.2, 3.4), c + Vector2(-1.8, 1.4), c + Vector2(-3.2, 1.4), c + Vector2(-3.2, -3.0)]), ink, 0.8)
-			draw_line(c + Vector2(-1.4, -2.0), c + Vector2(1.4, 0.4), ink, 0.8)
-			draw_line(c + Vector2(1.4, -2.0), c + Vector2(-1.4, 0.4), ink, 0.8)
+			cv.draw_line(c + Vector2(-1.4, -2.0), c + Vector2(1.4, 0.4), ink, 0.8)
+			cv.draw_line(c + Vector2(1.4, -2.0), c + Vector2(-1.4, 0.4), ink, 0.8)
 		"drowsy":  # olho fechado sonolento (D-142 Seshen)
-			draw_polyline(PackedVector2Array([c + Vector2(-3.2, -0.4), c + Vector2(-1.0, 1.2), c + Vector2(1.2, 1.2), c + Vector2(3.2, -0.2)]), ink, 1.0)
-			draw_line(c + Vector2(2.6, 0.4), c + Vector2(4.0, 1.0), ink, 0.9)
+			cv.draw_polyline(PackedVector2Array([c + Vector2(-3.2, -0.4), c + Vector2(-1.0, 1.2), c + Vector2(1.2, 1.2), c + Vector2(3.2, -0.2)]), ink, 1.0)
+			cv.draw_line(c + Vector2(2.6, 0.4), c + Vector2(4.0, 1.0), ink, 0.9)
 		"seshen_cut":  # MAK/MEF -10 (D-142 Seshen)
-			draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.95)
-			draw_line(Vector2(box.position.x + 1.8, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.95)
+			cv.draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.95)
+			cv.draw_line(Vector2(box.position.x + 1.8, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.95)
 			_draw_glyph_arrow(box, false)
 		"shesasa_bound":  # mãos/grilhão de Shesasa (D-142)
-			draw_rect(Rect2(c.x - 2.6, c.y - 2.2, 5.2, 4.4), ink, false, 0.95)
-			draw_line(Vector2(c.x - 3.2, c.y), Vector2(c.x + 3.2, c.y), ink, 1.0)
+			cv.draw_rect(Rect2(c.x - 2.6, c.y - 2.2, 5.2, 4.4), ink, false, 0.95)
+			cv.draw_line(Vector2(c.x - 3.2, c.y), Vector2(c.x + 3.2, c.y), ink, 1.0)
 		"venom_cloud":  # nuvem egípcia chapada (D-142 Metut iguep)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-3.4, 2.0), c + Vector2(-3.0, -0.5),
+			cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-3.4, 2.0), c + Vector2(-3.0, -0.5),
 					c + Vector2(-1.2, -2.4), c + Vector2(1.2, -2.4), c + Vector2(3.0, -0.5), c + Vector2(3.4, 2.0)]), ink)
 		"venom":  # gota
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3.8), c + Vector2(2.4, 0.6), c + Vector2(1.7, 2.6),
+			cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3.8), c + Vector2(2.4, 0.6), c + Vector2(1.7, 2.6),
 					c + Vector2(0, 3.4), c + Vector2(-1.7, 2.6), c + Vector2(-2.4, 0.6)]), ink)
 		"mekhat":  # balança de Maat
-			draw_line(c + Vector2(-3.4, -1.8), c + Vector2(3.4, -1.8), ink, 0.8)
-			draw_line(c + Vector2(0, -3.2), c + Vector2(0, 2.8), ink, 0.8)
-			draw_line(c + Vector2(-1.8, 3.0), c + Vector2(1.8, 3.0), ink, 0.9)
+			cv.draw_line(c + Vector2(-3.4, -1.8), c + Vector2(3.4, -1.8), ink, 0.8)
+			cv.draw_line(c + Vector2(0, -3.2), c + Vector2(0, 2.8), ink, 0.8)
+			cv.draw_line(c + Vector2(-1.8, 3.0), c + Vector2(1.8, 3.0), ink, 0.9)
 			for side: float in [-1.0, 1.0]:
-				draw_colored_polygon(PackedVector2Array([c + Vector2(side * 3.4 - 1.5, 0.2), c + Vector2(side * 3.4 + 1.5, 0.2),
+				cv.draw_colored_polygon(PackedVector2Array([c + Vector2(side * 3.4 - 1.5, 0.2), c + Vector2(side * 3.4 + 1.5, 0.2),
 						c + Vector2(side * 3.4, 1.8)]), ink)
 		"slow_water":  # ondas
 			for dy: float in [-1.6, 1.6]:
-				draw_polyline(PackedVector2Array([c + Vector2(-3.4, dy + 0.8), c + Vector2(-1.7, dy - 0.8), c + Vector2(0, dy + 0.8),
+				cv.draw_polyline(PackedVector2Array([c + Vector2(-3.4, dy + 0.8), c + Vector2(-1.7, dy - 0.8), c + Vector2(0, dy + 0.8),
 						c + Vector2(1.7, dy - 0.8), c + Vector2(3.4, dy + 0.8)]), ink, 0.8)
 		"slow":
 			# Ampulheta fechada (dois triângulos opostos) + seta vermelha
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x - 1.8, box.position.y + 1.5),
 				Vector2(c.x + 2.6, box.position.y + 1.5),
 				Vector2(c.x + 0.4, c.y),
 				Vector2(c.x - 1.8, box.position.y + 1.5),
 			]), ink, 0.85)
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x + 0.4, c.y),
 				Vector2(c.x + 2.6, box.end.y - 1.5),
 				Vector2(c.x - 1.8, box.end.y - 1.5),
@@ -2459,23 +2516,23 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 			]), ink, 0.85)
 			_draw_glyph_arrow(box, false)
 		"gevurah":
-			draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y + 0.5), Vector2(c.x, c.y - 2.2), Vector2(c.x + 2.4, c.y + 0.5)]), ink, 0.95)
-			draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y + 2.8), Vector2(c.x, c.y + 0.2), Vector2(c.x + 2.4, c.y + 2.8)]), ink, 0.95)
+			cv.draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y + 0.5), Vector2(c.x, c.y - 2.2), Vector2(c.x + 2.4, c.y + 0.5)]), ink, 0.95)
+			cv.draw_polyline(PackedVector2Array([Vector2(c.x - 2.4, c.y + 2.8), Vector2(c.x, c.y + 0.2), Vector2(c.x + 2.4, c.y + 2.8)]), ink, 0.95)
 		"taunt":
-			draw_line(Vector2(c.x, box.position.y + 1.2), Vector2(c.x, c.y + 1.4), ink, 1.2)
-			draw_circle(Vector2(c.x, box.end.y - 1.6), 0.75, ink)
+			cv.draw_line(Vector2(c.x, box.position.y + 1.2), Vector2(c.x, c.y + 1.4), ink, 1.2)
+			cv.draw_circle(Vector2(c.x, box.end.y - 1.6), 0.75, ink)
 		"zohar":
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x, box.position.y + 1.2), Vector2(box.end.x - 1.2, c.y),
 				Vector2(c.x, box.end.y - 1.2), Vector2(box.position.x + 1.2, c.y), Vector2(c.x, box.position.y + 1.2),
 			]), ink, 0.9)
-			draw_circle(c, 0.9, ink)
+			cv.draw_circle(c, 0.9, ink)
 		"regen":
-			draw_line(Vector2(c.x, box.position.y + 1.5), Vector2(c.x, box.end.y - 1.5), ink, 1.1)
-			draw_line(Vector2(box.position.x + 1.5, c.y), Vector2(box.end.x - 1.5, c.y), ink, 1.1)
+			cv.draw_line(Vector2(c.x, box.position.y + 1.5), Vector2(c.x, box.end.y - 1.5), ink, 1.1)
+			cv.draw_line(Vector2(box.position.x + 1.5, c.y), Vector2(box.end.x - 1.5, c.y), ink, 1.1)
 		"sturdy":
 			# D-139 STURDY: escudo hexagonal de pedra com fissura central
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x, box.position.y + 1.2),
 				Vector2(box.end.x - 1.5, c.y - 1.4),
 				Vector2(box.end.x - 1.8, c.y + 1.5),
@@ -2484,22 +2541,23 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 				Vector2(box.position.x + 1.5, c.y - 1.4),
 				Vector2(c.x, box.position.y + 1.2),
 			]), ink, 0.95)
-			draw_polyline(PackedVector2Array([
+			cv.draw_polyline(PackedVector2Array([
 				Vector2(c.x, box.position.y + 2.6),
 				Vector2(c.x + 0.8, c.y),
 				Vector2(c.x - 0.6, box.end.y - 2.4),
 			]), ink, 0.8)
 		_:
-			draw_circle(c, 1.6, ink)
+			cv.draw_circle(c, 1.6, ink)
 
 
 func _draw_glyph_arrow(box: Rect2, is_up: bool) -> void:
+	var cv: CanvasItem = _sc if _sc != null else self
 	if is_up:
 		var tip := Vector2(box.position.x + 2.1, box.position.y + 0.9)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(1.8, 2.2), tip + Vector2(-1.8, 2.2)]), StatusIcons.UP_INK)
+		cv.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(1.8, 2.2), tip + Vector2(-1.8, 2.2)]), StatusIcons.UP_INK)
 	else:
 		var tip := Vector2(box.position.x + 2.1, box.end.y - 0.9)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(1.8, -2.2), tip + Vector2(-1.8, -2.2)]), StatusIcons.DOWN_INK)
+		cv.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(1.8, -2.2), tip + Vector2(-1.8, -2.2)]), StatusIcons.DOWN_INK)
 
 
 ## Small bar of a hero window: dark track with a light border, filled by `share`.
