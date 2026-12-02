@@ -41,8 +41,8 @@ Yoch fixo são descartados e a run recomeça).
 - **Relíquias**: 1 por unidade (Fallen incluído); humanos (Yoch incluído) 2. A reserva não ativa perks.
 - **Crescimento**: absorção só melhora o Fallen (a oferta `YOCH +n` saiu). Aliado vivo no fim da luta
   conta a luta; a cada 2, +1 (65%) / +2 (20%) / +3 (15%) num atributo; aviso no canto do mapa.
-- **Perfis táticos de IA aliada (D-224 / D-111):** tecla **C** no mapa (Z cicla o perfil) e comando **PARTY** do Fallen na batalha (`←/→` cicla entre `MANUAL`, `BALANCED`, `ATTACK`, `SPARE`, `HEAL`, `SUPPORT` e `DEFEND`; `Z` alterna `MANUAL ↔ último AUTO`; nunca gasta ato). Em **`SPARE`**, golpes do aliado têm piso de `1 HP` no inimigo (`BattleUnit.enemy_hp_floor = 1`); quando todos os inimigos estiverem com `1 HP`, auxilia o jogador (cura/limpeza/buff) e realiza **`REST`** guardando os atos restantes. Em `AUTO` não abre barra nem reage.
-  - Prova D-224: `tests/verify_d224_ally_ai.gd`.
+- **Perfis táticos de IA aliada + trava global `NO KILL` (D-224 / D-225 / D-111):** tecla **C** no mapa (`Z` cicla o perfil, `N` alterna `NO KILL`) e comando **PARTY** do Fallen na batalha (`←/→` cicla entre `MANUAL`, `BALANCED`, `ATTACK`, `SPARE`, `HEAL`, `SUPPORT` e `DEFEND`; `Z` alterna `MANUAL ↔ último AUTO`; `N` alterna `NO KILL`; nunca gasta ato). Os perfis leem `intents` anunciados, priorizam o alvo focado pelo líder (`_leader_target`) e `es_vulnerable`, e usam `extra` PP/EN com reserva. Em **`SPARE`** (ou com `NO KILL` ligado), golpes do aliado têm piso de `1 HP` no inimigo (`BattleUnit.enemy_hp_floor = 1`), economizam recurso contra alvo `<= 5 HP` sem ES e, ao restar só inimigos a `1 HP`, auxiliam o jogador (cura/limpeza/buff/debuff não-letal/PRAY seguro) e encerram com **`REST`** guardando atos. Em `AUTO` não abre barra nem reage.
+  - Provas: `tests/verify_d224_ally_ai.gd` e `tests/verify_d225_ally_ai_phase2.gd`.
 - Batalha com 3 heróis: as 3 janelas dividem a largura das 2 ("3 estreitos"); a janela estreita
   mantém os 4 marcadores de ato e esconde o texto `ACT n/4`.
 - Debug (auditoria 2026-11-26): `tools/debug_survival_soak.gd -- [lutas] [semente] [mapas]` joga

@@ -17,24 +17,37 @@ const SANCTUARY_TWIN_SPRITES := {
 	"zaphkiel": BATTLERS_DIR + "Herald Zaphkiel.png",
 	"tzaphkiel": BATTLERS_DIR + "Herald Tzaphkiel.png",
 }
+## Guardião Anjo do Estrato 1 (Necrópole): substitui a Succubus como chefe do 1º estrato,
+## usando magias de prece ao custo de EN.
+const NECROPOLE_WARDEN_ID := "archangel"
+const NECROPOLE_WARDEN_NAME := "ARCHANGEL"
+const NECROPOLE_WARDEN_SPRITE := BATTLERS_DIR + "Divine Archangel.png"
+const NECROPOLE_WARDEN_STATS := {
+	"max_hp": 24, "max_en": 17, "atk": 6, "mak": 10, "defense": 6, "mef": 9, "agi": 7,
+}
+const NECROPOLE_WARDEN_SKILLS: Array[StringName] = [&"ur_esh", &"seraf", &"gever", &"esh_ochelet"]
+const ANGEL_RANDOM_PRAYERS: Array[StringName] = [
+	&"ur_esh", &"seraf", &"nitzotz", &"esh_ochelet", &"gever", &"esh_sinai",
+	&"sanverim", &"cherav", &"refuah", &"haganah", &"esh", &"lehavah", &"shalhevet", &"nogah", &"chaki",
+]
 
 ## Pool de habilidades roguelike do modo: qualquer uma pode cair como recompensa.
 const SURVIVAL_SKILLS: Array[StringName] = [
-	&"pixie_dust", &"dark_breath", &"hellfire", &"mark_of_sun", &"weaken", &"mazz_bite",
+	&"seshen", &"dark_breath", &"shesasa", &"mark_of_sun", &"weaken", &"mazz_bite",
 	&"fang_sting", &"stone_crush", &"howl", &"primal_roar", &"mend", &"dark_siphon",
-	&"vuln_pierce", &"twin_fang", &"war_cry", &"venom_cloud", &"mind_blast",
+	&"vuln_pierce", &"twin_fang", &"war_cry", &"metut_iguep", &"mind_blast",
 	&"thunder_call", &"drain_claw", &"spirit_wave", &"energy_blow", &"ember_touch", &"renew",
 	&"umbral_gaze", &"blade_dance", &"rock_body", &"ignoma",
 ]
 
 ## Nomes em hebraico das habilidades não identificadas (D-052 / Ra'am).
 const HEBREW_SKILLS := {
-	&"pixie_dust": "אבק פיה", &"dark_breath": "נשימת כפור", &"hellfire": "אש גיהנום",
+	&"seshen": "שושן תכלת", &"dark_breath": "נשימת כפור", &"shesasa": "אגם אש",
 	&"mark_of_sun": "סימן רוח", &"weaken": "קרן קללה", &"mazz_bite": "נשיכת צל",
 	&"fang_sting": "סערת ניבים", &"stone_crush": "מעיכה כבדה", &"howl": "יללה",
 	&"primal_roar": "שאגה קדומה", &"mend": "תיקון", &"dark_siphon": "מתנה אפלה",
 	&"vuln_pierce": "חדירת נשמה", &"twin_fang": "ניב כפול", &"war_cry": "זעקת מלחמה",
-	&"venom_cloud": "ענן ארס", &"mind_blast": "שאיבת מוח",
+	&"metut_iguep": "ענן ארס", &"mind_blast": "שאיבת מוח",
 	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"spirit_wave": "עלוקת נשמה",
 	&"energy_blow": "מכת סיום", &"ember_touch": "התפרצות גחלת", &"renew": "חידוש",
 	&"umbral_gaze": "מבט הריק", &"ignoma": "כדור אש", &"blade_dance": "מחול להבים", &"rock_body": "גוף סלע", &"stone_body": "גוף אבנים",
@@ -195,7 +208,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "pixie.png",
 		"cell": Vector2i(12, 7),
 		"stats": {"max_hp": 18, "max_en": 10, "atk": 5, "mak": 7, "defense": 4, "mef": 6, "agi": 9},
-		"skills": [&"pixie_dust", &"mend"],
+		"skills": [&"seshen", &"mend"],
 	},
 	{
 		"id": "jack_frost", "name": "JACK FROST", "tier": 1, "macca": 25,
@@ -211,7 +224,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "pyro_jack.png",
 		"cell": Vector2i(7, 10),
 		"stats": {"max_hp": 24, "max_en": 12, "atk": 6, "mak": 9, "defense": 5, "mef": 6, "agi": 6},
-		"skills": [&"hellfire", &"howl"],
+		"skills": [&"shesasa", &"howl"],
 	},
 	{
 		"id": "cerberus", "name": "CERBERUS", "tier": 2, "macca": 35,
@@ -243,7 +256,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "chimera.png",
 		"cell": Vector2i(17, 13),
 		"stats": {"max_hp": 36, "max_en": 12, "atk": 10, "mak": 7, "defense": 7, "mef": 6, "agi": 7},
-		"skills": [&"hellfire", &"fang_sting"],
+		"skills": [&"shesasa", &"fang_sting"],
 	},
 	{
 		"id": "andras", "name": "ANDRAS", "tier": 2, "macca": 40,
@@ -259,7 +272,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "succubus.png",
 		"cell": Vector2i(14, 5),
 		"stats": {"max_hp": 26, "max_en": 15, "atk": 5, "mak": 10, "defense": 5, "mef": 9, "agi": 9},
-		"skills": [&"pixie_dust", &"dark_siphon"],
+		"skills": [&"seshen", &"dark_siphon"],
 	},
 	{
 		"id": "ganesha", "name": "GANESHA", "tier": 3, "macca": 45,
@@ -275,7 +288,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "vritra.png",
 		"cell": Vector2i(14, 15),
 		"stats": {"max_hp": 46, "max_en": 14, "atk": 9, "mak": 10, "defense": 9, "mef": 8, "agi": 5},
-		"skills": [&"dark_breath", &"hellfire"],
+		"skills": [&"dark_breath", &"shesasa"],
 	},
 	{
 		"id": "wyvern", "name": "WYVERN", "tier": 3, "macca": 45,
@@ -283,7 +296,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "wyvern.png",
 		"cell": Vector2i(3, 10),
 		"stats": {"max_hp": 36, "max_en": 11, "atk": 9, "mak": 7, "defense": 7, "mef": 6, "agi": 9},
-		"skills": [&"fang_sting", &"hellfire"],
+		"skills": [&"fang_sting", &"shesasa"],
 	},
 	{
 		"id": "lich", "name": "LICH", "tier": 3, "macca": 50,
@@ -307,7 +320,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "mara.png",
 		"cell": Vector2i(21, 5),
 		"stats": {"max_hp": 50, "max_en": 16, "atk": 12, "mak": 9, "defense": 10, "mef": 8, "agi": 7},
-		"skills": [&"hellfire", &"stone_crush", &"howl"],
+		"skills": [&"shesasa", &"stone_crush", &"howl"],
 	},
 	{
 		"id": "loki", "name": "LOKI", "tier": 4, "macca": 60,
@@ -331,7 +344,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "lakshmi.png",
 		"cell": Vector2i(1, 1),
 		"stats": {"max_hp": 38, "max_en": 20, "atk": 6, "mak": 12, "defense": 7, "mef": 11, "agi": 7},
-		"skills": [&"dark_siphon", &"mark_of_sun", &"pixie_dust"],
+		"skills": [&"dark_siphon", &"mark_of_sun", &"seshen"],
 	},
 	{
 		"id": "hel", "name": "HEL", "tier": 4, "macca": 75,
@@ -339,7 +352,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "hel.png",
 		"cell": Vector2i(23, 19),
 		"stats": {"max_hp": 54, "max_en": 18, "atk": 11, "mak": 13, "defense": 10, "mef": 10, "agi": 7},
-		"skills": [&"weaken", &"hellfire", &"dark_siphon"],
+		"skills": [&"weaken", &"shesasa", &"dark_siphon"],
 	},
 	{
 		"id": "high_pixie", "name": "HIGH PIXIE", "tier": 3, "macca": 45,
@@ -355,7 +368,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "nekomata.png",
 		"cell": Vector2i(21, 1),
 		"stats": {"max_hp": 34, "max_en": 13, "atk": 9, "mak": 8, "defense": 7, "mef": 7, "agi": 10},
-		"skills": [&"twin_fang", &"venom_cloud"],
+		"skills": [&"twin_fang", &"metut_iguep"],
 	},
 	{
 		"id": "shuten_douji", "name": "SHUTEN-DOUJI", "tier": 4, "macca": 60,
@@ -435,7 +448,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "beelzebub.png",
 		"cell": Vector2i(19, 13),
 		"stats": {"max_hp": 60, "max_en": 20, "atk": 14, "mak": 14, "defense": 12, "mef": 11, "agi": 8},
-		"skills": [&"umbral_gaze", &"venom_cloud", &"renew"],
+		"skills": [&"umbral_gaze", &"metut_iguep", &"renew"],
 	},
 	{
 		"id": "pazuzu", "name": "PAZUZU", "tier": 4, "macca": 65,
@@ -459,7 +472,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "izanami.png",
 		"cell": Vector2i(12, 19),
 		"stats": {"max_hp": 58, "max_en": 19, "atk": 12, "mak": 14, "defense": 11, "mef": 11, "agi": 7},
-		"skills": [&"umbral_gaze", &"drain_claw", &"venom_cloud"],
+		"skills": [&"umbral_gaze", &"drain_claw", &"metut_iguep"],
 	},
 ]
 
@@ -475,9 +488,24 @@ static func species_of(id: String) -> String:
 
 static func demon_by_id(id: String) -> Dictionary:
 	var sp := species_of(id)
+	if sp == NECROPOLE_WARDEN_ID:
+		return {
+			"id": NECROPOLE_WARDEN_ID, "name": NECROPOLE_WARDEN_NAME, "tier": 2, "macca": 45,
+			"picture": NECROPOLE_WARDEN_SPRITE, "silhouette": NECROPOLE_WARDEN_SPRITE,
+			"stats": NECROPOLE_WARDEN_STATS.duplicate(), "skills": NECROPOLE_WARDEN_SKILLS,
+			"angel": true,
+		}
 	if SANCTUARY_TWIN_SPRITES.has(sp):
 		var twin := demon_by_id("incubus").duplicate(true)
-		twin.merge({"id": sp, "name": sp.to_upper(), "picture": SANCTUARY_TWIN_SPRITES[sp]}, true)
+		var twin_skills: Array[StringName] = []
+		if sp == "zaphkiel":
+			twin_skills = [&"ur_esh", &"esh_sinai", &"seraf", &"gever"]
+		else:
+			twin_skills = [&"nitzotz", &"esh_ochelet", &"chaki", &"nogah"]
+		twin.merge({
+			"id": sp, "name": sp.to_upper(), "picture": SANCTUARY_TWIN_SPRITES[sp],
+			"skills": twin_skills, "angel": true,
+		}, true)
 		return twin
 	if is_floater_eye_id(sp):
 		return floater_eye_def()
@@ -649,14 +677,42 @@ static func event_picture(seed: int, kind: String) -> String:
 ## Modelos de NPC humano do jogo (SMT VX, Pictures): P15 é o "[PLACEHOLDER] HUMAN" do teste de dungeon,
 ## P10 a mulher de uniforme azul e P19 o homem de terno vermelho. Só mazikim são silhuetas: humanos usam a
 ## própria arte colorida, na batalha e no mapa (o grupo no mapa mostra o P15).
+## 3 humanos clássicos + 4 classes de prece (artes de NPC SMT VX de corpo inteiro) + 3 classes de EN (artes de demônio).
 const HUMAN_SPRITES := [
-	{"name": "HUMAN A", "picture": REF_PICTURES + "P15.png"},
-	{"name": "HUMAN B", "picture": REF_PICTURES + "P10.png"},
-	{"name": "HUMAN C", "picture": REF_PICTURES + "P19.png"},
+	{"suffix": "a", "name": "HUMAN A", "picture": REF_PICTURES + "P15.png", "uses_en": false,
+		"skills": [&"pray", &"sanverim", &"nechamah", &"cherav"]},
+	{"suffix": "b", "name": "HUMAN B", "picture": REF_PICTURES + "P10.png", "uses_en": false,
+		"skills": [&"pray", &"sanverim", &"nechamah", &"cherav"]},
+	{"suffix": "c", "name": "HUMAN C", "picture": REF_PICTURES + "P19.png", "uses_en": false,
+		"skills": [&"pray", &"sanverim", &"nechamah", &"cherav"]},
+	# 4 novas classes de prece (artes de NPC SMT VX, corpo inteiro)
+	{"suffix": "cantor", "name": "CANTOR", "picture": REF_PICTURES + "P99_メシア02.png", "uses_en": false,
+		"skills": [&"pray", &"refuah", &"tahorah", &"nechamah", &"lior"]},
+	{"suffix": "templar", "name": "TEMPLAR", "picture": REF_PICTURES + "P99_メシア04.png", "uses_en": false,
+		"skills": [&"pray", &"haganah", &"magen", &"gevurah", &"meir"]},
+	{"suffix": "zealot", "name": "ZEALOT", "picture": REF_PICTURES + "P99_メシア05.png", "uses_en": false,
+		"skills": [&"pray", &"esh", &"lehavah", &"shalhevet", &"cherav"]},
+	{"suffix": "inquisitor", "name": "INQUISITOR", "picture": REF_PICTURES + "P99_メシア06.png", "uses_en": false,
+		"skills": [&"pray", &"sanverim", &"nogah", &"chaki", &"mishpat"]},
+	# 3 novas classes de humanos que usam EN (artes de demônio/battler)
+	{"suffix": "monk", "name": "GAEAN MONK", "picture": BATTLERS_DIR + "Gaean Fallen Monk.png", "uses_en": true,
+		"skills": [&"stone_crush", &"twin_fang", &"rock_body", &"war_cry"]},
+	{"suffix": "priest", "name": "DARK PRIEST", "picture": BATTLERS_DIR + "Gaean Dark Priest.png", "uses_en": true,
+		"skills": [&"weaken", &"dark_breath", &"umbral_gaze", &"dark_siphon"]},
+	{"suffix": "occultist", "name": "OCCULTIST", "picture": BATTLERS_DIR + "Messian Magus.png", "uses_en": true,
+		"skills": [&"ignoma", &"thunder_call", &"mind_blast", &"mark_of_sun"]},
 ]
 const HUMAN_SKILLS: Array[StringName] = [&"pray", &"sanverim", &"nechamah", &"cherav"]
+## Pool ampliado de preces aleatórias para inimigos humanos que rezam (sem Ra'am nem exclusivas de Gabriel).
+const HUMAN_RANDOM_PRAYERS: Array[StringName] = [
+	&"refuah", &"haganah", &"sanverim", &"nechamah", &"cherav",
+	&"tahorah", &"magen", &"gevurah", &"mishpat", &"zohar",
+	&"chaki", &"shachar", &"lehavah", &"shalhevet", &"nogah", &"lior", &"esh", &"meir",
+]
 ## Parte do SP esperado do estrato em cada atributo (sem EN: humanos rezam com PP).
 const HUMAN_SHARES := {"max_hp": 0.38, "atk": 0.12, "mak": 0.16, "defense": 0.12, "mef": 0.10, "agi": 0.12}
+## Parte do SP esperado do estrato para humanos que usam EN.
+const HUMAN_EN_SHARES := {"max_hp": 0.30, "max_en": 0.16, "atk": 0.11, "mak": 0.14, "defense": 0.10, "mef": 0.09, "agi": 0.10}
 const HUMAN_MACCA := 30
 
 static var _human_cache: Array = []
@@ -682,32 +738,45 @@ static func human_group_of(id: String) -> String:
 
 static func human_unit_ids(stratum: int) -> Array[String]:
 	var out: Array[String] = []
-	for i in HUMAN_COUNT:
-		out.append("human_s%d_%s" % [stratum, String("abc")[i]])
+	for entry in HUMAN_SPRITES:
+		out.append("human_s%d_%s" % [stratum, String(entry.suffix)])
 	return out
 
 
-## Os 15 humanos (3 por estrato) e os 5 grupos que aparecem no mapa.
+## Os 50 humanos (10 arquétipos por estrato) e os 5 grupos que aparecem no mapa.
 static func human_defs() -> Array:
 	if not _human_cache.is_empty():
 		return _human_cache
 	for stratum in range(1, SurvivalStrata.COUNT + 1):
 		var par := SurvivalStrata.par_sp(stratum)
-		var stats := {"max_en": 0}
-		var spent := 0
+		var pp_stats := {"max_en": 0}
+		var spent_pp := 0
 		for key in HUMAN_SHARES:
 			if key == "max_hp": continue
-			stats[key] = maxi(1, int(round(float(par) * float(HUMAN_SHARES[key]))))
-			spent += int(stats[key])
-		stats["max_hp"] = maxi(1, par - spent)
+			pp_stats[key] = maxi(1, int(round(float(par) * float(HUMAN_SHARES[key]))))
+			spent_pp += int(pp_stats[key])
+		pp_stats["max_hp"] = maxi(1, par - spent_pp)
+		var en_stats := {}
+		var spent_en := 0
+		for key in HUMAN_EN_SHARES:
+			if key == "max_hp": continue
+			en_stats[key] = maxi(1, int(round(float(par) * float(HUMAN_EN_SHARES[key]))))
+			spent_en += int(en_stats[key])
+		en_stats["max_hp"] = maxi(1, par - spent_en)
 		var ids := human_unit_ids(stratum)
-		for i in HUMAN_COUNT:
+		for i in HUMAN_SPRITES.size():
 			var sprite: Dictionary = HUMAN_SPRITES[i]
+			var uses_en := bool(sprite.get("uses_en", false))
+			var sk: Array[StringName] = []
+			for s_id in sprite.get("skills", HUMAN_SKILLS):
+				sk.append(StringName(s_id))
 			_human_cache.append({
 				"id": ids[i], "name": String(sprite.name), "tier": stratum, "macca": HUMAN_MACCA,
 				"picture": String(sprite.picture),
-				"stats": stats.duplicate(), "skills": HUMAN_SKILLS,
+				"stats": (en_stats if uses_en else pp_stats).duplicate(),
+				"skills": sk,
 				"human": true,
+				"uses_en": uses_en,
 			})
 		var lead: Dictionary = HUMAN_SPRITES[0]
 		_human_cache.append({
@@ -716,6 +785,43 @@ static func human_defs() -> Array:
 			"stats": {}, "skills": [], "human_group": true,
 		})
 	return _human_cache
+
+
+## Sorteia o kit completo de um inimigo em batalha: mantém as magias fixas do arquétipo
+## (mínimo 2) e acrescenta de 2 a 6 magias aleatórias (teto de 8 magias no total).
+## Ghouls (D-189) e Floater Eyes (D-129) mantêm seus kits especiais inalterados.
+static func roll_enemy_skills(def: Dictionary, run_seed: int, instance_id: String, slot_index: int) -> Array[StringName]:
+	var fixed: Array[StringName] = []
+	for sk in def.get("skills", []):
+		var id := StringName(str(SkillBook.migrate_id(StringName(sk))))
+		if id != &"" and not fixed.has(id):
+			fixed.append(id)
+	if bool(def.get("ghoul", false)) or bool(def.get("floater_eye", false)):
+		return fixed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (absi(run_seed) * 1307 + absi(instance_id.hash()) * 41 + slot_index * 97 + 7129) % 2147483647
+	var is_praying_human := bool(def.get("human", false)) and not bool(def.get("uses_en", false))
+	var is_angel := bool(def.get("angel", false))
+	var pool: Array[StringName] = []
+	var source: Array[StringName] = ANGEL_RANDOM_PRAYERS if is_angel else (HUMAN_RANDOM_PRAYERS if is_praying_human else SURVIVAL_SKILLS)
+	for cand in source:
+		var id := StringName(str(SkillBook.migrate_id(cand)))
+		if id != &"" and not fixed.has(id) and not SkillBook.def(id).is_empty():
+			pool.append(id)
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: StringName = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	var max_total := 9 if is_praying_human and fixed.has(&"pray") else 8
+	var extra_min := 2
+	var extra_max := mini(6, maxi(extra_min, max_total - fixed.size()))
+	var extra_count := rng.randi_range(extra_min, extra_max)
+	for k in mini(extra_count, pool.size()):
+		if fixed.size() >= max_total:
+			break
+		fixed.append(pool[k])
+	return fixed
 
 
 ## Células possíveis para demônios: chão, fora do santuário e do ponto inicial.
@@ -747,12 +853,13 @@ static func stratum_enemy_defs(seed: int, stratum: int, authored_second := false
 		var entry := demon_by_id(id)
 		var is_w := SurvivalStrata.warden_of(stratum) == id
 		var twins := is_w and stratum == 2 and authored_second
+		var s1_angel := is_w and stratum == 1
 		out.append({
 			"id": id,
 			"species": id,
-			"name": SANCTUARY_TWINS_NAME if twins else String(entry.name),
+			"name": SANCTUARY_TWINS_NAME if twins else (NECROPOLE_WARDEN_NAME if s1_angel else String(entry.name)),
 			"cell": cells[id],
-			"picture": SANCTUARY_TWIN_SPRITES.zaphkiel if twins else String(entry.silhouette),
+			"picture": SANCTUARY_TWIN_SPRITES.zaphkiel if twins else (NECROPOLE_WARDEN_SPRITE if s1_angel else String(entry.silhouette)),
 			"warden": is_w,
 			"floater_eyes": 0 if is_w else floater_eye_count(seed, id, stratum),
 			## D-143 (7): demônio tesouro (contorno dourado no mapa).
@@ -951,16 +1058,23 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 	var eyes := clampi(floater_override, 0, 2) if floater_override >= 0 \
 			else (floater_eye_count(run_seed, id) if run_seed >= 0 else 0)
 	# D-107 / D-129: tocar o grupo de humanos abre 1 humano + Floater Eyes quando acompanhado,
-	# ou os 3 humanos do estrato quando sem olhos.
+	# ou 3 humanos sorteados entre os arquétipos do estrato quando sem olhos.
 	if sp.begins_with("humans_s"):
 		var stratum := int(sp.substr(8, 1))
 		var units := human_unit_ids(stratum)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = (absi(maxi(0, run_seed)) * 997 + absi(id.hash()) * 53 + stratum * 313) % 2147483647
+		for i in range(units.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var tmp: String = units[i]
+			units[i] = units[j]
+			units[j] = tmp
 		if eyes > 0 and not units.is_empty():
 			var h_out: Array[String] = [units[0]]
 			for _e in eyes:
 				h_out.append(FLOATER_EYE_ID)
 			return h_out
-		return units
+		return units.slice(0, mini(HUMAN_COUNT, units.size()))
 	# D-189: o ghoul luta sozinho (com o inimigo que ele estiver combatendo, somado na batalha).
 	if is_ghoul_id(sp):
 		var alone: Array[String] = [sp]

@@ -92,6 +92,9 @@ var sturdy_zahav: bool = false
 var skill_cooldowns: Dictionary = {}
 ## D-141 VENO: acúmulos permanentes; cada ação de qualquer lutador causa `venom_stacks` direto no HP.
 var venom_stacks: int = 0
+## D-142 Seshen / Shesasa / Metut iguep: penalidade de MAK/MEF até o fim do round e nuvens de veneno empilháveis.
+var seshen_magi_penalty: int = 0
+var venom_clouds: Array[int] = []
 ## D-204 AK: o SLOW dele acaba no fim do round (não reordena o seguinte) e tem a marca de água.
 var slow_ends_round: bool = false
 ## D-204 IMIUT: alma invocada por Anpu (figura em campo, sem cartão).
@@ -197,9 +200,17 @@ func prayer_mef() -> int:
 	return stats.mef + mekhat_bonus(&"mef")
 
 
-## D-202 SEGER.
+## D-202 SEGER / D-142 Seshen & Shesasa.
 func is_silenced() -> bool:
 	return has_status(&"silence")
+
+
+func is_drowsy() -> bool:
+	return has_status(&"drowsy")
+
+
+func is_shesasa_bound() -> bool:
+	return has_status(&"shesasa_bound")
 
 
 ## ATK with the active stages applied (+25% per stage).
@@ -207,11 +218,11 @@ func effective_atk() -> float:
 	return float(stats.atk) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(atk_stages.size())) + float(mekhat_bonus(&"atk"))
 
 
-## MAK with the active stages applied (+25% per stage, D-129 VERDANT MIGHT) and the D-131 WEAKENEN penalty.
+## MAK with the active stages applied (+25% per stage, D-129 VERDANT MIGHT) and WEAKENEN / SESHEN penalties.
 func effective_mak() -> float:
 	var base := stats.mak
-	if weaken_mak_penalty > 0:
-		base = maxi(1, base - weaken_mak_penalty)
+	if weaken_mak_penalty > 0 or seshen_magi_penalty > 0:
+		base = maxi(1, base - weaken_mak_penalty - seshen_magi_penalty)
 	return float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mak_stages.size())) + float(mekhat_bonus(&"mak"))
 
 
@@ -225,11 +236,11 @@ func effective_def() -> int:
 	return base + mekhat_bonus(&"defense")
 
 
-## Magic DEF (MEF) with active Verdant Shell stages applied (+25% per stage, D-129).
+## Magic DEF (MEF) with active Verdant Shell stages and WEAKEN / SESHEN penalties.
 func effective_mef() -> int:
 	var base := stats.mef
-	if weaken_mef_penalty > 0:
-		base = maxi(1, base - weaken_mef_penalty)
+	if weaken_mef_penalty > 0 or seshen_magi_penalty > 0:
+		base = maxi(1, base - weaken_mef_penalty - seshen_magi_penalty)
 	if mef_stages.is_empty():
 		return base + mekhat_bonus(&"mef")
 	return maxi(1, int(round(float(base) * (1.0 + SkillBook.ATK_STAGE_BONUS * float(mef_stages.size()))))) + mekhat_bonus(&"mef")

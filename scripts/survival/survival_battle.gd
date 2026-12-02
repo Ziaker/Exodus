@@ -55,6 +55,8 @@ var intents: Dictionary = {}
 var _intent_round := -1
 var _ai_unit: BattleUnit = null
 var _forced_target: BattleUnit = null
+## D-225: último inimigo atacado/focado pelo personagem principal nesta luta.
+var _leader_target: BattleUnit = null
 ## Saque da vitória (relíquia de elite) para o log/testes.
 var loot_relic := ""
 ## PP de cada aliado que reza, salvo na run antes do bônus da ARK SHARD (uid -> PP).
@@ -199,6 +201,7 @@ func _create_units() -> void:
 	_profiles.clear()
 	_saved_pp.clear()
 	_foe_base.clear()
+	_leader_target = null
 	var slot := 0
 	for m in SurvivalState.party():
 		if bool(m.get("down", false)):
@@ -234,6 +237,8 @@ func _create_units() -> void:
 		encounter_ids.assign(["zaphkiel", "tzaphkiel"])
 	else:
 		encounter_ids.assign(SurvivalData.encounter_for(encounter_instance, defeated, run_seed))
+		if SurvivalState.stratum() == 1 and SurvivalStrata.is_warden(encounter_instance) and not encounter_ids.is_empty():
+			encounter_ids[0] = SurvivalData.NECROPOLE_WARDEN_ID
 	if encounter_ids.is_empty():
 		encounter_ids.assign([String(SurvivalData.DEMONS[0].id)])
 	# D-189: tocar quem está no meio da briga abre a luta com os dois: o inimigo e o ghoul.
@@ -354,18 +359,17 @@ func _create_units() -> void:
 		if disguised:
 			enemy.set_meta("mimic", true)  # mímico (elegível ao MUT; alma RARE em D-218)
 		enemy.sprite_path = SurvivalData.MIMIC_PICTURE if (i == 0 and mimic_fight) else String(def.picture)
-		var enemy_skills: Array[StringName] = []
-		for sk in def.skills:
-			enemy_skills.append(StringName(sk))
+		var enemy_skills: Array[StringName] = SurvivalData.roll_enemy_skills(def, run_seed, encounter_instance, i)
 		for sk in power.skills:
 			if not enemy_skills.has(sk):
 				enemy_skills.append(sk)
 		enemy.skills = enemy_skills
 		_foe_base[enemy.id] = SurvivalAllies.stats_dict(enemy_stats)
 		if bool(def.get("human", false)):
-			# D-107: humans pray with PP like Yoch (no EN), start with 0 PP and cannot be absorbed.
+			# D-107: humans cannot be absorbed; praying humans use PP (no EN), while EN-class humans use EN.
 			enemy.race = &"human"
-			enemy.start_praying(0)
+			if not bool(def.get("uses_en", false)):
+				enemy.start_praying(0)
 		elif is_eye:
 			enemy.race = &"floater_eye"
 		elif is_ghoul:
@@ -373,10 +377,10 @@ func _create_units() -> void:
 			enemy.damaged.connect(_on_ghoul_damaged.bind(enemy))
 		elif is_treasure:
 			enemy.race = &"treasure"
-		elif _sanctuary_twins:
+		elif _sanctuary_twins or bool(def.get("angel", false)):
 			enemy.race = PrayerBook.ANGEL
 		# D-131: Guardiões contam como chefe (teto do Drain Claw / Vital Claws).
-		enemy.boss_class = SurvivalStrata.is_warden(String(def.id))
+		enemy.boss_class = SurvivalStrata.is_warden(String(def.id)) or bool(def.get("angel", false))
 		# D-193: Guardiões e anjos têm ES (somado à ficha: o SP sobe).
 		if enemy.is_boss_class():
 			enemy.enable_es()
@@ -828,8 +832,8 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	var first_act := unit != null and unit.acts_available == unit.turn_open_acts \
 			and _planned.is_empty() and not unit.turn_acted
 	if unit != null and unit.is_fallen and not reacting and first_act:
-		# D-143 (3.3): a sala de desafio tranca; não há fuga.
-		if not duel and not _has_warden() and not challenge_fight:
+		# D-143 (3.3) / D-142 Shesasa: a sala de desafio tranca; preso por Shesasa não foge.
+		if not duel and not _has_warden() and not challenge_fight and not unit.is_shesasa_bound():
 			options.append("FLEE")
 		options.append("PARTY")
 	return options
@@ -951,6 +955,9 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 		if duel or _has_warden() or not unit.is_fallen:
 			hud.feedback = "Cannot flee from this fight!"
 			return false
+		if unit.is_shesasa_bound():
+			hud.feedback = "BOUND BY SHESASA"
+			return false
 		if not unit.spend_act():
 			return false
 		var chance := flee_chance()
@@ -974,7 +981,20 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 		_refresh_all()
 		return true
 	if command != "ITEM":
-		return await super._execute_command(unit, command, reacting, chain, skill, planned)
+		var ok := await super._execute_command(unit, command, reacting, chain, skill, planned)
+		if ok and unit == _fallen and command in [FIGHT, "PRAY", "ABSORB"]:
+			var focused: BattleUnit = null
+			if action_defender != null and not action_defender.is_player and action_defender.is_alive():
+				focused = action_defender
+			elif planned != null and not planned.is_player and planned.is_alive():
+				focused = planned
+			elif skill.get("target") is BattleUnit:
+				var st := skill.get("target") as BattleUnit
+				if st != null and not st.is_player and st.is_alive():
+					focused = st
+			if focused != null:
+				_leader_target = focused
+		return ok
 	# criador 2026-11-30: item e alvo vêm da fila; a reação (ou item que acabou) pergunta aqui.
 	var chosen_id := String(skill.get("item", ""))
 	var queued := not chosen_id.is_empty() and int(SurvivalState.data().get(chosen_id, 0)) > 0
@@ -1859,7 +1879,11 @@ func _player_turn(unit: BattleUnit) -> void:
 	await super._player_turn(unit)
 
 
-## D-224: turno do aliado em AUTO guiado pelo perfil tático (ou fallback do temperamento em BALANCED).
+func is_no_kill_active(unit: BattleUnit = null) -> bool:
+	return SurvivalState.ai_no_kill() or (unit != null and profile_of_unit(unit) == AllyAI.SPARE)
+
+
+## D-224 / D-225: turno do aliado em AUTO guiado pelo perfil tático + intents/leader/extra/NO KILL.
 func _auto_turn(unit: BattleUnit) -> void:
 	_turn_passed = false
 	active_actor = unit
@@ -1867,16 +1891,19 @@ func _auto_turn(unit: BattleUnit) -> void:
 	action_defender = null
 	_clear_roles()
 	var profile := profile_of_unit(unit)
-	_append_log("%s (AUTO) [%s]: %d acts available." % [unit.display_name, AllyAI.short_label(profile), unit.acts_available])
-	_event("%s's turn (AUTO: %s)." % [short_name(unit), AllyAI.short_label(profile)])
+	var global_nk := SurvivalState.ai_no_kill()
+	var nk_note := " [NO KILL]" if global_nk and profile != AllyAI.SPARE else ""
+	_append_log("%s (AUTO) [%s]%s: %d acts available." % [unit.display_name, AllyAI.short_label(profile), nk_note, unit.acts_available])
+	_event("%s's turn (AUTO: %s%s)." % [short_name(unit), AllyAI.short_label(profile), nk_note])
 	_refresh_all()
 	_auto_actor = unit
 	var guard := 0
 	var defended_this_turn := false
 	while unit.is_alive() and not state.is_over() and unit.acts_available > 0 and guard < 8:
 		guard += 1
-		BattleUnit.enemy_hp_floor = 1 if profile == AllyAI.SPARE else 0
-		if SurvivalDuat.is_anpu(unit) and await duat.auto_action(unit, profile):
+		var no_kill := is_no_kill_active(unit)
+		BattleUnit.enemy_hp_floor = 1 if no_kill else 0
+		if SurvivalDuat.is_anpu(unit) and await duat.auto_action(unit, profile, no_kill):
 			BattleUnit.enemy_hp_floor = 0
 			if not is_inside_tree():
 				return
@@ -1884,7 +1911,12 @@ func _auto_turn(unit: BattleUnit) -> void:
 			if not is_inside_tree():
 				return
 			continue
-		var act := AllyAI.choose_action(profile, unit, hud.players, hud.opponents, temperament_of(unit), defended_this_turn, unit.is_silenced())
+		var ai_ctx := {
+			"intents": intents,
+			"leader_target": _leader_target if (_leader_target != null and _leader_target.is_alive()) else null,
+			"no_kill": global_nk,
+		}
+		var act := AllyAI.choose_action(profile, unit, hud.players, hud.opponents, temperament_of(unit), defended_this_turn, unit.is_silenced(), ai_ctx)
 		var act_kind := String(act.get("kind", "fallback"))
 		if act_kind == "fallback":
 			var skill := temperament_pick(unit, mini(2, unit.acts_available))
@@ -1958,7 +1990,8 @@ func _run_auto_action(unit: BattleUnit, act: Dictionary) -> bool:
 			return await _execute_command(unit, FIGHT, false, false, {}, target)
 		"skill":
 			var skill: StringName = act.skill
-			var detail := {"skill": skill, "extra": 0}
+			var sk_extra := maxi(0, int(act.get("extra", 0)))
+			var detail := {"skill": skill, "extra": sk_extra}
 			if act.has("ally") and act.get("ally") != null:
 				detail["ally"] = act.get("ally")
 			if act.has("second") and act.get("second") != null:
@@ -1969,7 +2002,8 @@ func _run_auto_action(unit: BattleUnit, act: Dictionary) -> bool:
 			var pid: StringName = act.pray
 			if pid == PrayerBook.PRAY:
 				return await _execute_command(unit, "PRAY", false, false, {"pray": PrayerBook.PRAY})
-			var pp_cost := 0 if PrayerBook.uses_en(pid, unit) else PrayerBook.base_cost(pid)
+			var pr_extra := maxi(0, int(act.get("extra", 0)))
+			var pp_cost := 0 if PrayerBook.uses_en(pid, unit) else PrayerBook.base_cost(pid) + pr_extra
 			if pp_cost > 0:
 				if unit.current_pp < pp_cost:
 					return false
@@ -1977,7 +2011,7 @@ func _run_auto_action(unit: BattleUnit, act: Dictionary) -> bool:
 			var pr_target: BattleUnit = act.get("target")
 			if pr_target == null:
 				pr_target = unit
-			var pr_detail := {"pray": pid, "target": pr_target, "extra": 0, "paid": pp_cost, "owed": 0}
+			var pr_detail := {"pray": pid, "target": pr_target, "extra": pr_extra, "paid": pp_cost, "owed": 0}
 			return await _execute_command(unit, "PRAY", false, false, pr_detail)
 	return false
 
@@ -2007,6 +2041,22 @@ func _auto_target(unit: BattleUnit) -> BattleUnit:
 
 func _wait_target(side: String = "enemy") -> BattleUnit:
 	if _auto_actor != null:
+		if side == "any" or _target_filter_skill != &"":
+			var prev_side := target_side
+			target_side = side
+			var pool := target_units()
+			target_side = prev_side
+			var ordered: Array[BattleUnit] = []
+			for u in pool:
+				if not u.is_player:
+					ordered.append(u)
+			for u in pool:
+				if u.is_player:
+					ordered.append(u)
+			for u in ordered:
+				if u != null and u.is_alive() and (_target_filter_skill == &"" or SkillFx.cond_met(_target_filter_skill, u, false)):
+					return u
+			return null
 		return _weakest_ally(_auto_actor) if side == "player" else _auto_target(_auto_actor)
 	return await super._wait_target(side)
 
@@ -2349,6 +2399,8 @@ func overlay_key(keycode: int) -> void:
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			if not String(row.uid).is_empty():
 				set_member_auto(String(row.uid), not bool((row.member as Dictionary).get("auto", false)))
+		KEY_N:
+			SurvivalState.set_ai_no_kill(not SurvivalState.ai_no_kill())
 		KEY_X, KEY_ESCAPE:
 			party_closed.emit()
 			return
@@ -2369,6 +2421,11 @@ func _draw_party() -> void:
 	var bold: Font = hud.ui_bold
 	var regular: Font = hud.ui_font
 	_draw_centered(_party_panel, bold, "PARTY", b.get_center().x, b.position.y + 18, 12, Color("f5e08e"))
+	var nk := SurvivalState.ai_no_kill()
+	var nk_text := "NO KILL [N]: %s" % ("ON" if nk else "OFF")
+	var nk_w := bold.get_string_size(nk_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+	_party_panel.draw_string(bold, Vector2(b.end.x - 14 - nk_w, b.position.y + 18), nk_text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f5e08e") if nk else Color("9a96a0"))
 	var rows := party_rows()
 	var selected_desc := ""
 	var selected_color := Color("f7f3ed")
@@ -2409,7 +2466,7 @@ func _draw_party() -> void:
 			bag.append("%s x%d" % [String(SurvivalData.shop_item(id).name), int(s.get(id, 0))])
 	_party_panel.draw_string(regular, Vector2(b.position.x + 14, b.end.y - 26), "BAG: " + (", ".join(bag) if not bag.is_empty() else "empty"),
 			HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 28, 9, Color("f5e08e"))
-	_draw_centered(_party_panel, bold, "Up/Down: select   Left/Right: AI profile   Z: MANUAL/AUTO   X: close", b.get_center().x, b.end.y - 9, 9, Color("f7f3ed"))
+	_draw_centered(_party_panel, bold, "Up/Down: select   Left/Right: profile   Z: AUTO   N: NO KILL   X: close", b.get_center().x, b.end.y - 9, 9, Color("f7f3ed"))
 
 
 # ---- Fim da luta: aliados, crescimento e oferta ao vencer

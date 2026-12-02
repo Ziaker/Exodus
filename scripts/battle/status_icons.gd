@@ -123,6 +123,14 @@ static func of(u: BattleUnit) -> Array[Dictionary]:
 	# D-210: as marcas das magias do Anpu moram na mesma fileira das outras.
 	if u.is_silenced():
 		_add(list, "silence", "SILENCE", "SIL", Kind.STATUS)
+	if u.is_drowsy():
+		_add(list, "drowsy", "DROWSY", "DRW", Kind.STATUS)
+	if u.seshen_magi_penalty > 0:
+		_add(list, "seshen_cut", "MAG-", "M-", Kind.DEBUFF, u.seshen_magi_penalty, true)
+	if u.is_shesasa_bound():
+		_add(list, "shesasa_bound", "BOUND", "BND", Kind.STATUS)
+	if not u.venom_clouds.is_empty():
+		_add(list, "venom_cloud", "CLOUD", "CLD", Kind.STATUS, u.venom_clouds.size())
 	if u.venom_stacks > 0:
 		_add(list, "venom", "VENOM", "VNM", Kind.STATUS, u.venom_stacks)
 	if u.has_status(&"mekhat"):

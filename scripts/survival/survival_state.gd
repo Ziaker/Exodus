@@ -167,6 +167,8 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		"shop_offers": {},
 		## D-143: dados do encontro especial em curso ({"mimic_chest": id}).
 		"encounter_extra": {},
+		## D-225: trava global combinável para impedir que qualquer aliado em AUTO finalize inimigos.
+		"ai_no_kill": false,
 	}
 
 
@@ -330,6 +332,8 @@ static func _valid_state(s: Dictionary) -> bool:
 				or not (wall.get("revealed") is bool) or not (wall.get("open") is bool):
 			return false
 	if not (s.get("foes_first_next") is bool):
+		return false
+	if s.has("ai_no_kill") and not (s.get("ai_no_kill") is bool):
 		return false
 	if not (s.get("encounter_instance") is String) or not (s.get("encounter_ghoul") is String):
 		return false
@@ -772,6 +776,14 @@ static func fallen_sp() -> int:
 
 static func party() -> Array:
 	return data().get("party", [])
+
+
+static func ai_no_kill() -> bool:
+	return bool(data().get("ai_no_kill", false))
+
+
+static func set_ai_no_kill(on: bool) -> void:
+	patch({"ai_no_kill": on})
 
 
 static func reserve() -> Array:

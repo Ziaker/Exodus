@@ -62,12 +62,12 @@ func _run() -> void:
 
 ## One of the three offers becomes LEARN with a spell the soul had; run RNG decides.
 func _reward() -> void:
-	var soul := _soul(["hellfire"])
+	var soul := _soul(["shesasa"])
 	var opts := SurvivalDuat.reward(_rng(7), soul, 0.9, {"stratum": 3, "count": 3})
 	check(opts.size() == 3, "HETEM SEK still offers 3 rewards")
 	var learn := _skill_option(opts)
 	check(not learn.is_empty(), "D-218: one offer teaches a spell")
-	check(String(learn.get("skill", &"")) == "hellfire", "The taught spell comes from the soul")
+	check(String(learn.get("skill", &"")) == "shesasa", "The taught spell comes from the soul")
 	check(String(learn.get("rarity", "")) in SurvivalAbsorb.RARITIES, "The offer keeps a stat rarity")
 	check(String(learn.get("upgrade_rarity", "")) in SurvivalAbsorb.RARITIES, "The upgrade tier is a rarity")
 	var again := SurvivalDuat.reward(_rng(7), soul, 0.9, {"stratum": 3, "count": 3})
@@ -78,13 +78,13 @@ func _reward() -> void:
 		if not o.is_empty():
 			drawn[String(o.get("rarity", ""))] = true
 	check(drawn.size() >= 2, "Different seeds roll different rarities (%s)" % str(drawn.keys()))
-	var epic := _skill_option(SurvivalDuat.reward(_rng(7), _soul(["hellfire"], "EPIC"), 0.9, {"stratum": 3, "count": 3}))
+	var epic := _skill_option(SurvivalDuat.reward(_rng(7), _soul(["shesasa"], "EPIC"), 0.9, {"stratum": 3, "count": 3}))
 	check(String(epic.get("upgrade_rarity", "")) == "EPIC", "A guardian soul raises the tier to EPIC")
 	var rare_raised := false
 	for seed in 40:
-		var base_o := _skill_option(SurvivalDuat.reward(_rng(seed), _soul(["hellfire"], "COMMON"), 0.9, {"stratum": 1, "count": 3}))
+		var base_o := _skill_option(SurvivalDuat.reward(_rng(seed), _soul(["shesasa"], "COMMON"), 0.9, {"stratum": 1, "count": 3}))
 		if String(base_o.get("rarity", "")) == "COMMON":
-			var rare := _skill_option(SurvivalDuat.reward(_rng(seed), _soul(["hellfire"], "RARE"), 0.9, {"stratum": 1, "count": 3}))
+			var rare := _skill_option(SurvivalDuat.reward(_rng(seed), _soul(["shesasa"], "RARE"), 0.9, {"stratum": 1, "count": 3}))
 			rare_raised = String(rare.get("upgrade_rarity", "")) == "RARE"
 			break
 	check(rare_raised, "An elite soul raises a COMMON offer tier to RARE")
@@ -172,7 +172,7 @@ func _pick_skill(b: Control) -> int:
 
 func _battle_learn() -> void:
 	SurvivalState.reset(false, "anpu")
-	var soul := _soul(["hellfire"])
+	var soul := _soul(["shesasa"])
 	SurvivalState.patch({"seed": 1, "encounter_id": "pixie",
 		"gains": {"max_hp": 300, "max_en": 40, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 60},
 		"fallen_hp": 320, "fallen_en": 40, "hero_souls": [soul]})
@@ -198,12 +198,12 @@ func _battle_learn() -> void:
 	await _wait_absorb(b)
 	check(b.hud.mode == "absorb_choice", "HETEM SEK opens the reward menu")
 	var idx := _pick_skill(b)
-	check(idx >= 0 and String(b.absorb_options[idx].get("skill", &"")) == "hellfire", "The soul spell is offered")
+	check(idx >= 0 and String(b.absorb_options[idx].get("skill", &"")) == "shesasa", "The soul spell is offered")
 	if idx >= 0:
 		b.submit_absorb_choice(idx)
 	for _i in 30:
 		await process_frame
-	check(anpu.skills.has(&"hellfire") and SurvivalState.data().skills.has("hellfire"),
+	check(anpu.skills.has(&"shesasa") and SurvivalState.data().skills.has("shesasa"),
 			"A new spell enters Anpu's sheet and the saved run")
 
 	# Same spell again: the reward becomes a permanent upgrade.
@@ -220,7 +220,7 @@ func _battle_learn() -> void:
 		b.submit_absorb_choice(idx)
 	for _i in 30:
 		await process_frame
-	var upgraded: Dictionary = SurvivalState.skill_upgrades().get("hellfire", {})
+	var upgraded: Dictionary = SurvivalState.skill_upgrades().get("shesasa", {})
 	check(int(upgraded.get("en", 0)) > 0 or int(upgraded.get("power", 0)) > 0 or int(upgraded.get("act", 0)) > 0,
 			"Learning a known spell stores a permanent upgrade (%s)" % str(upgraded))
 	b.queue_free()

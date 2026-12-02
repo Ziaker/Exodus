@@ -3240,6 +3240,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						move_menu(1)
 				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: confirm_menu()
+				KEY_N:
+					if menu_tab == 0 and menu_target < 0 and not map_duat.active():
+						SurvivalState.set_ai_no_kill(not SurvivalState.ai_no_kill())
+						menu_feedback = "Global NO KILL lock: %s" % ("ON (AUTO allies never kill foes)" if SurvivalState.ai_no_kill() else "OFF")
+						_redraw()
 				KEY_X, KEY_ESCAPE, KEY_C:
 					if map_duat.active():
 						map_duat.back()
@@ -4446,7 +4451,7 @@ static var _menu_memory := {}
 func _menu_hint() -> String:
 	if menu_tab == 1:
 		return "Up/Down: spell   Z: cast   X: close"
-	return "Left/Right: tab   Z: cycle AI profile or use item   X / C: close"
+	return "Left/Right: tab   Z: cycle AI profile or use item   N: NO KILL   X / C: close"
 
 
 ## D-185: posição (entre as unidades do menu) de quem mais precisa de "hp", "en" ou "full":
@@ -4665,6 +4670,9 @@ func _draw_menu() -> void:
 				var fs := SurvivalState.fallen_stats()
 				var s := SurvivalState.data()
 				line = "HP %d/%d  EN %d/%d  SP %d" % [int(s.fallen_hp), fs.max_hp, int(s.fallen_en), fs.max_en, fs.sp_value()]
+				var nk := SurvivalState.ai_no_kill()
+				_text(bold_font(), "NO KILL [N]: %s" % ("ON" if nk else "OFF"), b.end.x - 20, y + 1, 11,
+						GOLD_INK if nk else Color("9a96a0"), HORIZONTAL_ALIGNMENT_RIGHT)
 			else:
 				var m: Dictionary = row.member
 				var st := SurvivalState.member_stats(m)

@@ -109,10 +109,10 @@ const SPELLS := {
 		"info": "Shachar (3 PP / 3 ACT): radiant dawn deals 30 + MAK damage to all foes at the start of the next round."},
 	&"lehavah": {"name": "Lehavah", "hebrew": "לֶהָבָה", "cost": 3, "acts": 2, "target": "enemy", "reactable": false, "extra": false,
 		"info": "Lehavah (3 PP / 2 ACT): light and fire explosion dealing 40 + MAK damage and blinding the foe until the end of the next round."},
-	&"esh_sinai": {"name": "Esh Sinai", "hebrew": "אֵשׁ סִינַי", "cost": 6, "en": 40, "acts": 4, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "angelic": true,
-		"info": "Esh Sinai (6 PP or 40 EN / 4 ACT, IMMEDIATE): immediately deals 30 magic damage, then 3 successive 30-damage hits (reactable)."},
-	&"hasneh_haboer": {"name": "Hasneh Habo'er", "hebrew": "הַסְּנֶה הַבֹּעֵר", "cost": 0, "en": 30, "acts": 4, "target": "self", "reactable": false, "extra": false, "gabriel": true,
-		"info": "Hasneh Habo'er (30 EN / 4 ACT, Gabriel): summons a living Burning Bush (10 HP) whose attacks inflict BURN and deal 2x damage to burning targets."},
+	&"esh_sinai": {"name": "Esh Sinai", "hebrew": "אֵשׁ סִינַי", "cost": 6, "en": 26, "acts": 4, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "angelic": true,
+		"info": "Esh Sinai (6 PP or 26 EN / 4 ACT, IMMEDIATE): immediately deals 30 magic damage, then 3 successive 30-damage hits (reactable)."},
+	&"hasneh_haboer": {"name": "Hasneh Habo'er", "hebrew": "הַסְּנֶה הַבֹּעֵר", "cost": 0, "en": 19, "acts": 4, "target": "self", "reactable": false, "extra": false, "gabriel": true,
+		"info": "Hasneh Habo'er (19 EN / 4 ACT, Gabriel): summons a living Burning Bush (10 HP) whose attacks inflict BURN and deal 2x damage to burning targets."},
 	&"shalhevet": {"name": "Shalhevet", "hebrew": "שַׁלְהֶבֶת", "cost": 4, "acts": 3, "target": "enemies", "reactable": false, "extra": false,
 		"info": "Shalhevet (4 PP / 3 ACT): sweeping wave of fire dealing 30 + MAK damage to all foes with 50% chance to inflict BURN."},
 	&"nogah": {"name": "Nogah", "hebrew": "נֹגַהּ", "cost": 2, "acts": 3, "target": "enemies", "reactable": false, "extra": false,
@@ -124,20 +124,20 @@ const SPELLS := {
 			"info": "Esh (1 PP / 2 ACT): burns one foe for 20 + MAK - MEF, 30% (+10% per extra PP) chance of BURN."},
 		&"meir": {"name": "Meir", "hebrew": "מֵאִיר", "cost": 2, "acts": 1, "target": "self", "reactable": false, "extra": false,
 			"info": "Meir (2 PP / 1 ACT): taunt; every foe can only attack the caster until the end of the round."},
-		&"ur_esh": {"name": "Ur Esh", "hebrew": "אוּר אֵשׁ", "cost": 3, "en": 15, "acts": 2, "target": "enemy", "reactable": false, "extra": false, "angelic": true,
-			"info": "Ur Esh (3 PP or 15 EN / 2 ACT): 20 + MAK - MEF and a guaranteed BURN; +40 damage on a foe already burning. Esh evolves into it."},
-		&"seraf": {"name": "Seraf", "hebrew": "שָׂרָף", "cost": 2, "en": 10, "acts": 2, "target": "self", "reactable": false, "extra": false, "angelic": true,
-			"info": "Seraf (2 PP or 10 EN / 2 ACT): heals the caster by its MAK and grants +20 SP."},
-		&"nitzotz": {"name": "Nitzotz", "hebrew": "נִיצוֹץ", "cost": 3, "en": 15, "acts": 2, "target": "enemy", "reactable": false, "extra": false, "angelic": true,
-			"info": "Nitzotz (3 PP or 15 EN / 2 ACT): 20 magic damage to a BURNING foe and BURN rises to 10 damage per round."},
-		&"esh_ochelet": {"name": "Esh Ochelet", "hebrew": "אֵשׁ אֹכֶלֶת", "cost": 5, "en": 30, "acts": 4, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "angelic": true,
-			"info": "Esh Ochelet (5 PP or 30 EN / 4 ACT, IMMEDIATE): 30 magic damage for every action the foe takes in its next turn; never interrupts."},
-		&"gever": {"name": "Gever", "hebrew": "גֶּבֶר", "cost": 4, "en": 20, "acts": 3, "target": "self", "reactable": false, "extra": false, "angelic": true,
-			"info": "Gever (4 PP or 20 EN / 3 ACT): +4 ATK stages until the end of the next round."},
-		&"angel_hug": {"name": "Angel Hug", "hebrew": "מַלְאָךְ", "cost": 0, "en": 5, "acts": 2, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "gabriel": true,
-			"info": "Angel Hug (5 EN / 2 ACT, IMMEDIATE): paralyzes the target for 3 acts (it can neither act nor react)."},
-		&"gods_message": {"name": "God's Message", "hebrew": "דְּבַר אֵל", "cost": 0, "en": 5, "acts": 1, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "gabriel": true,
-			"info": "God's Message (5 EN / 1 ACT, IMMEDIATE): on its next turn the target loses 3 stages of a random stat."},
+		&"ur_esh": {"name": "Ur Esh", "hebrew": "אוּר אֵשׁ", "cost": 3, "en": 9, "acts": 2, "target": "enemy", "reactable": false, "extra": false, "angelic": true,
+			"info": "Ur Esh (3 PP or 9 EN / 2 ACT): 20 + MAK - MEF and a guaranteed BURN; +40 damage on a foe already burning. Esh evolves into it."},
+		&"seraf": {"name": "Seraf", "hebrew": "שָׂרָף", "cost": 2, "en": 6, "acts": 2, "target": "self", "reactable": false, "extra": false, "angelic": true,
+			"info": "Seraf (2 PP or 6 EN / 2 ACT): heals the caster by its MAK and grants +20 SP."},
+		&"nitzotz": {"name": "Nitzotz", "hebrew": "נִיצוֹץ", "cost": 3, "en": 9, "acts": 2, "target": "enemy", "reactable": false, "extra": false, "angelic": true,
+			"info": "Nitzotz (3 PP or 9 EN / 2 ACT): 20 magic damage to a BURNING foe and BURN rises to 10 damage per round."},
+		&"esh_ochelet": {"name": "Esh Ochelet", "hebrew": "אֵשׁ אֹכֶלֶת", "cost": 5, "en": 19, "acts": 4, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "angelic": true,
+			"info": "Esh Ochelet (5 PP or 19 EN / 4 ACT, IMMEDIATE): 30 magic damage for every action the foe takes in its next turn; never interrupts."},
+		&"gever": {"name": "Gever", "hebrew": "גֶּבֶר", "cost": 4, "en": 13, "acts": 3, "target": "self", "reactable": false, "extra": false, "angelic": true,
+			"info": "Gever (4 PP or 13 EN / 3 ACT): +4 ATK stages until the end of the next round."},
+		&"angel_hug": {"name": "Angel Hug", "hebrew": "מַלְאָךְ", "cost": 0, "en": 3, "acts": 2, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "gabriel": true,
+			"info": "Angel Hug (3 EN / 2 ACT, IMMEDIATE): paralyzes the target for 3 acts (it can neither act nor react)."},
+		&"gods_message": {"name": "God's Message", "hebrew": "דְּבַר אֵל", "cost": 0, "en": 3, "acts": 1, "target": "enemy", "reactable": false, "immediate": true, "extra": false, "gabriel": true,
+			"info": "God's Message (3 EN / 1 ACT, IMMEDIATE): on its next turn the target loses 3 stages of a random stat."},
 		&"adin": {"name": "Adin", "hebrew": "עָדִין", "cost": 0, "en": 0, "acts": 2, "target": "self", "reactable": false, "extra": false, "gabriel": true,
 			"info": "Adin (0 EN / 2 ACT): recovers 15 EN. Next round it evolves into Adina."},
 		&"adina": {"name": "Adina", "hebrew": "עֲדִינָה", "cost": 0, "en": 0, "acts": 2, "target": "self", "reactable": false, "extra": false, "gabriel": true,
@@ -225,18 +225,25 @@ static func targets_self(id: StringName) -> bool:
 
 
 static func en_cost(id: StringName) -> int:
-	return int(entry(id).get("en", 0))
+	var e := entry(id)
+	var explicit := int(e.get("en", 0))
+	if explicit > 0:
+		return explicit
+	var pp := int(e.get("cost", 0))
+	return maxi(2, int(floor(float(pp * 3) * 0.65))) if pp > 0 else 0
 
 
 static func is_immediate(id: StringName) -> bool:
 	return bool(entry(id).get("immediate", false))
 
 
-## D-118: true when `unit` pays `id` in EN instead of PP (EN-only skills, or angelic spells cast by a non-praying unit).
+## D-118: true when `unit` pays `id` in EN instead of PP (EN-only skills, angelic spells, or any prayer cast by an angel).
 static func uses_en(id: StringName, unit: BattleUnit) -> bool:
 	var e := entry(id)
 	if e.is_empty():
 		return false
+	if unit != null and unit.race == ANGEL and not unit.prays:
+		return true
 	var en := int(e.get("en", 0))
 	if en <= 0:
 		return false

@@ -168,13 +168,12 @@ func _run() -> void:
 	foe.remove_status(&"break")
 	check(foe.stats.defense == 10, "BREAK gives the DEF back")
 
-	# ---- magic
+	# ---- D-142 Egyptian 2D magic (Seshen / Shesasa / Metut iguep)
 	reset(); b.roll = true
 	b.rng.seed = 7
-	b._magic_hit(hero, foe, &"pixie_dust", false, R.POINT, R.MISS)
-	check(foe.has_status(SkillFx.SLEEP_ID), "PIXIE DUST puts a foe to sleep")
-	check(b._skip_if_asleep(foe) and foe.acts_available == 0 and not foe.has_status(SkillFx.SLEEP_ID), "A sleeping unit loses its turn and wakes up")
-	check(not b._skip_if_asleep(foe), "An awake unit keeps its turn")
+	b._skill_hit_fx(hero, foe, &"seshen", 0, false, R.POINT, R.MISS, false)
+	check(foe.is_drowsy() and foe.seshen_magi_penalty == 10, "SESHEN applies DROWSY and MAK/MEF -10")
+	check(b._apply_strike(hero, foe, 5, false, R.POINT, R.MISS, false) >= 0 and not foe.is_drowsy(), "Attacking a drowsy foe consumes DROWSY")
 	reset()
 	hero.current_hp = 500
 	b.rng.seed = 7
@@ -194,15 +193,15 @@ func _run() -> void:
 	var burst_total := hit(&"ember_touch", 0, -1, true)
 	check(burst_total == burst_plain + SkillBook.BURN_DAMAGE, "EMBER BURST detonates an existing burn at once (%d vs %d)" % [burst_total, burst_plain])
 	reset()
-	b._magic_hit(hero, foe, &"hellfire", false, R.POINT, R.MISS)
-	check(foe.burns.size() == 1 and foe.burns[0] == 5, "HELLFIRE burns for 5 rounds (%s)" % [foe.burns])
+	b._magic_hit(hero, foe, &"shesasa", false, R.POINT, R.MISS)
+	check(foe.is_shesasa_bound() and foe.current_hp < 1000, "SHESASA deals MAGI damage and binds the target")
 	reset()
 	SkillFx.apply_status(foe, &"slow", 1)
 	b.state.start_round()
 	check(b.state.turn_order.back() == foe, "A slowed unit acts last in the round")
 	reset()
-	b._magic_hit(hero, foe, &"venom_cloud", false, R.POINT, R.MISS)
-	check(foe.has_status(&"weaken"), "VENOM CLOUD weakens")
+	b._magic_hit(hero, foe, &"metut_iguep", false, R.POINT, R.MISS)
+	check(foe.venom_clouds == [3], "METUT IGUEP leaves a 3-round venom cloud (%s)" % [foe.venom_clouds])
 	reset(); foe.current_en = 10
 	b._magic_hit(hero, foe, &"mind_blast", false, R.POINT, R.MISS)
 	check(foe.current_en == 7, "MIND DRAIN takes 3 EN")
@@ -216,7 +215,7 @@ func _run() -> void:
 	log_before = b.log_history.size()
 	b._magic_hit(hero, foe, &"thunder_call", false, R.POINT, R.MISS)
 	check(not b.log_history.slice(log_before).any(func(l: String) -> bool: return l.contains("struck twice")), "...and once when the roll fails")
-	b._current_skill = &"hellfire"
+	b._current_skill = &"shesasa"
 
 	# ---- heal
 	reset(); hero.burns.append(2); hero.bleeds.append(2); hero.current_hp = 500

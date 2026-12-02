@@ -299,8 +299,8 @@ func _absorb() -> void:
 	_check(st.atk == 8 and st.agi == 8 and int(gains.atk) == 3 and int(gains.agi) == 3, "EPIC dual offer applies")
 	SurvivalAbsorb.apply_option(st, gains, learned, {"kind": "yoch", "stat": &"defense", "amount": 4})
 	_check(st.defense == 5 and not gains.has("defense"), "D-111: an old YOCH offer changes nothing")
-	SurvivalAbsorb.apply_option(st, gains, learned, {"kind": "skill", "skill": &"hellfire"})
-	_check(learned == [&"hellfire"], "Skill offer learns")
+	SurvivalAbsorb.apply_option(st, gains, learned, {"kind": "skill", "skill": &"shesasa"})
+	_check(learned == [&"shesasa"], "Skill offer learns")
 
 
 func _relics() -> void:
@@ -384,8 +384,8 @@ func _economy() -> void:
 	_check(SurvivalState.total_items() == 1 + 1 + 3, "total_items counts every item key")
 	# Identificação por relíquia.
 	SurvivalState.patch({"fallen_relics": ["raziel_book"]})
-	SurvivalState.learn_skill(&"hellfire")
-	_check(not (SurvivalState.data().unidentified as Array).has("hellfire"), "BOOK OF RAZIEL: skill arrives identified")
+	SurvivalState.learn_skill(&"shesasa")
+	_check(not (SurvivalState.data().unidentified as Array).has("shesasa"), "BOOK OF RAZIEL: skill arrives identified")
 	SurvivalState.patch({"fallen_relics": []})
 	SurvivalState.learn_skill(&"mend")
 	_check(not (SurvivalState.data().unidentified as Array).has("mend"), "D-120: no skill is ever unidentified, relic or not")

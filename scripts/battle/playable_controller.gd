@@ -127,6 +127,9 @@ var grotesque_fx: Node2D
 var egyptian_fx: Node2D
 ## D-202: quem anunciou a skill que está aberta à reação.
 var _announcing_unit: BattleUnit
+## D-142 Shesasa: instância única por combate até o fim do round.
+var _shesasa_active := false
+var _shesasa_just_cast := false
 ## Creator 2026-11-23: a Lunge hit shows the normal hit effect normal + mirrored (an X).
 var cross_hit := false
 ## Creator 2026-11-23: the Lunge's second hit is part of the same effect: only its number.
@@ -383,8 +386,10 @@ func _apply_repeat(unit: BattleUnit, options: Array[String], max_acts: int) -> v
 			var extra := int(detail.get("extra", 0))
 			if not unit.skills.has(skill) or unit.skill_cooldown(skill) > 0 or not _any_foe_meets_cond(skill) \
 					or _silence_blocks(unit, skill) \
+					or (unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill)) \
+					or (bool(SkillBook.def(skill).get("unique_field", false)) and _is_shesasa_in_play()) \
 					or not SkillBook.affordable(skill, left, unit.current_en - _planned_en() - extra,
-						unit.current_hp - _planned_hp(), unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+						unit.current_hp - _planned_hp(), unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp - _planned_sp()):
 				break
 			if bool(SkillBook.def(skill).get("all_acts", false)):
 				detail["all_acts_spent"] = maxi(1, left)
@@ -565,6 +570,23 @@ func _planned_hp() -> int:
 	return total
 
 
+func _planned_sp() -> int:
+	var total := 0
+	for detail in _planned_skills:
+		if detail.has("skill") and StringName(detail.skill) != &"":
+			total += int(SkillBook.def(StringName(detail.skill)).get("sp", 0))
+	return total
+
+
+func _is_shesasa_in_play() -> bool:
+	if _shesasa_active:
+		return true
+	for u in state.units:
+		if u.is_alive() and u.is_shesasa_bound():
+			return true
+	return false
+
+
 ## Linha onde o cursor do plano começa na próxima espera ("" = a primeira).
 var _plan_cursor_row := ""
 
@@ -735,6 +757,8 @@ func run_battle() -> void:
 		if _round_actions == 0:
 			_global_action_done(true)
 		_round_actions = 0
+		_shesasa_active = false
+		_shesasa_just_cast = false
 		state.end_round()
 		_append_log("End of round %d: +20%% EN." % state.round_number)
 		_event("ROUND %d END  +20%% EN" % state.round_number)
@@ -835,6 +859,8 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	var options: Array[String] = [FIGHT, "ITEM"]
 	if not reacting: options.append_array(["PASS", "REST"])
 	if unit.can_absorb and not reacting: options.append("ABSORB")
+	if unit != null and unit.is_shesasa_bound() and unit.skills.is_empty():
+		options.erase(FIGHT)
 	if reacting:
 		var no_counter := bool(SkillBook.def(_announced_skill).get("no_counter", false))
 		# D-045: only the attacked character may block (DEFEND) or use any command;
@@ -861,6 +887,10 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 		return await prayer.execute(unit, skill, reacting)
 	if command == FIGHT and not skill.is_empty():
 		return await _execute_skill(unit, skill, reacting, planned)
+	if command == FIGHT and skill.is_empty() and unit.is_shesasa_bound():
+		hud.announce("BOUND")
+		_append_log("%s is bound by Shesasa and cannot perform physical attacks." % unit.display_name)
+		return false
 	phase_text = "SELECT " + command + " TARGET"
 	action_attacker = unit
 	action_defender = null
@@ -1131,7 +1161,7 @@ func _player_turn(unit: BattleUnit) -> void:
 					continue
 			if chosen == FIGHT and not unit.skills.is_empty():
 				detail = await _wait_skill_menu(unit, max_acts - _planned_cost(),
-					unit.current_en - _planned_en(), unit.current_hp - _planned_hp())
+					unit.current_en - _planned_en(), unit.current_hp - _planned_hp(), unit.current_sp - _planned_sp())
 				if detail.is_empty():
 					_auto_exec = false
 					continue
@@ -1442,8 +1472,8 @@ func _enemy_turn(unit: BattleUnit) -> void:
 		_set_role(defender, "TARGET")
 		# D-219: linha de intenção antes da ação no Battle Log.
 		_event("%s announces Attack on %s." % [short_name(unit), short_name(defender)])
-		hud.announce_attack("NO REACTION AVAILABLE" if on_party and eligible_reactors().is_empty() else "%s → %s" % [short_name(unit), short_name(defender)], unit)
-		if on_party and eligible_reactors().is_empty():
+		hud.announce_attack("NO REACTION AVAILABLE" if on_party and _reactors_for(defender).is_empty() else "%s → %s" % [short_name(unit), short_name(defender)], unit)
+		if on_party and _reactors_for(defender).is_empty():
 			hud.feedback = "No reaction acts left. Z / Enter: resolve attack"
 			await _await_confirm("announce")
 		reaction_declared = false
@@ -1507,8 +1537,9 @@ func _perform_attack(attacker: BattleUnit, defender: BattleUnit, power: int, is_
 	phase_text = "ATTACK" if attacker.is_player else "ENEMY ATTACK"
 	if is_reaction: phase_text = "REACTION ATTACK"
 	hud.feedback = ""
-	# D-049: an attacked enemy with a reaction act may counter-attack (33%).
+	# D-049 / D-142: an attacked enemy with a reaction act may counter-attack (unless drowsy or Shesasa-bound).
 	if attacker.is_player and not is_reaction and not defender.is_player and defender.is_alive() \
+			and not defender.is_drowsy() and not defender.is_shesasa_bound() \
 			and defender.acts_available > 0 and _enemy_counter_roll(defender):
 		# The two counter rails replace the attack rail, including a line still kept from the
 		# previous chained hit (that hit's own chain flag is false when it ends the queue).
@@ -1525,9 +1556,10 @@ func _perform_attack(attacker: BattleUnit, defender: BattleUnit, power: int, is_
 ## `tell` false: the caller already wrote the result line (D-110: one line per blow).
 func _present_strike(attacker: BattleUnit, defender: BattleUnit, damage: int, magic: bool = false, tell: bool = true) -> void:
 	var outcome := "HIT"
+	var eff_def := BattleMath.RhythmResult.BEAM if ((bool(_hit_mods.get("undodgeable", false)) or defender.is_shesasa_bound()) and defense_result == BattleMath.RhythmResult.POINT) else defense_result
 	# D-109: todo golpe com barra acerta; só a defesa paga desvia (centro) ou bloqueia (lateral).
-	if defense_result == BattleMath.RhythmResult.POINT: outcome = "DODGE"
-	elif defense_result == BattleMath.RhythmResult.BEAM: outcome = "BLOCK"
+	if eff_def == BattleMath.RhythmResult.POINT: outcome = "DODGE"
+	elif eff_def == BattleMath.RhythmResult.BEAM: outcome = "BLOCK"
 	var source: String = log_history.back()
 	if source.contains("crit YES"): outcome += " / CRITICAL"
 	var contact := not source.contains("NO CONTACT")
@@ -1622,7 +1654,7 @@ func _manual_rhythm(duration: float, point_half: float, chain: bool = false) -> 
 
 ## Overridable by tests: does an attacked enemy counter-attack instead of defending?
 func _enemy_counter_roll(enemy: BattleUnit) -> bool:
-	if enemy != null and enemy.race == &"floater_eye":
+	if enemy != null and (enemy.race == &"floater_eye" or enemy.is_drowsy() or enemy.is_shesasa_bound()):
 		return false
 	return rng.randf() < BattleMath.ENEMY_COUNTER_CHANCE
 
@@ -1897,17 +1929,31 @@ func eligible_reactors() -> Array[BattleUnit]:
 	return result
 
 
+## D-142 Seshen: um alvo com SONOLÊNCIA não pode reagir ao próximo ataque que receber,
+## mas aliados sem sonolência ainda podem reagir por ele.
+func _reactors_for(defender: BattleUnit) -> Array[BattleUnit]:
+	var out: Array[BattleUnit] = []
+	for u in eligible_reactors():
+		if defender != null and u == defender and defender.is_drowsy():
+			continue
+		out.append(u)
+	return out
+
+
 func select_reactor(index: int) -> void:
 	if hud.mode != "react" or index < 0 or index >= hud.players.size(): return
 	var unit: BattleUnit = hud.players[index]
 	if not unit.is_alive() or unit.acts_available <= 0: return
+	if unit == reaction_defender and unit.is_drowsy():
+		hud.announce("DROWSY")
+		return
 	reaction_actor = unit
 	active_actor = unit
 	_refresh_all()
 
 
 func _maybe_player_reaction(defender: BattleUnit, attacker: BattleUnit) -> bool:
-	var candidates := eligible_reactors()
+	var candidates := _reactors_for(defender)
 	if candidates.is_empty(): return false
 	reaction_attacker = attacker
 	reaction_defender = defender
@@ -1953,6 +1999,9 @@ func _maybe_player_reaction(defender: BattleUnit, attacker: BattleUnit) -> bool:
 						return false
 					continue
 			if command == FIGHT:
+				if reaction_actor.is_shesasa_bound():
+					hud.announce("BOUND")
+					continue
 				# D-049: a counter-attack always aims at the announcing enemy and
 				# resolves both strikes on the two-rail exchange.
 				if await _execute_counter(reaction_actor, attacker, defender):
@@ -2178,14 +2227,18 @@ func skill_label(skill: StringName) -> String:
 var _last_skill: Dictionary = {}
 
 
-func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: int) -> Dictionary:
+func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: int, sp_left: int = -1) -> Dictionary:
 	await _flush_log()
+	var eff_sp := unit.current_sp if sp_left < 0 else sp_left
 	while true:
 		var labels: Array[String] = ["ATTACK"]
 		skill_ids.assign([&""])
 		skill_disabled.clear()
 		skill_reasons.clear()
 		skill_unit = unit
+		if unit.is_shesasa_bound():
+			skill_disabled.append(0)
+			skill_reasons[0] = "BOUND"
 		for skill in unit.skills:
 			labels.append(skill_label(skill))
 			skill_ids.append(skill)
@@ -2193,12 +2246,18 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 			if _silence_blocks(unit, skill):
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "SILENCED"
+			elif unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill):
+				skill_disabled.append(labels.size() - 1)
+				skill_reasons[labels.size() - 1] = "BOUND"
+			elif bool(SkillBook.def(skill).get("unique_field", false)) and _is_shesasa_in_play():
+				skill_disabled.append(labels.size() - 1)
+				skill_reasons[labels.size() - 1] = "ACTIVE (1/1)"
 			elif unit.skill_cooldown(skill) > 0:
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "CD %dR" % unit.skill_cooldown(skill)
-			elif not SkillBook.affordable(skill, acts_left, en_left, hp_left, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+			elif not SkillBook.affordable(skill, acts_left, en_left, hp_left, unit.current_pp if unit.prays else 99, unit.stats.max_hp, eff_sp):
 				skill_disabled.append(labels.size() - 1)
-				skill_reasons[labels.size() - 1] = _short_reason(skill, acts_left, en_left, hp_left)
+				skill_reasons[labels.size() - 1] = _short_reason(skill, acts_left, en_left, hp_left, eff_sp)
 			elif not _any_foe_meets_cond(skill):
 				# D-131 ENERGY BLOW `COND` / D-222 `req_venom`: no eligible target satisfies the precondition.
 				skill_disabled.append(labels.size() - 1)
@@ -2242,10 +2301,11 @@ func _any_foe_meets_cond(skill: StringName) -> bool:
 	return false
 
 
-func _short_reason(skill: StringName, acts_left: int, en_left: int, _hp_left: int) -> String:
+func _short_reason(skill: StringName, acts_left: int, en_left: int, _hp_left: int, sp_left: int = 999) -> String:
 	var d := SkillBook.def(skill)
 	if int(d.acts) > acts_left: return "NO ACT"
 	if int(d.en) > en_left: return "NO EN"
+	if int(d.get("sp", 0)) > sp_left: return "NO SP"
 	if skill_unit != null and skill_unit.prays and int(d.get("pp", 0)) > skill_unit.current_pp: return "NO PP"
 	return "NO HP"
 
@@ -2340,7 +2400,15 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		_append_log("%s cannot use %s (cooldown %d round(s))." % [unit.display_name, d.name, unit.skill_cooldown(skill)])
 		_event("%s  CD %dR" % [short_name(unit), unit.skill_cooldown(skill)])
 		return true
-	if not SkillBook.affordable(skill, unit.acts_available, unit.current_en - extra, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp):
+	if bool(d.get("unique_field", false)) and _is_shesasa_in_play():
+		_append_log("%s cannot use %s (already active)." % [unit.display_name, d.name])
+		_event("%s  ACTIVE (1/1)" % NameCase.of(String(d.name)))
+		return true
+	if unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill):
+		_append_log("%s is bound by Shesasa and cannot use %s." % [unit.display_name, d.name])
+		_event("%s  BOUND" % short_name(unit))
+		return true
+	if not SkillBook.affordable(skill, unit.acts_available, unit.current_en - extra, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp):
 		_append_log("%s cannot pay %s any more." % [unit.display_name, d.name])
 		_event("%s  CAN'T PAY %s" % [short_name(unit), NameCase.of(String(d.name))])
 		return true
@@ -2463,6 +2531,8 @@ func _pay_skill(unit: BattleUnit, skill: StringName, extra: int) -> int:
 				spent += 1
 	unit.current_en = maxi(0, unit.current_en - int(d.en) - extra)
 	unit.current_hp = maxi(1, unit.current_hp - SkillBook.hp_cost_of(skill, unit.stats.max_hp))
+	if int(d.get("sp", 0)) > 0:
+		unit.add_sp(-int(d.sp))
 	if unit.prays and int(d.get("pp", 0)) > 0:
 		unit.change_pp(-int(d.pp))
 	var cd := int(d.get("cooldown_rounds", 0))
@@ -2746,10 +2816,33 @@ func _global_action_done(forced: bool = false) -> void:
 	if not forced:
 		_round_actions += 1
 	_venom_tick()
+	_shesasa_tick(forced)
 	for unit in state.units:
 		if unit.is_alive() and unit.trapped_actions > 0 and unit.tick_trap():
 			_append_log("%s is freed." % unit.display_name)
 			_event("%s is freed." % short_name(unit))
+
+
+## D-142 Shesasa: 10 MAGI base (sem somar MAK, mitigado por MEF) por ação realizada durante o round.
+func _shesasa_tick(forced: bool = false) -> void:
+	if _shesasa_just_cast:
+		_shesasa_just_cast = false
+		return
+	if forced or not _is_shesasa_in_play():
+		return
+	if egyptian_fx != null and egyptian_fx.has_method("trigger_shesasa_flare"):
+		egyptian_fx.trigger_shesasa_flare()
+	for unit in state.units:
+		if not unit.is_alive() or not unit.is_shesasa_bound():
+			continue
+		var res: Dictionary = BattleMath.physical_damage(10, 0.0, 0, unit.effective_mef(), 0, 0, rng, false, true)
+		var dmg := unit.take_damage(int(res.amount))
+		if fx != null:
+			fx.play("HIT", unit, dmg)
+		_append_log("%s burns in Shesasa: -%d MAGI." % [unit.display_name, dmg])
+		_event("%s  SHESASA  %d" % [short_name(unit), dmg])
+		if not unit.is_alive():
+			_event("%s  DOWN" % short_name(unit))
 
 
 ## D-141 VENO: a cada ação de qualquer lutador, `venom_stacks` de dano direto no HP.
@@ -2825,6 +2918,18 @@ func _status_tick() -> void:
 			fx.play("HEAL", unit, int(res.regen))
 			_append_log("%s regenerates: +%d HP." % [unit.display_name, int(res.regen)])
 			_event("%s  REGEN +%d HP" % [short_name(unit), int(res.regen)])
+			changed = true
+		if not unit.venom_clouds.is_empty() and unit.is_alive():
+			var added := unit.venom_clouds.size()
+			unit.venom_stacks += added
+			for ci in range(unit.venom_clouds.size() - 1, -1, -1):
+				unit.venom_clouds[ci] -= 1
+				if unit.venom_clouds[ci] <= 0:
+					unit.venom_clouds.remove_at(ci)
+			if egyptian_fx != null and egyptian_fx.has_method("trigger_metut_rain"):
+				egyptian_fx.trigger_metut_rain(unit)
+			_append_log("%s inhales Metut iguep (+%d VENOM -> x%d)." % [unit.display_name, added, unit.venom_stacks])
+			_event("%s  +%d VENOM" % [short_name(unit), added])
 			changed = true
 	if changed:
 		_refresh_all()
@@ -2940,10 +3045,15 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		_hit_mods["untyped"] = true
 	if bool(SkillBook.def(skill).get("no_atk_scale", false)) or bool(SkillBook.def(skill).get("flat_power", false)):
 		_hit_mods["flat_power"] = true
+	if bool(SkillBook.def(skill).get("undodgeable", false)):
+		_hit_mods["undodgeable"] = true
+	if fxd.has("drowsy"):
+		_hit_mods["keep_drowsy"] = true
 	var was_burning := not defender.burns.is_empty()
 	# Item 6 (criador 2026-11-30): efetuar efeitos/status ANTES do impacto do ataque,
 	# para melhor leitura no log e no campo (preservando contato e multiplicadores).
-	var has_contact := BattleMath.has_contact(attack, defense)
+	var eff_def := BattleMath.RhythmResult.BEAM if ((bool(_hit_mods.get("undodgeable", false)) or defender.is_shesasa_bound()) and defense == BattleMath.RhythmResult.POINT) else defense
+	var has_contact := BattleMath.has_contact(attack, eff_def)
 	var shielded := not defender.haganah.is_empty()  # Haganah blocks status conditions
 	if has_contact:
 		if fxd.has("pp_drain") and defender.prays and defender.is_alive():
@@ -3002,6 +3112,25 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 				_append_log("%s is burning (%d burn(s))." % [defender.display_name, defender.burns.size()])
 				_event("%s  BURN" % short_name(defender))
 		if defender.is_alive() and not shielded:
+			if fxd.has("drowsy"):
+				if not _try_block_debilitating(defender, &"drowsy"):
+					SkillFx.apply_status(defender, &"drowsy", 1)
+					var mag_cut := int(fxd.get("seshen_magi_cut", 0))
+					defender.seshen_magi_penalty += mag_cut
+					_append_log("%s becomes drowsy (MAK/MEF -%d)." % [defender.display_name, defender.seshen_magi_penalty])
+					_event("%s  DROWSY" % short_name(defender))
+			if fxd.has("shesasa"):
+				_shesasa_active = true
+				_shesasa_just_cast = true
+				if not _try_block_debilitating(defender, &"shesasa_bound"):
+					SkillFx.apply_status(defender, &"shesasa_bound", 1)
+					_append_log("%s is bound by Shesasa." % defender.display_name)
+					_event("%s  BOUND" % short_name(defender))
+			if fxd.has("venom_cloud_rounds"):
+				if not _try_block_debilitating(defender, &"venom_cloud"):
+					defender.venom_clouds.append(int(fxd.venom_cloud_rounds))
+					_append_log("%s is enveloped by Metut iguep (x%d)." % [defender.display_name, defender.venom_clouds.size()])
+					_event("%s  CLOUD" % short_name(defender))
 			if fxd.has("sleep_chance") and _fx_roll(int(fxd.sleep_chance)):
 				if not _try_block_debilitating(defender, SkillFx.SLEEP_ID):
 					SkillFx.apply_status(defender, SkillFx.SLEEP_ID, 1)
@@ -3099,13 +3228,19 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 		if buffs.is_empty():
 			return &"rest"
 		return buffs[clampi(_enemy_skill_pick(buffs.size()), 0, buffs.size() - 1)]
-	var choices: Array[StringName] = [&""]
+	var choices: Array[StringName] = []
+	if not unit.is_shesasa_bound():
+		choices.append(&"")
 	var acts := mini(budget, unit.acts_available)
 	for skill in unit.skills:
 		if unit.skill_cooldown(skill) <= 0 and not _silence_blocks(unit, skill) \
-				and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp) \
+				and not (unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill)) \
+				and not (bool(SkillBook.def(skill).get("unique_field", false)) and _is_shesasa_in_play()) \
+				and SkillBook.affordable(skill, acts, unit.current_en, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp) \
 				and _cond_target_for_enemy(skill) != null:
 			choices.append(skill)
+	if choices.is_empty():
+		return &"rest"
 	return choices[clampi(_enemy_skill_pick(choices.size()), 0, choices.size() - 1)]
 
 
@@ -3162,13 +3297,13 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 		# D-219: linha de intenção antes da ação no Battle Log.
 		_event("%s announces %s on %s." % [short_name(unit), NameCase.of(String(d.name)), short_name(target)])
 		var on_party: bool = target.is_player
-		hud.announce_attack("NO REACTION AVAILABLE" if on_party and eligible_reactors().is_empty() else "%s %s → %s" % [short_name(unit), d.name, short_name(target)], unit)
+		hud.announce_attack("NO REACTION AVAILABLE" if on_party and _reactors_for(target).is_empty() else "%s %s → %s" % [short_name(unit), d.name, short_name(target)], unit)
 		if not on_party:
 			await _pause_result()
 			paid[target] = false
 			declared[target] = false
 			continue
-		if eligible_reactors().is_empty():
+		if _reactors_for(target).is_empty():
 			hud.feedback = "No reaction acts left. Z / Enter: resolve %s" % d.name
 			await _await_confirm("announce")
 		reaction_declared = false
@@ -3203,6 +3338,19 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 	if skill == PrayerBook.CHEREV and prayer != null:
 		await prayer.fx.play_cherev(false)
 		if not is_inside_tree(): return
+	if bool(d.get("egyptian", false)):
+		var e_defenses := {}
+		for target in targets:
+			if target.is_alive():
+				var rolled := await _skill_defense_timing(target, unit, [0.5], bool(paid.get(target, false)))
+				e_defenses[target] = rolled[0]
+		var egstart := _gfx_start(unit, skill, targets)
+		await _gfx_wait(egstart, skill, 0)
+		for target in targets:
+			if not target.is_alive(): continue
+			var timing: int = roll if (bool(declared.get(target, false)) and not target.is_soul) or not target.is_player else BattleMath.RhythmResult.POINT
+			_magic_hit(unit, target, skill, false, timing, int(e_defenses.get(target, BattleMath.RhythmResult.MISS)))
+		return
 	var first := true
 	for target in targets:
 		if not target.is_alive(): continue
@@ -3223,6 +3371,12 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 			return egyptian_fx.play_mekhat(aim, aim.mekhat_plan())
 		if skill == &"ak":
 			return egyptian_fx.play_ak(aim)
+		if skill == &"seshen":
+			return egyptian_fx.play_seshen(aim)
+		if skill == &"shesasa":
+			return egyptian_fx.play_shesasa(victims)
+		if skill == &"metut_iguep":
+			return egyptian_fx.play_metut_iguep(victims)
 		var lost := &""
 		if aim == _announcing_unit and SkillBook.blocked_by_silence(_announced_skill):
 			lost = _announced_skill
@@ -3386,9 +3540,10 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		if defender.is_alive():
 			_skill_hit_fx(attacker, defender, skill, 0, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, -1)
 		return
-	# Creator 2026-11-23: an attacked enemy may counter-attack a hero's Lunge (33%).
+	# Creator 2026-11-23 / D-142: an attacked enemy may counter-attack a hero's strike (unless drowsy or Shesasa-bound).
 	if attacker.is_player and not reacting and not bool(d.get("no_counter", false)) \
 			and not defender.is_player and defender.is_alive() \
+			and not defender.is_drowsy() and not defender.is_shesasa_bound() \
 			and defender.acts_available > 0 and _enemy_counter_roll(defender):
 		await _enemy_counter(attacker, defender, skill)
 		return
@@ -3485,9 +3640,9 @@ func _hero_magic(attacker: BattleUnit, skill: StringName, reacting: bool) -> voi
 	for foe in hud.opponents:
 		if foe.is_alive(): targets.append(foe)
 	if targets.is_empty(): return
-	if not reacting:
+	if not reacting and not bool(SkillBook.def(skill).get("undodgeable", false)):
 		for foe in targets:
-			if foe.acts_available > 0 and _enemy_counter_roll(foe):
+			if foe.acts_available > 0 and not foe.is_drowsy() and not foe.is_shesasa_bound() and _enemy_counter_roll(foe):
 				await _enemy_counter(attacker, foe, skill)
 				return
 	action_attacker = attacker
@@ -3501,6 +3656,18 @@ func _hero_magic(attacker: BattleUnit, skill: StringName, reacting: bool) -> voi
 	if skill == PrayerBook.CHEREV and prayer != null:
 		await prayer.fx.play_cherev(true)
 		if not is_inside_tree(): return
+	if bool(SkillBook.def(skill).get("egyptian", false)):
+		var h_defenses := {}
+		for foe in targets:
+			if foe.is_alive():
+				var rolled := await _skill_defense_timing(foe, attacker, [0.5], false)
+				h_defenses[foe] = rolled[0]
+		var egstart := _gfx_start(attacker, skill, targets)
+		await _gfx_wait(egstart, skill, 0)
+		for foe in targets:
+			if foe.is_alive():
+				_magic_hit(attacker, foe, skill, reacting, attack[0], int(h_defenses.get(foe, BattleMath.RhythmResult.MISS)))
+		return
 	var first := true
 	for foe in targets:
 		if not foe.is_alive(): continue
@@ -3632,7 +3799,7 @@ func _magic_hit(attacker: BattleUnit, defender: BattleUnit, skill: StringName, i
 		if PrayerBook.is_prayer(skill):
 			if prayer != null and not prayer.fx.cherev_busy():
 				prayer.fx.play_cherev(not defender.is_player)
-		elif not bool(d.get("grotesque", false)):
+		elif not bool(d.get("grotesque", false)) and not bool(d.get("egyptian", false)):
 			letter_fx.heat_hit(attacker, defender)
 		# D-106 STORM: a second bolt on the same foe, 50% of the time, with the same timing.
 		if bool(SkillFx.fx_of(skill).get("storm", false)) and defender.is_alive() and _fx_roll(50):

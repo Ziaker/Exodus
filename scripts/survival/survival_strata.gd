@@ -130,8 +130,9 @@ static func is_warden(id: String) -> bool:
 
 static func warden_defeated(stratum: int, defeated: Array, authored_second: bool) -> bool:
 	# A vitória de saves anteriores à troca do guardião continua valendo.
-	return defeated.has(warden_of(stratum)) or (stratum == 2 and authored_second \
-			and defeated.has(SurvivalData.SANCTUARY_TWINS))
+	return defeated.has(warden_of(stratum)) \
+			or (stratum == 1 and defeated.has(SurvivalData.NECROPOLE_WARDEN_ID)) \
+			or (stratum == 2 and authored_second and defeated.has(SurvivalData.SANCTUARY_TWINS))
 
 
 static func _rng(seed: int, stratum: int, salt: int) -> RandomNumberGenerator:

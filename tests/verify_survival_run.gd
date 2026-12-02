@@ -176,7 +176,7 @@ func _battle_ai() -> void:
 	foe.current_hp = 5
 	_check(b.choice_weight(foe, &"mend") == 6.0, "Hurt SUPPORT strongly prefers healing")
 	foe.kind = &"lich" # CASTER
-	_check(b.choice_weight(foe, &"hellfire") > b.choice_weight(foe, &"fang_flurry"), "CASTER prefers magic")
+	_check(b.choice_weight(foe, &"thunder_call") > b.choice_weight(foe, &"fang_flurry"), "CASTER prefers magic")
 	foe.kind = &"garuda" # HUNTER
 	b._fallen.current_hp = b._fallen.stats.max_hp
 	b._ally.current_hp = 10
@@ -189,10 +189,10 @@ func _battle_ai() -> void:
 	foe.kind = &"lich"
 	foe.current_en = 99
 	foe.acts_available = 2
-	foe.skills.assign([&"hellfire", &"fang_flurry"])
+	foe.skills.assign([&"thunder_call", &"fang_flurry"])
 	var magic := 0
 	for i in 400:
-		if b.temperament_pick(foe, 2) == &"hellfire":
+		if b.temperament_pick(foe, 2) == &"thunder_call":
 			magic += 1
 	_check(magic > 220, "CASTER picks magic most of the time (%d/400)" % magic)
 	# LEVIATHAN SCALE: o portador não queima.

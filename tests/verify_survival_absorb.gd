@@ -92,9 +92,9 @@ func _run() -> void:
 	var learned: Array[StringName] = []
 	SurvivalAbsorb.apply_option(stats, gains, learned, {"kind": "stat", "stat": "atk", "amount": 4})
 	_check(stats.atk == UnitStats.new().atk + 4 and int(gains.get("atk", 0)) == 4, "Stat choice adds up to +4")
-	SurvivalAbsorb.apply_option(stats, gains, learned, {"kind": "skill", "skill": "hellfire"})
-	_check(learned.size() == 1 and learned[0] == &"hellfire", "Skill choice learns the move")
-	SurvivalAbsorb.apply_option(stats, gains, learned, {"kind": "skill", "skill": "hellfire"})
+	SurvivalAbsorb.apply_option(stats, gains, learned, {"kind": "skill", "skill": "shesasa"})
+	_check(learned.size() == 1 and learned[0] == &"shesasa", "Skill choice learns the move")
+	SurvivalAbsorb.apply_option(stats, gains, learned, {"kind": "skill", "skill": "shesasa"})
 	_check(learned.size() == 1, "The same move is not learned twice")
 
 	# Cada encontro da mesma run deve sortear uma oferta diferente (RNG derivado).

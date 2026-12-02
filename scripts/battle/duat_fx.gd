@@ -966,6 +966,7 @@ func _ak_card_water(unit: BattleUnit, r: Rect2, t: float, alpha := 1.0) -> void:
 
 
 func draw_foe_marks(canvas: CanvasItem, unit: BattleUnit, art: Rect2) -> void:
+	super.draw_foe_marks(canvas, unit, art)
 	if not unit.is_alive() or _ak_running(unit) or not unit.slow_ends_round:
 		return
 	_c = canvas

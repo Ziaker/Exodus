@@ -131,6 +131,11 @@ func end_round() -> void:
 	for unit in units:
 		if unit.slow_ends_round:
 			unit.remove_status(&"slow")  # D-204 AK: "até o fim do round"
+		if unit.has_status(&"drowsy"):
+			unit.remove_status(&"drowsy")
+		if unit.has_status(&"shesasa_bound"):
+			unit.remove_status(&"shesasa_bound")
+		unit.seshen_magi_penalty = 0
 		if unit.is_alive():
 			unit.recover_en(0.2)
 			unit.es_round_end()

@@ -305,10 +305,11 @@ func open(unit: BattleUnit) -> bool:
 	return false
 
 
-## Anpu em AUTO: respeita o perfil tático (D-224). MUT nunca roda em SPARE/HEAL/DEFEND;
-## IMIUT só em perfis ofensivos/equilibrados/suporte. Devolve true se agiu.
-func auto_action(unit: BattleUnit, profile: String = AllyAI.BALANCED) -> bool:
-	if unit.is_silenced() or not unit.is_alive() or profile == AllyAI.SPARE:
+## Anpu em AUTO: respeita o perfil tático e a trava global NO KILL (D-224 / D-225).
+## MUT e IMIUT são pulados quando SPARE ou NO KILL estiver ativo. Devolve true se agiu.
+func auto_action(unit: BattleUnit, profile: String = AllyAI.BALANCED, no_kill: bool = false) -> bool:
+	var spare_mode := (profile == AllyAI.SPARE) or no_kill
+	if unit.is_silenced() or not unit.is_alive() or spare_mode:
 		return false
 	var acts := unit.acts_available
 	var allow_offense := profile in [AllyAI.BALANCED, AllyAI.ATTACK, AllyAI.SUPPORT]

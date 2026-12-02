@@ -24,6 +24,34 @@ const STAT_BLUE := Color("9cc2ff")
 const FAIL_DUR := 0.8
 const CUT := 7.0            # nuca do chacal escondida atrás da lateral
 
+## D-142: Seshen (Lótus Azul), Shesasa (Lago Ígneo) e Metut iguep (Nuvem de Veneno) — 100% fluido (D-221) e 2D chapado (D-140).
+const SESHEN_DUR := 2.95
+const HIT_SESHEN := 0.95
+const SHESASA_DUR := 1.95
+const HIT_SHESASA := 0.95
+const SHESASA_SETTLE_START := 1.38
+const SHESASA_SETTLE_END := 1.85
+const METUT_DUR := 1.85
+const HIT_METUT := 0.65
+const METUT_SETTLE_START := 1.25
+const METUT_SETTLE_END := 1.75
+
+const PAL_SESHEN := {
+	"main": Color("6072b8"), "dark": Color("3d2159"), "light": Color("ccd3ec"),
+	"accent": Color("486b42"), "ochre": Color("bfa048"), "water": Color("2b5d69"),
+	"stone": Color("141221"), "grain": Color(0.80, 0.83, 0.93, 0.06),
+}
+const PAL_SHESASA := {
+	"main": Color("b83c24"), "dark": Color("2c0d10"), "light": Color("e09348"),
+	"accent": Color("d4c198"), "ember": Color("7a2016"),
+	"stone": Color("180c0d"), "grain": Color(0.88, 0.58, 0.28, 0.06),
+}
+const PAL_METUT := {
+	"main": Color("638029"), "dark": Color("1d260b"), "light": Color("cfd696"),
+	"accent": Color("9c2d35"), "mist": Color("3e5218"), "wisp": Color("7d9b3b"),
+	"stone": Color("1a180f"), "grain": Color(0.81, 0.84, 0.59, 0.06),
+}
+
 const PAL_DARK := {"main": Color("361c52"), "dark": Color("030106"), "light": Color("f2eef8"),
 	"accent": Color("9b8ab0"), "stone": Color("361c52"), "grain": Color(0.949, 0.933, 0.973, 0.05)}
 const PAL_LEAF := {"main": Color("265c3a"), "dark": Color("0f2617"), "light": Color("d4c198"),
@@ -56,6 +84,8 @@ var _effects: Array[Dictionary] = []
 var _layers: Array = []
 var _c: CanvasItem
 var _base := Transform2D.IDENTITY
+var _shesasa_flare_at: float = -10.0
+var _metut_rain_at: Dictionary = {}
 
 
 func _ready() -> void:
@@ -72,6 +102,45 @@ func play_mekhat(target: BattleUnit, plan: Dictionary) -> float:
 	return _add({"kind": "mekhat", "unit": target, "dur": MEKHAT_DUR, "plan": plan})
 
 
+func play_seshen(target: BattleUnit) -> float:
+	return _add({"kind": "seshen", "unit": target, "dur": SESHEN_DUR})
+
+
+func play_shesasa(targets: Array) -> float:
+	var units: Array = []
+	for u in targets:
+		if u is BattleUnit and (u as BattleUnit).is_alive():
+			units.append(u)
+	if units.is_empty():
+		return -1.0
+	return _add({"kind": "shesasa", "unit": units[0], "units": units, "dur": SHESASA_DUR})
+
+
+func trigger_shesasa_flare() -> void:
+	_shesasa_flare_at = time
+	_compose()
+	if hud != null:
+		hud.queue_redraw()
+
+
+func play_metut_iguep(targets: Array) -> float:
+	var units: Array = []
+	for u in targets:
+		if u is BattleUnit and (u as BattleUnit).is_alive():
+			units.append(u)
+	if units.is_empty():
+		return -1.0
+	return _add({"kind": "metut_iguep", "unit": units[0], "units": units, "dur": METUT_DUR})
+
+
+func trigger_metut_rain(unit: BattleUnit) -> void:
+	if unit != null:
+		_metut_rain_at[unit.id] = time
+		_compose()
+		if hud != null:
+			hud.queue_redraw()
+
+
 ## Silenciado tentando conjurar: os chacais latem de novo.
 func play_fail(target: BattleUnit) -> float:
 	for e in _effects:
@@ -81,7 +150,12 @@ func play_fail(target: BattleUnit) -> float:
 
 
 func hit_age(skill: StringName) -> float:
-	return LEVEL if skill == &"mekhat" else HIT_SEGER
+	match skill:
+		&"mekhat": return LEVEL
+		&"seshen": return HIT_SESHEN
+		&"shesasa": return HIT_SHESASA
+		&"metut_iguep": return HIT_METUT
+	return HIT_SEGER
 
 
 func wait_age(start: float, age_needed: float) -> void:
@@ -95,17 +169,31 @@ func is_busy() -> bool:
 
 func clear_all() -> void:
 	_effects.clear()
+	_shesasa_flare_at = -10.0
+	_metut_rain_at.clear()
 	_compose()
+
+
+func _has_persistent_fx() -> bool:
+	if hud == null:
+		return false
+	for u: BattleUnit in hud.players + hud.opponents:
+		if u != null and u.is_alive() and (u.is_shesasa_bound() or not u.venom_clouds.is_empty()):
+			return true
+	return false
 
 
 ## Avança o relógio (o jogo chama pelo _process; capturas e testes podem chamar direto).
 func advance(delta: float) -> void:
 	time += delta
-	var had := not _effects.is_empty()
+	var had := not _effects.is_empty() or _has_persistent_fx()
 	for i in range(_effects.size() - 1, -1, -1):
 		if time - float(_effects[i].at) >= float(_effects[i].dur):
 			_effects.remove_at(i)
-	if had:
+	for uid in _metut_rain_at.keys():
+		if time - float(_metut_rain_at[uid]) > 1.25:
+			_metut_rain_at.erase(uid)
+	if had or _has_persistent_fx():
 		_compose()
 		if hud != null:
 			hud.queue_redraw()
@@ -166,16 +254,44 @@ static func _unfold(t: float, end: float) -> float:
 	return 1.0
 
 
-## Pose seca: o valor do último marco já alcançado.
+## Pose fluida (D-221): interpola linearmente entre quadros-chave consecutivos em `list` ([tempo, valor]).
 static func _pose(t: float, list: Array) -> float:
-	var value: float = list[0][1]
-	for step in list:
-		if t >= float(step[0]) - 0.0001:
-			value = step[1]
-	return value
+	if list.is_empty():
+		return 0.0
+	if t <= float(list[0][0]):
+		return float(list[0][1])
+	for i in range(list.size() - 1):
+		var t0 := float(list[i][0])
+		var v0 := float(list[i][1])
+		var t1 := float(list[i + 1][0])
+		var v1 := float(list[i + 1][1])
+		if t <= t1:
+			if t1 <= t0 + 0.0001:
+				return v1
+			return lerpf(v0, v1, clampf((t - t0) / (t1 - t0), 0.0, 1.0))
+	return float(list[list.size() - 1][1])
 
 
 # ------------------------------------------------------------------ composição das camadas
+
+func _running_kind_on(kind: String, unit: BattleUnit) -> bool:
+	for e in _effects:
+		if String(e.kind) == kind:
+			if e.unit == unit:
+				return true
+			var list: Array = e.get("units", [])
+			if list.has(unit):
+				return true
+	return false
+
+
+func _card_shake_box(unit: BattleUnit) -> Rect2:
+	var box := box_of(unit)
+	if box.size == Vector2.ZERO or hud == null:
+		return box
+	var sh: Vector2 = hud.shake_offset(unit) * DESIGN_SCALE
+	return Rect2(box.position + sh, box.size)
+
 
 func _compose() -> void:
 	var ops: Array = []
@@ -188,6 +304,27 @@ func _compose() -> void:
 			"seger": _compose_seger(ops, e, age)
 			"mekhat": _compose_mekhat(ops, e, age)
 			"fail": _compose_fail(ops, e, age)
+			"seshen": _compose_seshen(ops, e, age)
+			"shesasa": _compose_shesasa(ops, e, age)
+			"metut_iguep": _compose_metut_iguep(ops, e, age)
+	# D-142: camadas persistentes em inimigos (Shesasa unificada) e cartões aliados com recorte estrito por cartão.
+	if hud != null:
+		var bound_foes: Array[BattleUnit] = []
+		for foe: BattleUnit in hud.opponents:
+			if foe != null and foe.is_alive() and foe.is_shesasa_bound() and not _running_kind_on("shesasa", foe):
+				bound_foes.append(foe)
+		if not bound_foes.is_empty():
+			ops.append([null, _draw_shesasa_foes_persist_front.bind(bound_foes, _shesasa_flare_level())])
+		for hero: BattleUnit in hud.players:
+			if hero == null or not hero.is_alive():
+				continue
+			var card := _card_shake_box(hero)
+			if card.size == Vector2.ZERO:
+				continue
+			if hero.is_shesasa_bound() and not _running_kind_on("shesasa", hero):
+				ops.append([card, _draw_shesasa_card.bind(hero, card, 1.0, 1.0, 0.78, 1.0, 0.0, _shesasa_flare_level(), 0.0)])
+			if not hero.venom_clouds.is_empty() and not _running_kind_on("metut_iguep", hero):
+				ops.append([card, _draw_metut_card.bind(hero, card, 1.0, 1.0)])
 	while _layers.size() < ops.size():
 		var clip := Control.new()
 		clip.clip_contents = true
@@ -331,7 +468,7 @@ func _compose_fail(ops: Array, e: Dictionary, age: float) -> void:
 
 ## Mural atrás das figuras inimigas: o HUD chama antes de desenhar os inimigos.
 func draw_back(canvas: CanvasItem) -> void:
-	if _effects.is_empty():
+	if _effects.is_empty() and not _has_persistent_fx():
 		return
 	_c = canvas
 	_base = Transform2D.IDENTITY.scaled(Vector2.ONE / DESIGN_SCALE)
@@ -344,15 +481,33 @@ func draw_back(canvas: CanvasItem) -> void:
 			"seger": _cartouche(box_of(unit), _unfold(t, SEGER_DUR), PAL_DARK, false)
 			"mekhat": _cartouche(box_of(unit), _unfold(t, MEKHAT_DUR), PAL_LEAF, false)
 			"fail": _cartouche(box_of(unit), 1.0, PAL_DARK, false)
+			"seshen": _draw_seshen_foe_back(e, t)
+			"shesasa": _draw_shesasa_foe_back(e, t)
+			"metut_iguep": _draw_metut_foe_back(e, t)
+	if hud != null:
+		var bound_foes: Array[BattleUnit] = []
+		for foe: BattleUnit in hud.opponents:
+			if foe != null and foe.is_alive() and foe.is_shesasa_bound() and not _running_kind_on("shesasa", foe):
+				bound_foes.append(foe)
+		if not bound_foes.is_empty():
+			_draw_shesasa_foes_persist_back(bound_foes, _shesasa_flare_level())
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
 # ------------------------------------------------------------------ marcas persistentes
-## D-210: silêncio, MEKHAT, veneno e SLOW são etiquetas na fileira de status do HUD. Aqui ficam só
-## os ganchos que a subclasse usa para a água do SLOW e as almas.
+## D-210 / D-142: silêncio, MEKHAT, veneno e SLOW são etiquetas na fileira do HUD;
+## Shesasa e Metut iguep mantêm marcas compactas em campo sobre os inimigos em `draw_back`/`_compose` e `draw_foe_marks`
+## (e nos cartões aliados via camadas recortadas em `_compose`).
 
-func draw_foe_marks(_canvas: CanvasItem, _unit: BattleUnit, _art: Rect2) -> void:
-	pass
+func draw_foe_marks(canvas: CanvasItem, unit: BattleUnit, art: Rect2) -> void:
+	if unit == null or not unit.is_alive() or art.size == Vector2.ZERO:
+		return
+	_c = canvas
+	_base = Transform2D.IDENTITY.scaled(Vector2.ONE / DESIGN_SCALE)
+	var r := _scale_rect(art)
+	if not unit.venom_clouds.is_empty() and not _running_kind_on("metut_iguep", unit):
+		_draw_metut_foe_persist(unit, r)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func draw_card_marks(_canvas: CanvasItem, _unit: BattleUnit, _card: Rect2) -> void:
@@ -394,6 +549,8 @@ func _use(xf: Transform2D) -> void:
 
 
 func _poly(pts: PackedVector2Array, fill: Variant, stroke: Variant = INK, width: float = 1.0) -> void:
+	if pts.size() < 3:
+		return
 	if fill != null and Geometry2D.triangulate_polygon(pts).size() > 0:
 		_c.draw_colored_polygon(pts, fill)
 	if stroke != null:
@@ -404,6 +561,8 @@ func _poly(pts: PackedVector2Array, fill: Variant, stroke: Variant = INK, width:
 
 
 func _line(pts: PackedVector2Array, color: Color, width: float) -> void:
+	if pts.size() < 2:
+		return
 	_c.draw_polyline(pts, color, width)
 
 
@@ -449,8 +608,8 @@ func _border(x: float, y: float, w: float, h: float, pal: Dictionary) -> void:
 		bx += step
 
 
-func _cartouche(box: Rect2, unfold: float, pal: Dictionary, ally: bool) -> void:
-	if unfold <= 0.25:
+func _cartouche(box: Rect2, unfold: float, pal: Dictionary, ally: bool, min_unfold: float = 0.25) -> void:
+	if unfold <= min_unfold:
 		return
 	_use(Transform2D.IDENTITY)
 	var w := maxf(8.0, box.size.x * unfold)
@@ -754,5 +913,796 @@ func _mekhat_card_gain(stats: Array, parts: Array[String], card: Rect2, rise: fl
 	for i in parts.size():
 		_text(parts[i], Vector2(x, mekhat_gain_y(card, rise)), stat_ink(stats[i]), 17, true, HORIZONTAL_ALIGNMENT_LEFT)
 		x += font.get_string_size(parts[i] + "  ", HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+
+
+# ------------------------------------------------------------------ D-142: SESHEN · SHESASA · METUT IGUEP (100% 2D Fluida)
+
+static func _hash(n: float) -> float:
+	var s := sin(n * 127.1 + 311.7) * 43758.5453
+	return s - floor(s)
+
+
+static func _clip_poly_x(pts: PackedVector2Array, x0: float, x1: float) -> PackedVector2Array:
+	var out := pts
+	for pass_idx in 2:
+		if out.size() < 3:
+			return PackedVector2Array()
+		var res := PackedVector2Array()
+		var n := out.size()
+		for i in n:
+			var a := out[i]
+			var b := out[(i + 1) % n]
+			var a_in := (a.x >= x0) if pass_idx == 0 else (a.x <= x1)
+			var b_in := (b.x >= x0) if pass_idx == 0 else (b.x <= x1)
+			var bx := x0 if pass_idx == 0 else x1
+			if a_in:
+				res.append(a)
+				if not b_in:
+					var denom := b.x - a.x
+					var u := (bx - a.x) / denom if absf(denom) > 0.0001 else 0.0
+					res.append(a.lerp(b, clampf(u, 0.0, 1.0)))
+			elif b_in:
+				var denom := b.x - a.x
+				var u := (bx - a.x) / denom if absf(denom) > 0.0001 else 0.0
+				res.append(a.lerp(b, clampf(u, 0.0, 1.0)))
+		out = res
+	return out
+
+
+static func _clip_line_x(pts: PackedVector2Array, x0: float, x1: float) -> PackedVector2Array:
+	var res := PackedVector2Array()
+	for p in pts:
+		res.append(Vector2(clampf(p.x, x0, x1), p.y))
+	if res.size() < 2:
+		return PackedVector2Array()
+	var filtered := PackedVector2Array([res[0]])
+	for i in range(1, res.size()):
+		var prev := filtered[filtered.size() - 1]
+		if res[i].distance_squared_to(prev) > 0.01:
+			filtered.append(res[i])
+	return filtered
+
+
+func _shesasa_flare_level() -> float:
+	var age := time - _shesasa_flare_at
+	return clampf(1.0 - age / 0.35, 0.0, 1.0) if age >= 0.0 and age < 0.35 else 0.0
+
+
+func _seshen_foe_box(unit: BattleUnit) -> Rect2:
+	var r := _scale_rect(_unit_rect(unit))
+	if r.size == Vector2.ZERO:
+		return Rect2()
+	var half_w := maxf(108.0, r.size.x * 0.5 + 32.0)
+	var y0 := maxf(54.0, r.position.y - 44.0)
+	var y1 := minf(438.0, r.end.y + 24.0)
+	return Rect2(r.get_center().x - half_w, y0, half_w * 2.0, maxf(100.0, y1 - y0))
+
+
+func _foe_all_box(units: Array) -> Rect2:
+	var min_x := 816.0
+	var max_x := 0.0
+	var min_y := 624.0
+	var max_y := 0.0
+	for u in units:
+		if not (u is BattleUnit):
+			continue
+		var r := _scale_rect(_unit_rect(u as BattleUnit))
+		if r.size == Vector2.ZERO:
+			continue
+		min_x = minf(min_x, r.position.x)
+		max_x = maxf(max_x, r.end.x)
+		min_y = minf(min_y, r.position.y)
+		max_y = maxf(max_y, r.end.y)
+	if max_x <= min_x:
+		return Rect2(118.0, 96.0, 580.0, 220.0)
+	var x0 := maxf(16.0, min_x - 36.0)
+	var x1 := minf(800.0, max_x + 36.0)
+	var y0 := maxf(54.0, min_y - 52.0)
+	var y1 := minf(438.0, max_y + 12.0)
+	return Rect2(x0, y0, maxf(120.0, x1 - x0), maxf(100.0, y1 - y0))
+
+
+## Faixa aquática egípcia em zigue-zague (Nilo), usada por Seshen.
+func _draw_nile_band(x0: float, x1: float, y: float, amp: float, tooth_w: float, thickness: float, phase: float, fill: Color, stroke_top: Color) -> void:
+	if x1 <= x0 + 2.0 or tooth_w <= 0.5:
+		return
+	var half := tooth_w * 0.5
+	var ph := fposmod(phase, tooth_w)
+	var start_x := x0 - tooth_w * 2.0
+	var top := PackedVector2Array()
+	var bot: Array[Vector2] = []
+	var x := start_x
+	var step_idx := 0
+	while x <= x1 + tooth_w * 2.0:
+		var zx := x + ph
+		var zy := y + (-amp if step_idx % 2 == 0 else amp)
+		top.append(Vector2(zx, zy))
+		bot.push_front(Vector2(zx, zy + thickness))
+		step_idx += 1
+		x += half
+	if top.size() < 2:
+		return
+	var raw_poly := top.duplicate()
+	for p in bot:
+		raw_poly.append(p)
+	var clipped := _clip_poly_x(raw_poly, x0, x1)
+	var clipped_top := _clip_line_x(top, x0, x1)
+	_use(Transform2D.IDENTITY)
+	_poly(clipped, fill, INK, 1.4)
+	_line(clipped_top, stroke_top, 1.5)
+
+
+func _lotus_petal(pos: Vector2, length: float, width: float, ang: float, col_a: Color, col_b: Color, hi: Color) -> void:
+	var xf := Transform2D(ang, pos)
+	_use(xf)
+	_poly(_pts([[0, 0], [length * 0.38, -width], [length, 0]]), col_a, INK, 1.3)
+	_poly(_pts([[0, 0], [length * 0.38, width], [length, 0]]), col_b, INK, 1.3)
+	_line(_pts([[length * 0.14, 0], [length * 0.90, 0]]), hi, 1.0)
+	_use(Transform2D.IDENTITY)
+
+
+func _speckled_sepal(pos: Vector2, length: float, width: float, ang: float, pal: Dictionary) -> void:
+	var xf := Transform2D(ang, pos)
+	_use(xf)
+	_poly(_pts([[0, 0], [length * 0.42, -width], [length, 0], [length * 0.42, width]]), pal.accent, INK, 1.4)
+	_line(_pts([[length * 0.15, 0], [length * 0.85, 0]]), Color("9bb58e"), 1.0)
+	_c.draw_rect(Rect2(length * 0.24, -width * 0.35, 2.0, 2.0), INK)
+	_c.draw_rect(Rect2(length * 0.46, width * 0.20, 2.0, 2.0), INK)
+	_c.draw_rect(Rect2(length * 0.62, -width * 0.15, 2.0, 2.0), INK)
+	_use(Transform2D.IDENTITY)
+
+
+func _blue_lotus_cup(cx: float, cy: float, sc: float, bloom: float, spin: float, pal: Dictionary) -> void:
+	if bloom <= 0.04:
+		return
+	var root_xf := Transform2D(0.0, Vector2(cx, cy)) * Transform2D.IDENTITY.scaled(Vector2(sc, sc))
+	var spread := 0.28 + bloom * 0.72
+	_use(root_xf)
+	_poly(_pts([[-2.5, 2], [2.5, 2], [2.0, 20], [-2.0, 20]]), pal.accent, INK, 1.3)
+	for i in 8:
+		var a := spin + float(i) / 8.0 * TAU
+		if sin(a) >= 0.0:
+			continue
+		var ca := cos(a)
+		var ang := -PI * 0.5 + ca * 1.12 * spread
+		var plen := (31.0 + (1.0 - absf(ca)) * 6.0) * (0.48 + bloom * 0.52)
+		var pxf := root_xf * Transform2D(ang, Vector2(ca * 6.0 * bloom, 2.0))
+		_use(pxf)
+		_poly(_pts([[0, 0], [plen * 0.38, -5.6], [plen, 0]]), pal.light, INK, 1.3)
+		_poly(_pts([[0, 0], [plen * 0.38, 5.6], [plen, 0]]), pal.main, INK, 1.3)
+		_line(_pts([[plen * 0.14, 0], [plen * 0.90, 0]]), pal.light, 1.0)
+	if bloom > 0.35:
+		_use(root_xf)
+		var core_h := 12.0 * bloom
+		_poly(_pts([[-11.0 * bloom, 2], [-8.0 * bloom, -core_h * 0.48], [8.0 * bloom, -core_h * 0.48], [11.0 * bloom, 2]]), pal.ochre, INK, 1.2)
+		for k in 7:
+			var u := float(k) / 6.0 - 0.5
+			var sx := u * 16.0 * bloom
+			var tx := sx * 1.45 + sin(spin * 1.2 + float(k)) * 2.2
+			var ty := -core_h - (1.0 - absf(u) * 1.2) * 8.0 * bloom
+			_line(_pts([[sx, 0], [tx, ty]]), INK, 2.8)
+			_line(_pts([[sx, 0], [tx, ty]]), pal.dark, 1.6)
+			_c.draw_rect(Rect2(tx - 1.2, ty - 1.2, 2.4, 2.4), pal.ochre)
+	for i in 8:
+		var a := spin + float(i) / 8.0 * TAU
+		if sin(a) < 0.0:
+			continue
+		var ca := cos(a)
+		var ang := -PI * 0.5 + ca * 1.05 * spread
+		var plen := (25.0 + (1.0 - absf(ca)) * 5.0) * (0.48 + bloom * 0.52)
+		var pxf := root_xf * Transform2D(ang, Vector2(ca * 8.0 * bloom, 4.0))
+		_use(pxf)
+		_poly(_pts([[0, 0], [plen * 0.38, -5.2], [plen, 0]]), pal.main, INK, 1.3)
+		_poly(_pts([[0, 0], [plen * 0.38, 5.2], [plen, 0]]), pal.light, INK, 1.3)
+		_line(_pts([[plen * 0.14, 0], [plen * 0.90, 0]]), pal.light, 1.0)
+	var sep_len := 25.0 * (0.5 + bloom * 0.5)
+	for side_s: float in [-1.0, 1.0]:
+		_use(root_xf * Transform2D(-PI * 0.5 + side_s * 0.95 * spread, Vector2(side_s * 4.0, 5.0)))
+		_poly(_pts([[0, 0], [sep_len * 0.42, -5.2], [sep_len, 0], [sep_len * 0.42, 5.2]]), pal.accent, INK, 1.4)
+		_line(_pts([[sep_len * 0.15, 0], [sep_len * 0.85, 0]]), Color("9bb58e"), 1.0)
+		_c.draw_rect(Rect2(sep_len * 0.24, -5.2 * 0.35, 2.0, 2.0), INK)
+		_c.draw_rect(Rect2(sep_len * 0.46, 5.2 * 0.20, 2.0, 2.0), INK)
+		_c.draw_rect(Rect2(sep_len * 0.62, -5.2 * 0.15, 2.0, 2.0), INK)
+	_use(root_xf)
+	_poly(_pts([[0, 6], [-7, 0], [0, -14.0 * bloom], [7, 0]]), pal.accent, INK, 1.4)
+	_c.draw_rect(Rect2(-2.0, -4.0 * bloom, 2.0, 2.0), INK)
+	_c.draw_rect(Rect2(1.0, -8.0 * bloom, 2.0, 2.0), INK)
+	_use(Transform2D.IDENTITY)
+
+
+func _spinning_lotus_ring(cx: float, cy: float, rx: float, ry: float, bloom: float, spin: float, half: String, pal: Dictionary) -> void:
+	if bloom <= 0.04:
+		return
+	for i in 4:
+		var a := spin * 0.5 + float(i) / 4.0 * TAU
+		var sa := sin(a)
+		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
+			continue
+		var p := Vector2(cx + cos(a) * rx * 0.38 * bloom, cy + sa * ry * 0.38 * bloom)
+		var tip := Vector2(cx + cos(a) * rx * 1.18 * bloom, cy + sa * ry * 1.18 * bloom - (8.0 if half == "back" else 2.0) * bloom)
+		_speckled_sepal(p, p.distance_to(tip), 6.2 * bloom, (tip - p).angle(), pal)
+	var core_pts := PackedVector2Array()
+	for k in 13:
+		var a := (PI if half == "back" else 0.0) + float(k) / 12.0 * PI
+		core_pts.append(Vector2(cx + cos(a) * rx * 0.44 * bloom, cy + sin(a) * ry * 0.44 * bloom))
+	_use(Transform2D.IDENTITY)
+	_line(core_pts, INK, 6.0)
+	_line(core_pts, pal.ochre, 3.4)
+	for i in 12:
+		var a := spin + float(i) / 12.0 * TAU
+		var sa := sin(a)
+		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
+			continue
+		var ir := 0.30 if i % 2 == 0 else 0.22
+		var or_ := 1.06 if i % 2 == 0 else 0.88
+		var p := Vector2(cx + cos(a) * rx * ir * bloom, cy + sa * ry * ir * bloom)
+		var lift := (22.0 if half == "back" else 12.0) * bloom
+		var tip := Vector2(cx + cos(a) * rx * or_ * bloom, cy + sa * ry * or_ * bloom - lift)
+		var ca: Color = pal.light if i % 2 == 0 else pal.main
+		var cb: Color = pal.main if i % 2 == 0 else pal.dark
+		_lotus_petal(p, p.distance_to(tip), (7.2 if i % 2 == 0 else 5.8) * bloom, (tip - p).angle(), ca, cb, pal.light)
+	for i in 8:
+		var a := -spin * 0.75 + float(i) / 8.0 * TAU
+		var sa := sin(a)
+		if (half == "back" and sa >= 0.0) or (half == "front" and sa < 0.0):
+			continue
+		var bx := cx + cos(a) * rx * 0.36 * bloom
+		var by := cy + sa * ry * 0.36 * bloom
+		var tx := cx + cos(a) * rx * 0.56 * bloom
+		var ty := by - (14.0 + float(i % 2) * 5.0) * bloom
+		_use(Transform2D.IDENTITY)
+		_line(_pts([[bx, by], [tx, ty]]), INK, 3.0)
+		_line(_pts([[bx, by], [tx, ty]]), pal.dark, 1.8)
+		_c.draw_rect(Rect2(tx - 1.5, ty - 1.5, 3.0, 3.0), pal.ochre)
+
+
+func _drowsy_eye(x: float, y: float, r: float, close_frac: float, pal: Dictionary) -> void:
+	_use(Transform2D.IDENTITY)
+	var top_h := r * (0.75 - close_frac * 0.72)
+	var bot_h := r * 0.65
+	var pts := _pts([
+		[x - r * 1.45, y], [x - r * 0.4, y - top_h], [x + r * 0.55, y - top_h],
+		[x + r * 1.5, y], [x + r * 0.5, y + bot_h], [x - r * 0.45, y + bot_h],
+	])
+	_poly(pts, pal.main if close_frac > 0.75 else pal.light, INK, 1.5)
+	_line(_pts([[x + r * 1.4, y], [x + r * 2.25, y + r * 0.18]]), INK, 1.8)
+	_line(_pts([[x - r * 1.45, y], [x - r * 0.4, y + bot_h * 0.45], [x + r * 0.55, y + bot_h * 0.45], [x + r * 1.5, y]]), INK, 1.6)
+	if close_frac < 0.75:
+		_c.draw_rect(Rect2(x - r * 0.35, y - r * 0.25, r * 0.7, r * 0.65), pal.dark)
+	_line(_pts([[x - r * 1.35, y - r * 0.9], [x, y - r * 1.15], [x + r * 1.8, y - r * 0.65]]), pal.light, 1.4)
+
+
+func _seshen_metrics(t: float) -> Dictionary:
+	return {
+		"unfold": _unfold(t, SESHEN_DUR),
+		"bloom": 0.0 if t < 0.14 else (clampf((t - 0.14) / 0.52, 0.0, 1.0) if t < 0.72 else (clampf(1.0 - (t - 2.38) / 0.46, 0.0, 1.0) if t > 2.38 else 1.0)),
+		"spin": t * 2.35,
+	}
+
+
+func _draw_seshen_foe_back(e: Dictionary, t: float) -> void:
+	var unit: BattleUnit = e.unit
+	var box := _seshen_foe_box(unit)
+	var r := _scale_rect(_unit_rect(unit))
+	var m := _seshen_metrics(t)
+	var un := float(m.unfold)
+	_cartouche(box, un, PAL_SESHEN, false, 0.02)
+	if un > 0.10:
+		var fx := r.get_center().x
+		var fy := r.end.y - 4.0
+		var ww := (box.size.x - 16.0) * clampf(t / 0.36, 0.0, 1.0)
+		_draw_nile_band(fx - ww * 0.5, fx + ww * 0.5, fy + 4.0, 2.8, 16.0, 10.0, t * 26.0, PAL_SESHEN.water, PAL_SESHEN.light)
+		_spinning_lotus_ring(fx, fy, 72.0, 20.0, float(m.bloom), float(m.spin), "back", PAL_SESHEN)
+
+
+func _compose_seshen(ops: Array, e: Dictionary, t: float) -> void:
+	var unit: BattleUnit = e.unit
+	var ally := unit.is_player
+	var m := _seshen_metrics(t)
+	var un := float(m.unfold)
+	var bloom := float(m.bloom)
+	var spin := float(m.spin)
+	if not ally:
+		var box := _seshen_foe_box(unit)
+		var r := _scale_rect(_unit_rect(unit))
+		ops.append([null, func() -> void:
+			if un <= 0.10:
+				return
+			var fx := r.get_center().x
+			var fy := r.end.y - 4.0
+			_spinning_lotus_ring(fx, fy, 72.0, 20.0, bloom, spin, "front", PAL_SESHEN)
+			if t > 0.36 and t < 2.55:
+				for i in 10:
+					var u := fposmod((t - 0.36) * 0.72 + float(i) * 0.19, 1.0)
+					var ang := spin * 1.1 + float(i) * 1.15 + u * 2.4
+					var px := fx + cos(ang) * (28.0 + float(i % 3) * 18.0) * bloom
+					var py := fy - 8.0 - u * 108.0
+					if i % 2 == 0:
+						_lotus_petal(Vector2(px, py), 12.0, 2.8, ang * 0.4 - PI * 0.5, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
+					else:
+						_use(Transform2D.IDENTITY)
+						_poly(_pts([[px, py - 3.2], [px + 3.2, py], [px, py + 3.2], [px - 3.2, py]]),
+							PAL_SESHEN.ochre if i % 4 == 1 else PAL_SESHEN.dark, INK, 1.2)
+			if t > 0.65 and t < 2.48:
+				_drowsy_eye(fx, box.position.y + 24.0, 12.0, clampf((t - 0.72) / 0.55, 0.0, 1.0), PAL_SESHEN)
+			if t >= HIT_SESHEN and t < SESHEN_DUR - 0.25:
+				_use(Transform2D.IDENTITY)
+				_dark_tag(Vector2(fx, box.position.y - 11.0), "DROWSY · MAG -10", PAL_SESHEN.light)
+		])
+		return
+	var card := _card_shake_box(unit)
+	ops.append([card, func() -> void:
+		_cartouche(card, un, PAL_SESHEN, true, 0.02)
+		if un <= 0.08:
+			return
+		var bot_y := card.end.y - 4.0
+		_draw_nile_band(card.position.x + 3.0, card.end.x - 3.0, bot_y - 5.0, 2.2, 14.0, 8.0, t * 28.0, PAL_SESHEN.water, PAL_SESHEN.light)
+		_blue_lotus_cup(card.position.x + 32.0, bot_y - 4.0, 0.56, bloom, spin, PAL_SESHEN)
+		_blue_lotus_cup(card.get_center().x, bot_y - 3.0, 0.76, bloom, spin + 0.9, PAL_SESHEN)
+		_blue_lotus_cup(card.end.x - 32.0, bot_y - 4.0, 0.56, bloom, -spin, PAL_SESHEN)
+		if t > 0.34 and t < 2.52:
+			for i in 8:
+				var u := fposmod((t - 0.34) * 0.85 + float(i) * 0.21, 1.0)
+				var px := card.position.x + 18.0 + (float(i) / 7.0) * (card.size.x - 36.0) + sin(spin + float(i)) * 7.0
+				var py := bot_y - 6.0 - u * (card.size.y - 14.0)
+				if i % 2 == 0:
+					_lotus_petal(Vector2(px, py), 9.0, 2.1, -PI * 0.5 + sin(spin + float(i)) * 0.4, PAL_SESHEN.light, PAL_SESHEN.main, PAL_SESHEN.light)
+				else:
+					_use(Transform2D.IDENTITY)
+					_poly(_pts([[px, py - 2.3], [px + 2.3, py], [px, py + 2.3], [px - 2.3, py]]), PAL_SESHEN.ochre, INK, 1.1)
+		if t > 0.65 and t < 2.48:
+			var cf := clampf((t - 0.72) / 0.55, 0.0, 1.0)
+			_drowsy_eye(card.get_center().x - card.size.x * 0.24, card.position.y + 24.0, 5.4, cf, PAL_SESHEN)
+			_drowsy_eye(card.get_center().x + card.size.x * 0.24, card.position.y + 24.0, 5.4, cf, PAL_SESHEN)
+	])
+
+
+# ------------------------------------------------------------------ D-142: SHESASA (Lago Ígneo -> Braseiro Compacto)
+
+func _flame_band(x0: float, x1: float, base_y: float, h: float, tooth_w: float, phase: float, col_back: Color, col_front: Color) -> void:
+	if h <= 1.2 or x1 <= x0 + 2.0 or tooth_w <= 0.5:
+		return
+	var half := tooth_w * 0.5
+	var ph := fposmod(phase, tooth_w * 2.0)
+	var start_x := x0 - tooth_w * 2.0
+	var end_x := x1 + tooth_w * 2.0
+	var back_poly := PackedVector2Array([Vector2(start_x + ph, base_y + 2.0)])
+	var front_poly := PackedVector2Array([Vector2(start_x + ph, base_y + 2.0)])
+	var idx := 0
+	var x := start_x
+	while x <= end_x:
+		var fx := x + ph
+		var peak := 0.0 if idx % 2 == 0 else h * (0.72 + float((idx * 37) % 10) * 0.04)
+		var lean := 3.5 if idx % 4 == 1 else (-3.5 if idx % 4 == 3 else 0.0)
+		back_poly.append(Vector2(fx + lean, base_y - peak))
+		front_poly.append(Vector2(fx - lean * 0.5, base_y - peak * 0.56))
+		idx += 1
+		x += half
+	back_poly.append(Vector2(x + ph, base_y + 2.0))
+	front_poly.append(Vector2(x + ph, base_y + 2.0))
+	_use(Transform2D.IDENTITY)
+	_poly(_clip_poly_x(back_poly, x0, x1), col_back, INK, 1.3)
+	_poly(_clip_poly_x(front_poly, x0, x1), col_front, INK, 1.0)
+
+
+func _soul_hand(base: Vector2, dir: float, sc: float, reach: float, grip: float) -> void:
+	if reach <= 0.04 or sc <= 0.05:
+		return
+	var xf := Transform2D(0.0, base) * Transform2D.IDENTITY.scaled(Vector2(dir * sc, sc))
+	var h := 42.0 * reach
+	var lx := 12.0 * reach + grip * 7.0
+	_use(xf)
+	var arm := _pts([
+		[-6, 4], [6, 4], [lx + 4, -h * 0.62], [lx + 8, -h * 0.86],
+		[lx + 1, -h * 0.96], [lx - 6, -h * 0.80], [lx - 4, -h * 0.58],
+	])
+	_poly(arm, PAL_SHESASA.dark, INK, 1.6)
+	_poly(_pts([[lx - 5, -h * 0.54], [lx + 5, -h * 0.54], [lx + 5.5, -h * 0.63], [lx - 5.5, -h * 0.63]]), PAL_SHESASA.main, INK, 1.2)
+	_line(_pts([[lx - 4, -h * 0.585], [lx + 4, -h * 0.585]]), PAL_SHESASA.accent, 1.1)
+	var px := lx + 2.0
+	var py := -h * 0.86
+	var curl := grip * 0.55
+	var fingers := [
+		[-5.0, -2.0, 13.0, -1.95 + curl * 0.9],
+		[-1.0, -4.0, 16.0, -1.62 + curl * 1.0],
+		[3.0, -3.0, 15.0, -1.32 + curl * 1.0],
+		[6.0, 1.0, 11.0, -0.78 + curl * 0.7],
+	]
+	for f in fingers:
+		var p0 := Vector2(px + float(f[0]), py + float(f[1]))
+		var flen := float(f[2])
+		var ang := float(f[3])
+		var p1 := p0 + Vector2(cos(ang), sin(ang)) * (flen * 0.58)
+		var tip_a := ang + 0.55 + curl * 0.55
+		var p2 := p1 + Vector2(cos(tip_a), sin(tip_a)) * (flen * 0.55)
+		_line(PackedVector2Array([p0, p1, p2]), INK, 3.8)
+		_line(PackedVector2Array([p0, p1, p2]), PAL_SHESASA.dark, 2.0)
+		_line(PackedVector2Array([p1, p2]), PAL_SHESASA.accent, 1.0)
+	_use(Transform2D.IDENTITY)
+
+
+func _shesasa_state(t: float) -> Dictionary:
+	var post := maxf(0.0, t - HIT_SHESASA)
+	var settle := clampf((t - SHESASA_SETTLE_START) / (SHESASA_SETTLE_END - SHESASA_SETTLE_START), 0.0, 1.0)
+	return {
+		"unfold": 1.0 - settle if t >= SHESASA_SETTLE_START else clampf(t / 0.24, 0.0, 1.0),
+		"lake_rise": clampf(t / 0.50, 0.0, 1.0),
+		"hand_reach": 0.0 if t < 0.28 else clampf((t - 0.28) / 0.54, 0.0, 1.0),
+		"grip": 0.78 if post > 0.0 else 0.0,
+		"flare_cast": 1.0 if (post > 0.0 and post < 0.45) else 0.42,
+		"settle": settle,
+	}
+
+
+func _draw_shesasa_foe_back(e: Dictionary, t: float) -> void:
+	var units: Array = e.get("units", [e.unit])
+	var box := _foe_all_box(units)
+	var st := _shesasa_state(t)
+	var settle := float(st.settle)
+	var un := float(st.unfold)
+	var lr := float(st.lake_rise)
+	_cartouche(box, un, PAL_SHESASA, false, 0.02)
+	if lr <= 0.05:
+		return
+	var bot_y := box.end.y - 7.0
+	var x0 := box.position.x + 3.0
+	var x1 := box.end.x - 3.0
+	var back_h := lerpf((28.0 + float(st.flare_cast) * 26.0) * lr, 12.0, settle)
+	var ember_h := lerpf(24.0 * lr, 7.0, settle)
+	_use(Transform2D.IDENTITY)
+	_c.draw_rect(Rect2(x0, bot_y - ember_h, x1 - x0, ember_h), PAL_SHESASA.ember)
+	_flame_band(x0, x1, bot_y - lerpf(8.0, 3.0, settle), back_h, lerpf(22.0, 16.0, settle), time * 46.0, PAL_SHESASA.main, PAL_SHESASA.light)
+	var bsc := lerpf(0.92, 0.48, settle)
+	var spread := lerpf(24.0, 18.0, settle)
+	for u in units:
+		var r := _scale_rect(_unit_rect(u as BattleUnit))
+		if r.size == Vector2.ZERO:
+			continue
+		var cx := r.get_center().x
+		_soul_hand(Vector2(cx - spread, bot_y - 3.0), 1.0, bsc, float(st.hand_reach), float(st.grip))
+		_soul_hand(Vector2(cx + spread, bot_y - 3.0), -1.0, bsc, float(st.hand_reach), float(st.grip))
+
+
+func _compose_shesasa(ops: Array, e: Dictionary, t: float) -> void:
+	var units: Array = e.get("units", [e.unit])
+	var is_ally := (e.unit as BattleUnit).is_player
+	var st := _shesasa_state(t)
+	var settle := float(st.settle)
+	if is_ally:
+		for u in units:
+			var hu := u as BattleUnit
+			if hu == null or not hu.is_alive():
+				continue
+			var card := _card_shake_box(hu)
+			if card.size != Vector2.ZERO:
+				ops.append([card, _draw_shesasa_card.bind(hu, card, float(st.lake_rise), float(st.hand_reach), float(st.grip), settle, float(st.unfold), 0.0, float(st.flare_cast))])
+		return
+	var box := _foe_all_box(units)
+	ops.append([null, func() -> void:
+		var lr := float(st.lake_rise)
+		if lr <= 0.05:
+			return
+		var bot_y := box.end.y - 7.0
+		var x0 := box.position.x + 3.0
+		var x1 := box.end.x - 3.0
+		var fh := lerpf((20.0 + float(st.flare_cast) * 20.0) * lr, 9.0, settle)
+		_flame_band(x0, x1, bot_y, fh, lerpf(18.0, 14.0, settle), -time * 54.0, PAL_SHESASA.ember, PAL_SHESASA.main)
+		if settle > 0.4:
+			_border(x0, bot_y - 1.0, x1 - x0, 4.0, PAL_SHESASA)
+		var fsc := lerpf(0.78, 0.40, settle)
+		var spread := lerpf(36.0, 26.0, settle)
+		for u in units:
+			var r := _scale_rect(_unit_rect(u as BattleUnit))
+			if r.size == Vector2.ZERO:
+				continue
+			var cx := r.get_center().x
+			_soul_hand(Vector2(cx - spread, bot_y), 1.0, fsc, float(st.hand_reach), float(st.grip))
+			_soul_hand(Vector2(cx + spread, bot_y), -1.0, fsc, float(st.hand_reach), float(st.grip))
+		_draw_shesasa_embers(x0, x1, bot_y, lerpf(box.size.y - 24.0, 32.0, settle), 9 if settle > 0.8 else 20)
+	])
+
+
+func _draw_shesasa_foes_persist_back(units: Array[BattleUnit], flare: float) -> void:
+	var box := _foe_all_box(units)
+	var bot_y := box.end.y - 7.0
+	var x0 := box.position.x + 3.0
+	var x1 := box.end.x - 3.0
+	_use(Transform2D.IDENTITY)
+	_c.draw_rect(Rect2(x0, bot_y - 7.0, x1 - x0, 7.0), PAL_SHESASA.ember)
+	_flame_band(x0, x1, bot_y - 3.0, 12.0 + flare * 8.0, 16.0, time * 46.0, PAL_SHESASA.main, PAL_SHESASA.light)
+	var bsc := 0.48 + flare * 0.08
+	var grip := 0.78 + flare * 0.22
+	for u in units:
+		var r := _scale_rect(_unit_rect(u))
+		if r.size == Vector2.ZERO:
+			continue
+		var cx := r.get_center().x
+		_soul_hand(Vector2(cx - 18.0, bot_y - 3.0), 1.0, bsc, 1.0, grip)
+		_soul_hand(Vector2(cx + 18.0, bot_y - 3.0), -1.0, bsc, 1.0, grip)
+
+
+func _draw_shesasa_foes_persist_front(units: Array[BattleUnit], flare: float) -> void:
+	var box := _foe_all_box(units)
+	var bot_y := box.end.y - 7.0
+	var x0 := box.position.x + 3.0
+	var x1 := box.end.x - 3.0
+	_use(Transform2D.IDENTITY)
+	_flame_band(x0, x1, bot_y, 9.0 + flare * 6.0, 14.0, -time * 54.0, PAL_SHESASA.ember, PAL_SHESASA.main)
+	_border(x0, bot_y - 1.0, x1 - x0, 4.0, PAL_SHESASA)
+	var fsc := 0.40 + flare * 0.08
+	var grip := 0.78 + flare * 0.22
+	for u in units:
+		var r := _scale_rect(_unit_rect(u))
+		if r.size == Vector2.ZERO:
+			continue
+		var cx := r.get_center().x
+		_soul_hand(Vector2(cx - 26.0, bot_y), 1.0, fsc, 1.0, grip)
+		_soul_hand(Vector2(cx + 26.0, bot_y), -1.0, fsc, 1.0, grip)
+	_draw_shesasa_embers(x0, x1, bot_y, 32.0 + flare * 24.0, 9)
+
+
+func _draw_shesasa_card(unit: BattleUnit, box: Rect2, lake_rise: float, hand_reach: float, grip: float, settle: float, unfold: float, flare: float, flare_cast: float = 0.0) -> void:
+	_cartouche(box, unfold, PAL_SHESASA, true, 0.02)
+	if lake_rise <= 0.05:
+		return
+	var x0 := box.position.x + 2.0
+	var x1 := box.end.x - 2.0
+	var bot_y := box.end.y - lerpf(4.0, 1.0, settle)
+	var phase_off := float(abs(unit.id.hash() % 11))
+	var fh1 := lerpf((16.0 + flare_cast * 16.0) * lake_rise, 7.0 + flare * 5.0, settle)
+	var fh2 := lerpf((11.0 + flare_cast * 10.0) * lake_rise, 4.8 + flare * 3.5, settle)
+	_flame_band(x0, x1, bot_y - 1.0, fh1, lerpf(16.0, 12.0, settle), time * 44.0 + phase_off, PAL_SHESASA.main, PAL_SHESASA.light)
+	_flame_band(x0, x1, bot_y, fh2, lerpf(14.0, 10.0, settle), -(time * 52.0 + phase_off), PAL_SHESASA.ember, PAL_SHESASA.main)
+	var h_out := lerpf(0.56, 0.24 + flare * 0.06, settle)
+	var h_in := lerpf(0.62, 0.22 + flare * 0.06, settle)
+	var cx := box.get_center().x
+	_soul_hand(Vector2(lerpf(box.position.x + 28.0, box.position.x + 8.0, settle), bot_y), 1.0, h_out, hand_reach, grip)
+	_soul_hand(Vector2(lerpf(cx - 32.0, box.position.x + box.size.x * 0.38, settle), bot_y), 1.0, h_in, hand_reach, grip)
+	_soul_hand(Vector2(lerpf(cx + 32.0, box.position.x + box.size.x * 0.72, settle), bot_y), -1.0, h_in, hand_reach, grip)
+	_soul_hand(Vector2(lerpf(box.end.x - 28.0, box.end.x - 8.0, settle), bot_y), -1.0, h_out, hand_reach, grip)
+	_draw_shesasa_embers(x0, x1, bot_y, lerpf(box.size.y - 14.0, 14.0 + flare * 10.0, settle), 4)
+
+
+func _draw_shesasa_embers(x0: float, x1: float, bot_y: float, max_rise: float, count: int) -> void:
+	_use(Transform2D.IDENTITY)
+	for i in count:
+		var fi := float(i)
+		var spd := 0.75 + _hash(fi * 11.0) * 0.55
+		var u := fposmod(time * spd + _hash(fi * 23.0), 1.0)
+		var ex := x0 + 10.0 + _hash(fi * 17.0) * maxf(8.0, x1 - x0 - 20.0) + sin(time * 8.0 + fi) * 4.0
+		var ey := bot_y - 5.0 - u * max_rise
+		var sz := (2.6 if max_rise < 40.0 else 3.6) if i % 3 == 0 else 2.2
+		_c.draw_rect(Rect2(ex - sz * 0.5 - 1.0, ey - sz * 0.5 - 1.0, sz + 2.0, sz + 2.0), INK)
+		_c.draw_rect(Rect2(ex - sz * 0.5, ey - sz * 0.5, sz, sz), PAL_SHESASA.light if i % 2 == 0 else PAL_SHESASA.accent)
+
+
+# ------------------------------------------------------------------ D-142: METUT IGUEP (Nuvem Mural Egípcia 𓇲 igp)
+
+func _egypt_cloud(cx: float, cy: float, sc: float, bob: float, body_col: Color, belly_col: Color, hi_col: Color) -> void:
+	if sc <= 0.04:
+		return
+	var xf := Transform2D(0.0, Vector2(cx, cy)) * Transform2D.IDENTITY.scaled(Vector2(sc, sc))
+	var lw := maxf(1.6, 1.5 / maxf(0.28, sc))
+	_use(xf)
+	var outer := _pts([
+		[-74, 14], [-78, 8], [-70, 0], [-56, -4],
+		[-48, -14 + bob], [-30, -14 + bob],
+		[-22, -26 - bob], [22, -26 - bob],
+		[30, -14 + bob], [48, -14 + bob],
+		[56, -4], [70, 0], [78, 8], [74, 14],
+	])
+	_poly(outer, body_col, INK, lw)
+	_poly(_pts([[-72, 13], [-75, 8], [-64, 3], [64, 3], [75, 8], [72, 13]]), belly_col, INK, lw * 0.72)
+	_line(_pts([[-70, 12], [70, 12]]), PAL_METUT.dark, maxf(1.6, 1.4 / maxf(0.32, sc)))
+	_line(_pts([[-46, -11 + bob], [-31, -11 + bob], [-21, -22 - bob], [21, -22 - bob], [31, -11 + bob], [46, -11 + bob]]),
+		hi_col, maxf(2.0, 1.7 / maxf(0.32, sc)))
+	# Risco 2 da D-142: abaixo de 0.38x desenhar forma limpa sem volutas de 1 px.
+	if sc >= 0.38:
+		var clw := maxf(1.4, 1.2 / maxf(0.35, sc))
+		for s: float in [-1.0, 1.0]:
+			_line(_pts([[s * 14, -6], [s * 24, -12], [s * 34, -6], [s * 28, 0], [s * 20, -2]]), INK, clw)
+			_line(_pts([[s * 44, -2], [s * 54, -5], [s * 60, 0]]), hi_col, clw * 0.85)
+		_poly(_pts([[0, -17 - bob], [7, -11 - bob], [0, -5 - bob], [-7, -11 - bob]]), PAL_METUT.dark, hi_col, clw * 0.8)
+	_poly(_pts([[0, -14 - bob], [3, -11 - bob], [0, -8 - bob], [-3, -11 - bob]]), PAL_METUT.accent, null, 0.0)
+	_use(Transform2D.IDENTITY)
+
+
+func _egypt_wisp(cx: float, cy: float, sc: float, bob: float) -> void:
+	if sc <= 0.04:
+		return
+	var xf := Transform2D(0.0, Vector2(cx, cy)) * Transform2D.IDENTITY.scaled(Vector2(sc, sc))
+	var lw := maxf(1.5, 1.4 / maxf(0.30, sc))
+	_use(xf)
+	_poly(_pts([
+		[-32, 8], [-35, 3], [-26, -3], [-16, -3],
+		[-10, -12 + bob], [10, -12 + bob], [16, -3], [26, -3], [35, 3], [32, 8],
+	]), PAL_METUT.wisp, INK, lw)
+	_poly(_pts([[-30, 7], [-31, 3], [31, 3], [30, 7]]), PAL_METUT.main, INK, lw * 0.65)
+	_line(_pts([[-10, -9 + bob], [10, -9 + bob]]), PAL_METUT.light, maxf(1.6, 1.4 / maxf(0.35, sc)))
+	_use(Transform2D.IDENTITY)
+
+
+func _zigzag_rain(x: float, y0: float, length: float, phase: float) -> void:
+	if length < 5.0:
+		return
+	var pts := PackedVector2Array()
+	var yy := 0.0
+	var idx := 0
+	while yy <= length:
+		pts.append(Vector2(x + sin(float(idx) * PI + phase) * 2.2, y0 + yy))
+		idx += 1
+		yy += 6.0
+	_use(Transform2D.IDENTITY)
+	_line(pts, INK, 2.6)
+	_line(pts, PAL_METUT.light, 1.2)
+
+
+func _venom_drop(x: float, y: float, sz: float) -> void:
+	_use(Transform2D.IDENTITY)
+	_poly(_pts([
+		[x, y - sz * 1.45], [x + sz * 0.72, y + sz * 0.15], [x + sz * 0.45, y + sz * 0.88],
+		[x, y + sz * 1.15], [x - sz * 0.45, y + sz * 0.88], [x - sz * 0.72, y + sz * 0.15],
+	]), PAL_METUT.main, INK, 1.3)
+	_line(_pts([[x, y - sz * 0.85], [x, y + sz * 0.55]]), PAL_METUT.light, 1.1)
+	_c.draw_rect(Rect2(x - 1.3, y + sz * 0.35, 2.6, 2.2), PAL_METUT.accent)
+
+
+func _oct_vapor_pop(cx: float, cy: float, bt: float, sc: float) -> void:
+	_use(Transform2D.IDENTITY)
+	if bt < 0.50:
+		var r := (2.5 + bt * 7.5) * sc
+		var oct := PackedVector2Array()
+		for k in 8:
+			var a := float(k) / 8.0 * TAU + PI / 8.0
+			oct.append(Vector2(cx + cos(a) * r, cy + sin(a) * r))
+		_poly(oct, PAL_METUT.main, INK, 1.2)
+		_c.draw_rect(Rect2(cx - 1.2, cy - 1.2, 2.4, 2.4), PAL_METUT.light)
+	elif bt < 0.72:
+		var bp := (bt - 0.50) / 0.22
+		var r0 := (3.0 + bp * 4.0) * sc
+		var r1 := (7.0 + bp * 6.0) * sc
+		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			_line(PackedVector2Array([Vector2(cx, cy) + d * r0, Vector2(cx, cy) + d * r1]), PAL_METUT.light, 1.3)
+
+
+func _venom_splash(cx: float, cy: float, p: float) -> void:
+	var r0 := 2.5 + p * 7.0
+	var r1 := 7.0 + p * 10.0
+	_use(Transform2D.IDENTITY)
+	for d: Vector2 in [Vector2(-0.9, -0.5), Vector2(0, -1), Vector2(0.9, -0.5)]:
+		var a: Vector2 = Vector2(cx, cy) + d * r0
+		var b: Vector2 = Vector2(cx, cy) + d * r1
+		_line(PackedVector2Array([a, b]), INK, 2.4)
+		_line(PackedVector2Array([a, b]), PAL_METUT.light, 1.2)
+
+
+func _metut_state(t: float) -> Dictionary:
+	var settle := clampf((t - METUT_SETTLE_START) / (METUT_SETTLE_END - METUT_SETTLE_START), 0.0, 1.0)
+	return {
+		"settle": settle,
+		"unfold": 1.0 - settle if t >= METUT_SETTLE_START else clampf(t / 0.24, 0.0, 1.0),
+		"cloud_form": clampf(t / 0.64, 0.0, 1.0),
+	}
+
+
+func _draw_metut_foe_back(e: Dictionary, t: float) -> void:
+	var units: Array = e.get("units", [e.unit])
+	var box := _foe_all_box(units)
+	var st := _metut_state(t)
+	var settle := float(st.settle)
+	_cartouche(box, float(st.unfold), PAL_METUT, false)
+	var back_sc := float(st.cloud_form) * (1.0 - settle)
+	if back_sc > 0.06:
+		for idx in units.size():
+			var r := _scale_rect(_unit_rect(units[idx] as BattleUnit))
+			if r.size == Vector2.ZERO:
+				continue
+			var drift := sin(t * 1.8 + float(idx) * 1.5) * 9.0
+			_egypt_cloud(r.get_center().x + drift, r.get_center().y - 24.0, back_sc * 1.05, sin(t * 6.0 + float(idx)) * 1.5, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.main)
+
+
+func _compose_metut_iguep(ops: Array, e: Dictionary, t: float) -> void:
+	var units: Array = e.get("units", [e.unit])
+	var is_ally := (e.unit as BattleUnit).is_player
+	var st := _metut_state(t)
+	var settle := float(st.settle)
+	var cloud_form := float(st.cloud_form)
+	if is_ally:
+		for u in units:
+			var hu := u as BattleUnit
+			if hu == null or not hu.is_alive():
+				continue
+			var card := _card_shake_box(hu)
+			if card.size != Vector2.ZERO:
+				ops.append([card, func() -> void:
+					_cartouche(card, float(st.unfold), PAL_METUT, true)
+					_draw_metut_card(hu, card, cloud_form, settle)
+				])
+		return
+	ops.append([null, func() -> void:
+		if cloud_form <= 0.05:
+			return
+		for idx in units.size():
+			var u := units[idx] as BattleUnit
+			var r := _scale_rect(_unit_rect(u))
+			if r.size == Vector2.ZERO:
+				continue
+			var drift_top := -sin(t * 2.0 + float(idx) * 1.7) * lerpf(7.0, 4.0, settle)
+			var c_sc := cloud_form * lerpf(0.94, 0.48, settle)
+			var c_y := lerpf(r.position.y - 20.0, r.position.y - 34.0, settle)
+			var bob := sin(t * 6.0 + float(idx)) * 1.4
+			_egypt_cloud(r.get_center().x + drift_top, c_y, c_sc, bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
+			var d_low := sin(t * 2.4 + float(idx) * 2.0) * lerpf(10.0, 5.0, settle)
+			_egypt_wisp(r.get_center().x - 34.0 + d_low, r.end.y - 8.0, cloud_form * lerpf(0.88, 0.46, settle), bob * 0.7)
+			if 1.0 - settle > 0.08:
+				_egypt_wisp(r.get_center().x + 34.0 - d_low, r.end.y - 8.0, cloud_form * (1.0 - settle) * 0.82, -bob * 0.7)
+			var bt := fposmod(t + float(idx) * 0.37, 0.90)
+			_oct_vapor_pop(r.get_center().x + (-28.0 if idx % 2 == 0 else 28.0), c_y - 4.0 - bt * 14.0, bt, lerpf(0.95, 0.65, settle))
+	])
+
+
+func _draw_metut_foe_persist(unit: BattleUnit, r: Rect2) -> void:
+	var idx := float(abs(unit.id.hash() % 7))
+	var drift_top := -sin(time * 2.0 + idx * 1.7) * 4.0
+	var c_y := r.position.y - 34.0
+	var bob := sin(time * 6.0 + idx) * 1.3
+	var rain_age := time - float(_metut_rain_at.get(unit.id, -10.0))
+	var squeeze := 0.93 if rain_age >= 0.0 and rain_age < 0.26 else 1.0
+	var c_sc := 0.48 * squeeze
+	var cy_eff := c_y + (1.0 - squeeze) * 12.0
+	if rain_age >= 0.0 and rain_age < 1.15:
+		var base_under := cy_eff + 13.0 * c_sc
+		var drop_h := maxf(40.0, r.end.y - 10.0 - base_under)
+		for d in 4:
+			var delay := float(d % 2) * 0.09
+			var u := (rain_age - delay) / 0.56
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var dx := r.get_center().x + (float(d) - 1.5) * 16.0
+			var dy := base_under + u * drop_h
+			_zigzag_rain(dx, base_under, minf(24.0, dy - base_under), time * 14.0 + float(d))
+			_venom_drop(dx, dy, 3.8)
+			if u > 0.80:
+				_venom_splash(dx, r.end.y - 6.0, (u - 0.80) / 0.20)
+	_egypt_cloud(r.get_center().x + drift_top, cy_eff, c_sc, bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
+	var d_low := sin(time * 2.4 + idx * 2.0) * 5.0
+	_egypt_wisp(r.get_center().x - 34.0 + d_low, r.end.y - 6.0, 0.46, bob * 0.7)
+	var bt := fposmod(time + idx * 0.37, 0.90)
+	_oct_vapor_pop(r.get_center().x + 26.0, cy_eff - 4.0 - bt * 14.0, bt, 0.65)
+
+
+func _draw_metut_card(unit: BattleUnit, box: Rect2, cloud_form: float, settle: float) -> void:
+	if cloud_form <= 0.05:
+		return
+	var idx := float(abs(unit.id.hash() % 7))
+	var top_y := box.position.y + lerpf(4.0, 1.0, settle)
+	var bot_y := box.end.y - lerpf(4.0, 2.0, settle)
+	var drift := sin(time * 2.2 + idx * 1.5) * lerpf(5.0, 3.0, settle)
+	var bob := sin(time * 6.0 + idx) * 1.0
+	var target_cx := box.end.x - 16.0
+	var main_cx := lerpf(box.get_center().x, target_cx, settle) + drift * 0.15
+	var main_cy := lerpf(top_y + 16.0, box.position.y + 30.0, settle)
+	var compact_sc := 0.16
+	var rain_age := time - float(_metut_rain_at.get(unit.id, -10.0))
+	var squeeze := 0.93 if rain_age >= 0.0 and rain_age < 0.26 else 1.0
+	if rain_age >= 0.0 and rain_age < 1.05:
+		for d in 4:
+			var delay := float(d % 2) * 0.08
+			var u := (rain_age - delay) / 0.48
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var dx := lerpf(box.position.x + 36.0 + (float(d) / 3.0) * (box.size.x - 72.0), main_cx - 5.25 + float(d) * 3.5, settle)
+			var rain_top := lerpf(top_y + 12.0, main_cy + 4.0, settle)
+			var dy := rain_top + u * maxf(8.0, bot_y - rain_top - 1.0)
+			_zigzag_rain(dx, rain_top, minf(10.0, dy - rain_top), time * 14.0 + float(d))
+			_venom_drop(dx, dy, 2.0)
+	if 1.0 - settle > 0.06:
+		var fsc := cloud_form * (1.0 - settle) * 0.44
+		_egypt_cloud(box.position.x + 48.0 - drift * 0.5, top_y + 16.0, fsc, bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
+		_egypt_cloud(box.end.x - 48.0 + drift * 0.5, top_y + 16.0, fsc, -bob, PAL_METUT.mist, PAL_METUT.dark, PAL_METUT.wisp)
+	_egypt_cloud(main_cx, main_cy, cloud_form * squeeze * lerpf(0.60, compact_sc, settle), bob, PAL_METUT.main, PAL_METUT.mist, PAL_METUT.light)
+	if 1.0 - settle > 0.06:
+		_egypt_wisp(box.position.x + 28.0 - drift * 0.5, bot_y - 5.0, cloud_form * (1.0 - settle) * 0.60, bob * 0.6)
+	_egypt_wisp(box.end.x - 16.0 + drift * 0.15, lerpf(bot_y - 5.0, bot_y - 2.0, settle), cloud_form * lerpf(0.60, 0.20, settle), -bob * 0.6)
 
 

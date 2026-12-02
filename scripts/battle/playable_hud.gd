@@ -2416,6 +2416,19 @@ func _draw_status_glyph(id: String, box: Rect2) -> void:
 					c + Vector2(-0.4, 1.4), c + Vector2(-2.2, 3.4), c + Vector2(-1.8, 1.4), c + Vector2(-3.2, 1.4), c + Vector2(-3.2, -3.0)]), ink, 0.8)
 			draw_line(c + Vector2(-1.4, -2.0), c + Vector2(1.4, 0.4), ink, 0.8)
 			draw_line(c + Vector2(1.4, -2.0), c + Vector2(-1.4, 0.4), ink, 0.8)
+		"drowsy":  # olho fechado sonolento (D-142 Seshen)
+			draw_polyline(PackedVector2Array([c + Vector2(-3.2, -0.4), c + Vector2(-1.0, 1.2), c + Vector2(1.2, 1.2), c + Vector2(3.2, -0.2)]), ink, 1.0)
+			draw_line(c + Vector2(2.6, 0.4), c + Vector2(4.0, 1.0), ink, 0.9)
+		"seshen_cut":  # MAK/MEF -10 (D-142 Seshen)
+			draw_line(Vector2(c.x + 0.4, box.position.y + 1.4), Vector2(c.x + 0.4, box.end.y - 1.4), ink, 0.95)
+			draw_line(Vector2(box.position.x + 1.8, c.y), Vector2(box.end.x - 1.0, c.y), ink, 0.95)
+			_draw_glyph_arrow(box, false)
+		"shesasa_bound":  # mãos/grilhão de Shesasa (D-142)
+			draw_rect(Rect2(c.x - 2.6, c.y - 2.2, 5.2, 4.4), ink, false, 0.95)
+			draw_line(Vector2(c.x - 3.2, c.y), Vector2(c.x + 3.2, c.y), ink, 1.0)
+		"venom_cloud":  # nuvem egípcia chapada (D-142 Metut iguep)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-3.4, 2.0), c + Vector2(-3.0, -0.5),
+					c + Vector2(-1.2, -2.4), c + Vector2(1.2, -2.4), c + Vector2(3.0, -0.5), c + Vector2(3.4, 2.0)]), ink)
 		"venom":  # gota
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3.8), c + Vector2(2.4, 0.6), c + Vector2(1.7, 2.6),
 					c + Vector2(0, 3.4), c + Vector2(-1.7, 2.6), c + Vector2(-2.4, 0.6)]), ink)
@@ -2804,7 +2817,9 @@ func _input(event: InputEvent) -> void:
 			for i in players.size():
 				var next := (actor + i + 1) % players.size()
 				# D-111: skip heroes that cannot react (a Survival ally in AUTO never reacts).
-				if players[next].is_alive() and players[next].acts_available > 0 						and battle.eligible_reactors().has(players[next]):
+				if players[next].is_alive() and players[next].acts_available > 0 \
+						and not (players[next] == battle.reaction_defender and players[next].is_drowsy()) \
+						and battle.eligible_reactors().has(players[next]):
 					battle.select_reactor(next)
 					break
 		elif mode == "command" and event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:

@@ -21,7 +21,7 @@ const BLIND_ROUNDS := 2          # SANVERIM: until the end of the next round
 const MAGEN_ROUNDS := 2          # D-112 MAGEN: +1 physical DEF stage until the end of the next round
 const ZOHAR_ROUNDS := 2          # D-112 ZOHAR: wider POINT zone until the end of the next round
 ## Negative statuses cleared by Tahorah (D-112). Positive buffs (taunt, zohar, etc.) are preserved.
-const NEGATIVE_STATUSES: Array[StringName] = [&"blind", &"chill", &"weaken", &"mark", &"snare", &"break", &"sleep", &"slow", &"chaki", &"paralyzed", &"trapped", &"weaken_mef", &"weaken_mak", &"mark_of_sun", &"silence"]
+const NEGATIVE_STATUSES: Array[StringName] = [&"blind", &"chill", &"weaken", &"mark", &"snare", &"break", &"sleep", &"slow", &"chaki", &"paralyzed", &"trapped", &"weaken_mef", &"weaken_mak", &"mark_of_sun", &"silence", &"drowsy", &"shesasa_bound"]
 ## D-131: MARK OF SUN defaults.
 const SUN_MARK_HITS := 3
 const SUN_MARK_ROUNDS := 2
@@ -224,6 +224,9 @@ static func cleanse_all(unit: BattleUnit) -> int:
 	if unit.venom_stacks > 0:
 		removed += 1
 		unit.venom_stacks = 0  # D-141: VENO sai com limpeza
+	if not unit.venom_clouds.is_empty():
+		removed += unit.venom_clouds.size()
+		unit.venom_clouds.clear()  # D-142 Metut iguep: Tahorah/cleanse remove as nuvens ativas
 	unit.burns.clear()
 	unit.burn_power = 0
 	unit.bleeds.clear()
@@ -233,9 +236,10 @@ static func cleanse_all(unit: BattleUnit) -> int:
 			removed += 1
 	unit.paralyzed_acts = 0
 	unit.trapped_actions = 0
-	# D-131: WEAKEN / WEAKENEN / MARK OF SUN are dispelled whole (their accumulators go with the status).
+	# D-131 / D-142: WEAKEN / WEAKENEN / MARK OF SUN / SESHEN are dispelled whole.
 	unit.weaken_mef_penalty = 0
 	unit.weaken_mak_penalty = 0
+	unit.seshen_magi_penalty = 0
 	unit.sun_mark_hits = 0
 	unit.sun_mark_rounds = 0
 	return removed

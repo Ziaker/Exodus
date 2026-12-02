@@ -199,15 +199,15 @@ func _test_sturdy_debilitating_and_aegis_priority() -> void:
 	b._skill_hit_fx(foe0, hero, &"fang_sting", 0, false, R.POINT, R.MISS, false)
 	check(hero.bleeds.size() == 1, "After STURDY broke, next BLEED lands normally")
 
-	# Also blocks Weaken / Mark of Sun / Trap / Burn / Sleep
-	for case_skill in [&"weaken", &"mark_of_sun", &"umbral_gaze", &"ignoma", &"pixie_dust"]:
+	# Also blocks Weaken / Mark of Sun / Trap / Burn / Drowsy (Seshen) / Bound (Shesasa)
+	for case_skill in [&"weaken", &"mark_of_sun", &"umbral_gaze", &"ignoma", &"seshen", &"shesasa"]:
 		reset()
 		hero.apply_sturdy(0, 1, false)
 		var magic := bool(SkillBook.def(case_skill).get("magic", false)) or String(SkillBook.def(case_skill).kind) == "magic"
 		b._skill_hit_fx(foe0, hero, case_skill, 0, false, R.POINT, R.MISS, magic)
 		check(not hero.has_status(&"sturdy"), "STURDY consumed blocking %s" % case_skill)
 		check(hero.weaken_mef_penalty == 0 and hero.sun_mark_hits == 0 and hero.trapped_actions == 0
-			and hero.burns.is_empty() and not hero.has_status(&"sleep"),
+			and hero.burns.is_empty() and not hero.is_drowsy() and not hero.is_shesasa_bound(),
 			"STURDY completely blocked debilitating effect of %s" % case_skill)
 
 	# Priority: AEGIS IRIS / Haganah absorbs FIRST, preserving STURDY!

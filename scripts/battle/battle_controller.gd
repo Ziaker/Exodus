@@ -467,11 +467,14 @@ func _apply_strike(attacker: BattleUnit, defender: BattleUnit, power: int,
 		return -1
 	# No contact: skip damage, crit and SP rolls entirely. This also
 	# avoids consuming random numbers for an outcome already determined.
-	var contact := BattleMath.has_contact(attack_timing, defense_timing)
+	var eff_def := defense_timing
+	if (bool(_hit_mods.get("undodgeable", false)) or defender.is_shesasa_bound()) and eff_def == BattleMath.RhythmResult.POINT:
+		eff_def = BattleMath.RhythmResult.BEAM
+	var contact := BattleMath.has_contact(attack_timing, eff_def)
 	if not contact:
 		_append_log("%s -> %s: 0 dmg (rhythm %s, def %s, NO CONTACT)" % [
 			attacker.display_name, defender.display_name,
-			_rhythm_name(attack_timing), _rhythm_name(defense_timing)])
+			_rhythm_name(attack_timing), _rhythm_name(eff_def)])
 		_flash_feedback("DODGE")  # D-109: só o centro da defesa evita contato
 		return -1
 
@@ -495,7 +498,7 @@ func _apply_strike(attacker: BattleUnit, defender: BattleUnit, power: int,
 			bool(_hit_mods.get("untyped", false)), bool(_hit_mods.get("flat_power", false)))
 
 	# D-109: the attack mark scales the hit (white 50%, grey 80%, yellow 100%; side defence halves).
-	var amount := BattleMath.scaled_damage(int(result.amount), attack_timing, defense_timing)
+	var amount := BattleMath.scaled_damage(int(result.amount), attack_timing, eff_def)
 	# D-106: CHILL / WEAKEN on the attacker, MARK on the defender, the skill's own multiplier.
 	amount = int(round(float(amount) * SkillFx.out_mult(attacker) * float(_hit_mods.get("mult", 1.0)) * SkillFx.in_mult(defender)))
 	if bool(_hit_mods.get("no_damage", false)):
@@ -508,19 +511,21 @@ func _apply_strike(attacker: BattleUnit, defender: BattleUnit, power: int,
 		attacker.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	if is_reaction:
 		attacker.add_sp(BattleMath.SP_GAIN_PER_EVENT)
+	if defender.is_drowsy() and not bool(_hit_mods.get("keep_drowsy", false)):
+		defender.remove_status(&"drowsy")
 
 	var outcome := "FULL"
-	if defense_timing == BattleMath.RhythmResult.BEAM:
+	if eff_def == BattleMath.RhythmResult.BEAM:
 		outcome = "BLOCK"
 	elif attack_timing != BattleMath.RhythmResult.POINT:
-		outcome = "HIT %d%%" % int(round(BattleMath.strike_multiplier(attack_timing, defense_timing) * 100.0))
+		outcome = "HIT %d%%" % int(round(BattleMath.strike_multiplier(attack_timing, eff_def) * 100.0))
 	if bool(result.crit):
 		outcome += " CRITICAL"
 	_flash_feedback(outcome)
 
 	_append_log("%s -> %s: %d dmg (%s, rhythm %s, def %s, crit %s, SP roll %+d)" % [
 		attacker.display_name, defender.display_name, applied, outcome,
-		_rhythm_name(attack_timing), _rhythm_name(defense_timing),
+		_rhythm_name(attack_timing), _rhythm_name(eff_def),
 		"YES" if bool(result.crit) else "no",
 		int(result.sp_roll)])
 	return applied

@@ -99,9 +99,10 @@ static func is_human_id(id: String) -> bool:
 static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0) -> Dictionary:
 	var def := SurvivalData.demon_by_id(id)
 	var human := is_human_id(id)
+	var uses_en := bool(def.get("uses_en", false))
 	var skills: Array = []
 	var spells: Array = []
-	if human:
+	if human and not uses_en:
 		var picks := human_prayers(_rng(seed, absi(uid.hash()) + 77))
 		for p in picks:
 			if PrayerBook.is_book_spell(StringName(p)):
@@ -110,14 +111,17 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 				skills.append(p)
 	else:
 		for sk in def.get("skills", []):
-			skills.append(String(sk))
+			var migrated := String(SkillBook.migrate_id(StringName(sk)))
+			if not migrated.is_empty() and not skills.has(migrated):
+				skills.append(migrated)
 	return {
 		"uid": uid,
 		"kind": "human" if human else "demon",
+		"uses_en": uses_en,
 		"id": id,
 		"name": String(def.get("name", id)),
-		# D-195: o aliado humano é o mesmo cultista visto no mapa.
-		"picture": SurvivalData.cultist_picture(seed, id) if human else String(def.get("picture", "")),
+		# D-195: o aliado humano de prece usa cultista; humanos de EN usam sua arte de battler.
+		"picture": SurvivalData.cultist_picture(seed, id) if (human and not uses_en) else String(def.get("picture", "")),
 		"stats": stats.duplicate(),
 		"skills": skills,
 		"spells": spells,
@@ -204,13 +208,14 @@ static func member_stats(m: Dictionary, fallen_sp: int) -> UnitStats:
 		s = to_stats(m.get("stats", {}))
 	s.es_bearer = String(m.get("kind", "")) == "anubis"
 	SurvivalRelics.apply_all(s, m.get("relics", []))
-	if String(m.get("kind", "")) in ["yoch", "human"]:
+	if String(m.get("kind", "")) == "yoch" or (String(m.get("kind", "")) == "human" and not bool(m.get("uses_en", false))):
 		s.max_en = 0
 	return s
 
 
 static func prays(m: Dictionary) -> bool:
-	return String(m.get("kind", "")) in ["yoch", "human"]
+	var k := String(m.get("kind", ""))
+	return k == "yoch" or (k == "human" and not bool(m.get("uses_en", false)))
 
 
 # ------------------------------------------------------------------ mapa
