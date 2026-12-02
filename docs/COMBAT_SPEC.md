@@ -1660,6 +1660,26 @@ Número de decisão ainda não atribuído no `DECISIONS.md`.
     garra do ATTACK). Um Ra'am que erra (MISS/desvio) não toca o trovão. **PENDENTE (decisão do criador):** magia cujo alvo cai antes de resolver
     (hoje: sem efeito, ato gasto, PP voltam).
 
+
+### D-226 — Encontro de Anpu, cópia de `Ra'am` e recompensa permanente — **DESIGN CONFIRMADO; NÃO IMPLEMENTADO NA CAMPANHA**
+
+**Condição de cena:** no primeiro combate de Anpu contra Deviron e Yoch, conjurar **uma prece qualquer antes de `Ra'am`**, nessa ordem, aciona uma observação de Anpu sobre a origem incomum da magia de Yoch. **`Ra'am` conserva sua ficha existente** (`3 PP` base, valor nominal de dano `10`, com MAK/PP extra/MEF etc. no cálculo normal) e sua regra de **não funcionar contra anjos**; Anpu é um Daema de animal e não foi definido como anjo. **Gatilho não implementado** e condições de acerto/interrupção/cooldown pendentes.
+
+**Nova magia exclusiva de Anpu: `Heka Ra'am`**
+- **Conceito:** cópia perfeita de `Ra'am` a partir de conjuração vista em Yoch, tratada como **versão ZAHAV de `Ra'am`**. Anpu solicita que Yoch a conjure novamente e, ao presenciar o efeito, reconhece que um humano está gerando magia por vontade própria.
+- **Custo e alvos aprovados:** **`4 ACT / 35 EN / 1 alvo inimigo`**.
+- **Potência aprovada:** **`8 ×` o dano-base de `Ra'am` sem os modificadores de `Ra'am`**. **Base nominal pura `10` => `8 × 10 = 80`**, sem adicionar `MAK`, `PP extra`, rolagem de `SP`, crítico, variação ou outros bônus de `Ra'am` ao **valor base**. O tratamento de `MEF`/defesa do alvo, fases de acerto/reação, arredondamento e dano final ainda necessita de contrato; não reinterpretar `80` como dano líquido garantido em todos os alvos.
+- **Visual:** **magia egípcia, não hebraica**, em estilo 2D chapado e animação fluida conforme as leis vigentes D-140/D-221; **sem letras hebraicas**. VFX específico, ícones e timing ainda não foram definidos.
+- **Resultado da provação narrada:** o `Heka Ra'am` de Anpu deve **deixar Yoch com `1 HP`**, não matá-lo, no evento narrativo definido. A implementação precisa definir como garantir esse resultado respeitando o estado de HP/ES, reações, impactos e eventuais danos simultâneos; nenhuma solução por `clamp`, imunidade, cutscene ou flag foi aprovada.
+- **Aprendizado condicional:** **Anpu aprende e conserva `Heka Ra'am` em seu kit somente se a interação específica no combate ocorrer.** Sem ela, a nova magia não deve ser concedida automaticamente. Persistência, local do desbloqueio, integração com a futura entrada de Anpu no grupo e identidade de save ficam pendentes.
+- **Diferença para ZAHAV comum:** a D-118 define acionamento por `A`, `20 SP`, +2 estágios e +20% chance. **D-226 fornece 4 ACT/35 EN e dano ×8 para esta versão**, mas **não esclarece** se há cobrança adicional de `20 SP`, se bônus genéricos se acumulam ou se a evolução é escolhida como skill independente. **Não somar custos/boosts nem torná-la elegível a todos os usuários sem confirmação.**
+
+**Item consumível sem nome deixado por Anpu após o evento:** concede **permanentemente `+5 MAK`, `+5 MEF` e `+20 EN base` ao usuário quando consumido**. No caso de **Yoch**, **os 20 pontos de EN são latentes** até o acesso explícito a EN própria; não devem aparecer no HUD nem substituir seus PP anteriormente. Ao acessar EN, essa reserva permanente deve compor sua EN base. Não definir agora aumento imediato de EN atual, SP, limites de progressão, inventário/salvamento nem momento de desbloqueio. Os bônus de MAK/MEF não dependem do acesso à EN.
+
+**Aparição posterior de Gabriel:** depois do confronto com o quarto anjo, Gabriel encontra Yoch à saída do templo e conjura **`Tzaraat Esh`** contra seu braço. D-147 usa a grafia **`Tzara Esh`** para o episódio; a nomeação definitiva é pendente. A ordem precisa entre esse momento e a segunda demonstração a Anpu também é pendente. **Não identificar o quarto anjo como Gabriel por inferência.** Ver `docs/GDD.md` §15.8.
+
+---
+
 ## Raças — D-048; DESIGN, NÃO IMPLEMENTADO
 - Em **Maesto**: humanos, animais, monstros e demônios (lista anterior D-048, não exaustiva); Daema é outra raça, distinta da raça demônio (D-128). Na época de EXODUS, animais ainda não estão presentes (D-126, GDD §15). No jogo, também a
   "raça" mecânica **Mazik** (inimigos mais genéricos).
