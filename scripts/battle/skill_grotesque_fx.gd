@@ -98,6 +98,24 @@ var _back_layer: Node2D
 ## Sprites do warp dos inimigos: ficam na camada MAIS BAIXA do motor (z 47), atrás de qualquer efeito (regra do criador:
 ## nenhum efeito aparece atrás da figura).
 var _warp_layer: Node2D
+## Camadas recortadas fora do Battle Log (tira superior + tira inferior) para projéteis que cruzam a tela.
+class ClipLayer extends Control:
+	var fx: Node2D
+	func _draw() -> void:
+		if fx == null:
+			return
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / fx.DESIGN_SCALE)
+		for e in fx._effects:
+			var cd: Callable = e.get("clipped_draw", Callable())
+			if cd.is_valid():
+				cd.call(fx, fx.time - float(e.at), self)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+var _top_clip: Control
+var _top_layer: ClipLayer
+var _bot_clip: Control
+var _bot_layer: ClipLayer
 var _shake_until := -1.0
 var _shake_px := 0.0
 var _shaking := false
@@ -125,6 +143,39 @@ func _ready() -> void:
 	_veil.visible = false
 	_fields_layer.add_child(_veil)
 	_place_veil()
+	_top_clip = Control.new()
+	_top_clip.clip_contents = true
+	_top_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_layer = ClipLayer.new()
+	_top_layer.fx = self
+	_top_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_clip.add_child(_top_layer)
+	add_child(_top_clip)
+	_bot_clip = Control.new()
+	_bot_clip.clip_contents = true
+	_bot_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bot_layer = ClipLayer.new()
+	_bot_layer.fx = self
+	_bot_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bot_clip.add_child(_bot_layer)
+	add_child(_bot_clip)
+	_place_clips()
+
+
+func _place_clips() -> void:
+	if _top_clip == null or _bot_clip == null:
+		return
+	var log_top: float = hud.BATTLE_LOG_RECT.position.y if hud != null else 300.0
+	var log_bot: float = hud.BATTLE_LOG_RECT.end.y if hud != null else (300.0 + 176.0 / 3.0)
+	var scr: Vector2 = hud.SCREEN if hud != null else Vector2(544.0, 416.0)
+	_top_clip.position = Vector2.ZERO
+	_top_clip.size = Vector2(scr.x, maxf(0.0, log_top))
+	_top_layer.position = Vector2.ZERO
+	_top_layer.size = scr
+	_bot_clip.position = Vector2(0.0, log_bot)
+	_bot_clip.size = Vector2(scr.x, maxf(0.0, scr.y - log_bot))
+	_bot_layer.position = -_bot_clip.position
+	_bot_layer.size = scr
 
 
 func _exit_tree() -> void:
@@ -448,8 +499,10 @@ func _warp_step() -> void:
 
 ## Registra um efeito desenhado: `drawer.call(self, age)` roda em _draw (já no espaço de design) até `dur`.
 ## `updater.call(self, age)` roda todo quadro (campos, véu, warps); `on_end.call(self)` ao terminar; `back` desenha atrás do Moiré.
-func add_effect(dur: float, drawer: Callable, updater: Callable = Callable(), on_end: Callable = Callable(), back: Callable = Callable()) -> float:
-	_effects.append({"at": time, "dur": dur, "draw": drawer, "update": updater, "end": on_end, "back": back})
+func add_effect(dur: float, drawer: Callable, updater: Callable = Callable(), on_end: Callable = Callable(),
+		back: Callable = Callable(), clipped_draw: Callable = Callable()) -> float:
+	_effects.append({"at": time, "dur": dur, "draw": drawer, "update": updater, "end": on_end,
+		"back": back, "clipped_draw": clipped_draw})
 	return time
 
 
@@ -495,6 +548,11 @@ func _process(delta: float) -> void:
 	for key in _fields.keys():
 		var spec: Dictionary = _fields[key].spec
 		set_field(key, spec)  # atualiza time_val do shader
+	_place_clips()
+	if _top_layer != null:
+		_top_layer.queue_redraw()
+	if _bot_layer != null:
+		_bot_layer.queue_redraw()
 	queue_redraw()
 
 
@@ -518,12 +576,12 @@ func _closed(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-func _fill_poly(pts: PackedVector2Array, col: Color) -> void:
+func _fill_poly_on(canvas: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
 	if pts.size() < 3:
 		return
 	var tri := Geometry2D.triangulate_polygon(pts)
 	if not tri.is_empty():
-		draw_colored_polygon(pts, col)
+		canvas.draw_colored_polygon(pts, col)
 		return
 	# polígono auto-intersectado pelo jitter: leque a partir do centroide (sempre válido)
 	var centroid := Vector2.ZERO
@@ -533,20 +591,29 @@ func _fill_poly(pts: PackedVector2Array, col: Color) -> void:
 	for i in pts.size():
 		var tri_pts := PackedVector2Array([centroid, pts[i], pts[(i + 1) % pts.size()]])
 		if absf((tri_pts[1] - tri_pts[0]).cross(tri_pts[2] - tri_pts[0])) > 0.01:
-			draw_colored_polygon(tri_pts, col)
+			canvas.draw_colored_polygon(tri_pts, col)
+
+
+func _fill_poly(pts: PackedVector2Array, col: Color) -> void:
+	_fill_poly_on(self, pts, col)
 
 
 ## drawSketchShape: preenchimento escuro + 1º traço `pal.hi` + 2º traço deslocado (f_idx+77, jitter*1.45) `pal.accent`.
-func draw_sketch_shape(pts: PackedVector2Array, f_idx: int, pal: Dictionary, jitter: float = 2.4,
-		fill_col: Color = FILL_BODY, line_w: float = 2.0, alpha: float = 1.0) -> void:
+func _draw_sketch_shape_on(canvas: CanvasItem, pts: PackedVector2Array, f_idx: int, pal: Dictionary,
+		jitter: float = 2.4, fill_col: Color = FILL_BODY, line_w: float = 2.0, alpha: float = 1.0) -> void:
 	var first := sketchy_pts(pts, f_idx, jitter)
 	if fill_col.a > 0.0:
-		_fill_poly(first, Color(fill_col, fill_col.a * alpha))
+		_fill_poly_on(canvas, first, Color(fill_col, fill_col.a * alpha))
 	var hi: Color = pal.hi
-	draw_polyline(_closed(first), Color(hi, hi.a * alpha), line_w, false)
+	canvas.draw_polyline(_closed(first), Color(hi, hi.a * alpha), line_w, false)
 	var second := sketchy_pts(pts, f_idx + 77, jitter * 1.45)
 	var accent: Color = pal.accent
-	draw_polyline(_closed(second), Color(accent, accent.a * alpha), maxf(1.1, line_w * 0.65), false)
+	canvas.draw_polyline(_closed(second), Color(accent, accent.a * alpha), maxf(1.1, line_w * 0.65), false)
+
+
+func draw_sketch_shape(pts: PackedVector2Array, f_idx: int, pal: Dictionary, jitter: float = 2.4,
+		fill_col: Color = FILL_BODY, line_w: float = 2.0, alpha: float = 1.0) -> void:
+	_draw_sketch_shape_on(self, pts, f_idx, pal, jitter, fill_col, line_w, alpha)
 
 
 ## drawSketchEye: 12 vértices; olho aberto com pupila trêmula, ou fenda fechada com risco em X (cegueira).
@@ -584,16 +651,21 @@ static func flame_points(cx: float, cy: float, scale: float, variant: StringName
 		Vector2(cx + base_w * 0.92, cy + 4 * scale), Vector2(cx + base_w * 0.55, cy + 18 * scale)])
 
 
-## drawSketchFlame: 11 vértices + língua interna preenchida com `pal.accent` (0.52 / 0.55), SEM olho.
-func draw_sketch_flame(cx: float, cy: float, scale: float, f_idx: int, pal: Dictionary,
+func _draw_sketch_flame_on(canvas: CanvasItem, cx: float, cy: float, scale: float, f_idx: int, pal: Dictionary,
 		fill_col: Color = FILL_BODY, alpha: float = 1.0, variant: StringName = &"v3") -> void:
 	var pts := flame_points(cx, cy, scale, variant)
-	draw_sketch_shape(pts, f_idx, pal, 3.2 * minf(1.4, scale), fill_col, 2.2, alpha)
+	_draw_sketch_shape_on(canvas, pts, f_idx, pal, 3.2 * minf(1.4, scale), fill_col, 2.2, alpha)
 	var inner := PackedVector2Array()
 	for p in pts:
 		inner.append(Vector2(cx + (p.x - cx) * 0.52, cy + 4.0 * scale + (p.y - cy) * 0.55))
 	var accent: Color = pal.accent
-	_fill_poly(sketchy_pts(inner, f_idx + 19, 2.0), Color(accent, accent.a * alpha))
+	_fill_poly_on(canvas, sketchy_pts(inner, f_idx + 19, 2.0), Color(accent, accent.a * alpha))
+
+
+## drawSketchFlame: 11 vértices + língua interna preenchida com `pal.accent` (0.52 / 0.55), SEM olho.
+func draw_sketch_flame(cx: float, cy: float, scale: float, f_idx: int, pal: Dictionary,
+		fill_col: Color = FILL_BODY, alpha: float = 1.0, variant: StringName = &"v3") -> void:
+	_draw_sketch_flame_on(self, cx, cy, scale, f_idx, pal, fill_col, alpha, variant)
 
 
 ## drawHebrewTriWord: palavra hebraica RTL em 3 cores (`FIRE_HEBREW`). SÓ para híbridos (Ignoma Esh = `אש`).
@@ -2894,57 +2966,47 @@ func play_ember_ignoma(caster: BattleUnit, targets: Array, detonated_ids: Array 
 			var t0 := 0.06 + float(ui) * 0.14
 			var hit_i := ember_ignoma_hit_age(ui)
 			var arc_h := (42.0 if ally else (52.0 + float(ui) * 14.0)) * k
-			if qt < t0:
-				continue
 			if qt < hit_i:
-				var p := clampf((qt - t0) / maxf(0.01, hit_i - t0), 0.0, 1.0)
-				var p2 := maxf(0.0, p - 0.10)
-				var bp := Vector2(lerpf(src.x, c.x, p), lerpf(src.y, c.y, p) - sin(p * PI) * arc_h)
-				var tp := Vector2(lerpf(src.x, c.x, p2), lerpf(src.y, c.y, p2) - sin(p2 * PI) * arc_h)
-				if not _in_log_band_d(tp.y, 18.0 * k):
-					draw_sketch_flame(tp.x, tp.y, 0.55 * k, f_idx + ui * 5 + 5, pal, pal.deep, 0.65, &"v4")
-				if not _in_log_band_d(bp.y, 22.0 * k):
-					draw_sketch_flame(bp.x, bp.y, 1.0 * k, f_idx + ui * 5, pal, pal.deep, 0.98, &"v4")
-			else:
-				var post := qt - hit_i
-				var base_y := clampf(c.y + 18.0 * k, log_bot + 44.0, 602.0) if ally else c.y
-				if post < 1.15:
-					var pp := post / 1.15
-					var fa := clampf(1.0 - pp * 0.85, 0.0, 1.0)
+				continue
+			var post := qt - hit_i
+			var base_y := clampf(c.y + 18.0 * k, log_bot + 44.0, 602.0) if ally else c.y
+			if post < 1.15:
+				var pp := post / 1.15
+				var fa := clampf(1.0 - pp * 0.85, 0.0, 1.0)
+				if ally:
+					draw_sketch_flame(c.x, base_y - post * 5.0 * k, (0.64 - pp * 0.18) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
+					draw_sketch_flame(c.x - 22.0 * k, base_y + 4.0 - post * 4.0 * k, 0.44 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
+					draw_sketch_flame(c.x + 22.0 * k, base_y + 5.0 - post * 4.0 * k, 0.46 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
+				else:
+					draw_sketch_flame(c.x, base_y - post * 22.0 * k, (1.15 - pp * 0.45) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
+					draw_sketch_flame(c.x - 26.0 * k, base_y + 6.0 * k - post * 16.0 * k, 0.68 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
+					draw_sketch_flame(c.x + 26.0 * k, base_y + 8.0 * k - post * 18.0 * k, 0.72 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
+			if is_det and post >= 0.06 and post < 0.78:
+				var d_age := post - 0.06
+				var dp := d_age / 0.72
+				var da := clampf(1.0 - dp, 0.0, 1.0)
+				var rad := ((18.0 + dp * 26.0) if ally else (24.0 + dp * 52.0)) * k
+				var ry_mul := 0.56 if ally else 0.78
+				var dcy := clampf(c.y, log_bot + 26.0, 594.0) if ally else c.y
+				var ring := PackedVector2Array()
+				for ri in 16:
+					var a := (float(ri) / 16.0) * TAU + float(f_idx) * 0.05
+					var rr := rad * (1.0 if ri % 2 == 0 else 0.58)
+					var ry := dcy + sin(a) * rr * ry_mul
 					if ally:
-						draw_sketch_flame(c.x, base_y - post * 5.0 * k, (0.64 - pp * 0.18) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
-						draw_sketch_flame(c.x - 22.0 * k, base_y + 4.0 - post * 4.0 * k, 0.44 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
-						draw_sketch_flame(c.x + 22.0 * k, base_y + 5.0 - post * 4.0 * k, 0.46 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
-					else:
-						draw_sketch_flame(c.x, base_y - post * 22.0 * k, (1.15 - pp * 0.45) * k, f_idx + ui * 7, pal, pal.deep, fa, &"v4")
-						draw_sketch_flame(c.x - 26.0 * k, base_y + 6.0 * k - post * 16.0 * k, 0.68 * k, f_idx + ui * 7 + 9, pal, pal.deep, fa, &"v4")
-						draw_sketch_flame(c.x + 26.0 * k, base_y + 8.0 * k - post * 18.0 * k, 0.72 * k, f_idx + ui * 7 + 17, pal, pal.deep, fa, &"v4")
-				if is_det and post >= 0.06 and post < 0.78:
-					var d_age := post - 0.06
-					var dp := d_age / 0.72
-					var da := clampf(1.0 - dp, 0.0, 1.0)
-					var rad := ((18.0 + dp * 26.0) if ally else (24.0 + dp * 52.0)) * k
-					var ry_mul := 0.56 if ally else 0.78
-					var dcy := clampf(c.y, log_bot + 26.0, 594.0) if ally else c.y
-					var ring := PackedVector2Array()
-					for ri in 16:
-						var a := (float(ri) / 16.0) * TAU + float(f_idx) * 0.05
-						var rr := rad * (1.0 if ri % 2 == 0 else 0.58)
-						var ry := dcy + sin(a) * rr * ry_mul
-						if ally:
-							ry = clampf(ry, log_bot + 4.0, 616.0)
-						ring.append(Vector2(c.x + cos(a) * rr, ry))
-					draw_sketch_shape(ring, f_idx + 23 + ui * 11, pal, (1.8 if ally else 2.8) * k, pal.deep if dp < 0.30 else Color(0, 0, 0, 0), maxf(1.4, 2.2 * k), da)
-					for ei in embers.size():
-						var em: Dictionary = embers[ei]
-						var ex := c.x + float(em.vx) * d_age * k
-						var ey := dcy + float(em.vy) * d_age * k + 140.0 * d_age * d_age * k
-						if ally and (ey < log_bot + 4.0 or ey > 617.0):
-							continue
-						var er := float(em.r) * k
-						draw_sketch_shape(PackedVector2Array([
-							Vector2(ex - er, ey), Vector2(ex + er, ey - er), Vector2(ex, ey + er),
-						]), f_idx + ei + ui * 13, pal, 1.5 * k, pal.deep, maxf(1.2, 1.5 * k), da),
+						ry = clampf(ry, log_bot + 4.0, 616.0)
+					ring.append(Vector2(c.x + cos(a) * rr, ry))
+				draw_sketch_shape(ring, f_idx + 23 + ui * 11, pal, (1.8 if ally else 2.8) * k, pal.deep if dp < 0.30 else Color(0, 0, 0, 0), maxf(1.4, 2.2 * k), da)
+				for ei in embers.size():
+					var em: Dictionary = embers[ei]
+					var ex := c.x + float(em.vx) * d_age * k
+					var ey := dcy + float(em.vy) * d_age * k + 140.0 * d_age * d_age * k
+					if ally and (ey < log_bot + 4.0 or ey > 617.0):
+						continue
+					var er := float(em.r) * k
+					draw_sketch_shape(PackedVector2Array([
+						Vector2(ex - er, ey), Vector2(ex + er, ey - er), Vector2(ex, ey + er),
+					]), f_idx + ei + ui * 13, pal, 1.5 * k, pal.deep, maxf(1.2, 1.5 * k), da),
 		func(_fx: Node2D, t: float) -> void:
 			var qt := _q(t)
 			var any_foe := false
@@ -2990,4 +3052,25 @@ func play_ember_ignoma(caster: BattleUnit, targets: Array, detonated_ids: Array 
 				else:
 					clear_field(key)
 					drive_target_warp(u, 0.0, 0.0),
-		func(_fx: Node2D) -> void: _release_all(units))
+		func(_fx: Node2D) -> void: _release_all(units),
+		Callable(),
+		func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			for ui in units.size():
+				var u := units[ui]
+				var gg: Dictionary = geoms[ui]
+				var c: Vector2 = gg.c
+				var k: float = gg.k
+				var ally := u.is_player
+				var t0 := 0.06 + float(ui) * 0.14
+				var hit_i := ember_ignoma_hit_age(ui)
+				if qt < t0 or qt >= hit_i:
+					continue
+				var arc_h := (42.0 if ally else (52.0 + float(ui) * 14.0)) * k
+				var p := clampf((qt - t0) / maxf(0.01, hit_i - t0), 0.0, 1.0)
+				var p2 := maxf(0.0, p - 0.10)
+				var bp := Vector2(lerpf(src.x, c.x, p), lerpf(src.y, c.y, p) - sin(p * PI) * arc_h)
+				var tp := Vector2(lerpf(src.x, c.x, p2), lerpf(src.y, c.y, p2) - sin(p2 * PI) * arc_h)
+				_draw_sketch_flame_on(canvas, tp.x, tp.y, 0.55 * k, f_idx + ui * 5 + 5, pal, pal.deep, 0.65, &"v4")
+				_draw_sketch_flame_on(canvas, bp.x, bp.y, 1.0 * k, f_idx + ui * 5, pal, pal.deep, 0.98, &"v4"))

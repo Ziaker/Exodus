@@ -105,14 +105,14 @@ func _test_catalog_and_migration() -> void:
 	var ig := SkillBook.def(&"ignoma")
 	var ie := SkillBook.def(&"ignoma_esh")
 
-	check(bool(kh.get("egyptian", false)) and String(kh.cat) == "MAGI" and int(kh.power) == 8 and int(kh.acts) == 2,
-		"Kha Heka def valid (egyptian, 2 ACT, MAGI, power 8)")
-	check(bool(tc.get("grotesque", false)) and String(tc.cat) == "MAGI" and String(tc.targets) == "3T" and int(tc.power) == 10,
-		"Thunder Call def valid (grotesque, 3T MAGI, power 10)")
-	check(bool(sl.get("grotesque", false)) and String(sl.cat) == "PHYS" and String(sl.targets) == "1T" and int(sl.power) == 15,
-		"Soul Leech def valid (grotesque, 1T PHYS rework, power 15)")
-	check(bool(ei.get("grotesque", false)) and bool(ei.get("zahav", false)) and ei.get("zahav_of") == &"ignoma" and int(ei.power) == 20 and int(ei.burn_chance) == 50,
-		"Ember Ignoma def valid (ZAHAV of ignoma, 3T MAGI, power 20, 50%% burn)")
+	check(bool(kh.get("egyptian", false)) and String(kh.cat) == "MAGI" and int(kh.power) == 8 and int(kh.acts) == 2 and int(kh.en) == 8,
+		"Kha Heka def valid (egyptian, 2 ACT, 8 EN, MAGI, power 8)")
+	check(bool(tc.get("grotesque", false)) and String(tc.cat) == "MAGI" and String(tc.targets) == "3T" and int(tc.power) == 10 and int(tc.en) == 9,
+		"Thunder Call def valid (grotesque, 3T MAGI, 9 EN, power 10)")
+	check(bool(sl.get("grotesque", false)) and String(sl.cat) == "PHYS" and String(sl.targets) == "1T" and int(sl.power) == 15 and int(sl.en) == 4,
+		"Soul Leech def valid (grotesque, 1T PHYS rework, 4 EN, power 15)")
+	check(bool(ei.get("grotesque", false)) and bool(ei.get("zahav", false)) and ei.get("zahav_of") == &"ignoma" and int(ei.power) == 20 and int(ei.en) == 15 and int(ei.burn_chance) == 50,
+		"Ember Ignoma def valid (ZAHAV of ignoma, 3T MAGI, 15 EN, power 20, 50%% burn)")
 	check(not ig.is_empty() and not ie.is_empty() and ie.get("zahav_of") == &"ignoma",
 		"Base Ignoma and angel Ignoma Esh remain intact alongside Ember Ignoma")
 	check(String(kh.info).contains("%d ACT / %d EN" % [int(kh.acts), int(kh.en)]), "Kha Heka info synced with EN cost")

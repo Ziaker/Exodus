@@ -99,15 +99,16 @@ func _run() -> void:
 
 
 func _battle_warden() -> void:
-	var b := await _battle("lakshmi", {"fallen_relics": ["sling_of_david", "aaron_rod"],
+	var b := await _battle("lakshmi", {"stratum": 3, "fallen_relics": ["sling_of_david", "aaron_rod"],
 		"yoch_relics": ["ark_shard"], "yoch_pp": 2})
 	_check(b.hud.opponents.size() == 3, "Warden LAKSHMI fights with 2 escorts (%d)" % b.hud.opponents.size())
 	var lead: BattleUnit = b.hud.opponents[0]
 	_check(lead.display_name == "WARDEN LAKSHMI", "Warden label (%s)" % lead.display_name)
-	# D-101: os inimigos acompanham o SP do Fallen (aqui 73 + 30 de AGI), depois o guardiao ganha HP x1,5.
+	# D-101: os inimigos acompanham o SP do Fallen (com referencia ao par do estrato), depois o guardiao ganha HP x1,5.
 	var expected := UnitStats.new()
 	for k in SurvivalData.demon_by_id("lakshmi").stats: expected.set(k, int(SurvivalData.demon_by_id("lakshmi").stats[k]))
-	SurvivalData.follow_hero(expected, b._fallen.stats.sp_value(), SurvivalStrata.par_sp(3))
+	var par3 := SurvivalStrata.par_sp(3)
+	SurvivalData.follow_hero(expected, SurvivalData.foe_reference_sp(b._fallen.stats.sp_value(), par3), par3)
 	SurvivalData.empower(expected, "lakshmi", 1, 0)
 	_check(lead.stats.max_hp == expected.max_hp, "Warden HP follows the hero then x1.5 (%d, expected %d)" % [lead.stats.max_hp, expected.max_hp])
 	for foe in b.hud.opponents:
@@ -310,13 +311,15 @@ func _battle_loot() -> void:
 	w._show_result()
 	s = SurvivalState.data()
 	_check((s.pending_relic_choice as Array).size() == 3, "Warden leaves a 1-of-3 relic choice")
-	_check((s.defeated as Array).has("succubus") and SurvivalState.warden_down(1), "Warden recorded as defeated")
+	_check((s.defeated as Array).has(SurvivalData.NECROPOLE_WARDEN_ID) and SurvivalState.warden_down(1), "Warden recorded as defeated")
 	var expected := 0
-	for id in w.encounter_ids:
+	for idx in w.encounter_ids.size():
+		var id: String = w.encounter_ids[idx]
+		var check_id: String = w.encounter_instance if idx == 0 else id
 		var gain := int(SurvivalData.demon_by_id(id).macca)
-		if SurvivalStrata.is_warden(id):
+		if SurvivalStrata.is_warden(check_id):
 			gain *= 2
-		if SurvivalData.is_elite(1, id):
+		if SurvivalData.is_elite(1, check_id):
 			gain *= 2
 		expected += gain
 	_check(int(s.macca) == expected, "Warden Macca doubled (%d vs %d)" % [int(s.macca), expected])

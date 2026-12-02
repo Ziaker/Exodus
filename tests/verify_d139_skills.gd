@@ -23,10 +23,10 @@ func check(ok: bool, reason: String) -> void:
 func _run() -> void:
 	# 1. Catálogo canônico D-139 (taxonomia oficial, grotesque, ZERO affinity D-119)
 	var specs := {
-		&"twin_fang":   {"cat": "PHYS", "dmg_type": "PHYS", "targets": "1T",          "acts": 2, "en": 5,  "power": 5},
+		&"twin_fang":   {"cat": "PHYS", "dmg_type": "PHYS", "targets": "1T",          "acts": 2, "en": 3,  "power": 5},
 		&"blade_dance": {"cat": "PHYS", "dmg_type": "PHYS", "targets": "interleaved", "acts": 1, "en": 0,  "power": 15},
-		&"rock_body":   {"cat": "STAT", "dmg_type": "",     "targets": "SELF",        "acts": 1, "en": 10, "power": 0},
-		&"stone_body":  {"cat": "STAT", "dmg_type": "",     "targets": "SELF",        "acts": 1, "en": 25, "power": 0},
+		&"rock_body":   {"cat": "STAT", "dmg_type": "",     "targets": "SELF",        "acts": 1, "en": 6,  "power": 0},
+		&"stone_body":  {"cat": "STAT", "dmg_type": "",     "targets": "SELF",        "acts": 1, "en": 16, "power": 0},
 	}
 	for id in specs:
 		var d := SkillBook.def(id)
