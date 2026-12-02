@@ -708,10 +708,10 @@ static func _try_ally_buff(unit: BattleUnit, allies: Array, foes: Array, silence
 	if spells.has(PrayerBook.ZOHAR) and prayer_can_use(unit, PrayerBook.ZOHAR, acts, foes, silenced):
 		if leader != null and not leader.has_status(&"zohar"):
 			return {"kind": "prayer", "pray": PrayerBook.ZOHAR, "target": leader}
-	if unit.skills.has(&"war_cry") and skill_can_use(unit, &"war_cry", acts, foes, silenced):
+	if unit.skills.has(&"primal_roar") and skill_can_use(unit, &"primal_roar", acts, foes, silenced):
 		for a in pool:
 			if a.atk_stages.is_empty():
-				return {"kind": "skill", "skill": &"war_cry"}
+				return {"kind": "skill", "skill": &"primal_roar"}
 	var buff_target := leader if leader != unit else (striker if striker != unit else null)
 	if buff_target != null:
 		for sk in [&"verdant_might", &"ether_link", &"keen_gaze", &"verdant_shell", &"aegis_iris", &"mekhat"]:
@@ -725,10 +725,9 @@ static func _try_ally_buff(unit: BattleUnit, allies: Array, foes: Array, silence
 				if sk == &"verdant_shell" and not buff_target.def_stages.is_empty():
 					continue
 				return _skill_action(sk, foes, null, buff_target)
-	for sk in [&"bleedbuff", &"primal_roar"]:
-		if unit.skills.has(sk) and skill_can_use(unit, sk, acts, foes, silenced):
-			if striker != null and striker.atk_stages.is_empty():
-				return _skill_action(sk, foes, null, striker)
+	if unit.skills.has(&"bleedbuff") and skill_can_use(unit, &"bleedbuff", acts, foes, silenced):
+		if striker != null and striker.atk_stages.is_empty():
+			return _skill_action(&"bleedbuff", foes, null, striker)
 	for sk in [&"stone_body", &"rock_body"]:
 		if unit.skills.has(sk) and skill_can_use(unit, sk, acts, foes, silenced):
 			if fragile != null and not fragile.has_status(&"sturdy"):

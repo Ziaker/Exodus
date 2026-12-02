@@ -45,15 +45,15 @@ const DEFS := {
 		"undodgeable": true, "unique_field": true,
 		"fx": {"direct": true, "shesasa": true, "shesasa_tick_magi": 10},
 		"info": "Shesasa 4 ACT / 30 EN (MAGI, 3T, 1/1): undodgeable 30 MAGI (+MAK); binds foes (no ATTACK/PHYS/COUNTER/dodge/FLEE) and deals 10 MAGI per global action until round end."},
-	&"howl": {"name": "HOWL", "acts": 1, "en": 2, "hp": 0, "pp": 0, "kind": "buff",
-		"fx": {"stages": 1, "taunt": true},
+	&"howl": {"name": "HOWL", "acts": 1, "en": 4, "hp": 0, "grotesque": true, "pp": 0, "kind": "buff",
+		"zahav_to": &"primal_roar", "fx": {"stages": 1, "taunt": true},
 		"info": "HOWL 1 ACT / 4 EN: +1 ATK stage and foes can only attack the user until the next round (TAUNT)."},
-	&"primal_roar": {"name": "PRIMAL ROAR", "acts": 1, "en": 0, "hp": 3, "pp": 0, "kind": "buff",
-		"fx": {"stages": 2, "status": "berserk", "rounds": 1},
-		"info": "PRIMAL ROAR 1 ACT / 3 HP: +2 ATK stages, but DEF falls 25% for the round (BERSERK)."},
-	&"mend": {"name": "MEND", "acts": 1, "en": 2, "hp": 0, "pp": 0, "kind": "heal",
+	&"primal_roar": {"name": "PRIMAL ROAR", "acts": 2, "en": 12, "hp": 0, "grotesque": true, "zahav": true, "zahav_of": &"howl",
+		"pp": 0, "kind": "buff", "fx": {"stages": 2, "taunt": true, "team": true},
+		"info": "PRIMAL ROAR 2 ACT / 12 EN (ZAHAV): +2 ATK stages for the user and every ally (TEAM); foes can only attack the user until the next round (TAUNT)."},
+	&"mend": {"name": "MEND", "acts": 1, "en": 4, "hp": 0, "grotesque": true, "pp": 0, "kind": "heal",
 		"heal": 8, "fx": {"cleanse": true},
-		"info": "MEND 1 ACT / 4 EN: restores 8 HP to the user and cleanses its burns and bleeds."},
+		"info": "MEND 1 ACT / 4 EN: restores 8 HP to the user and cleanses burns and bleeds."},
 	&"dark_siphon": {"name": "DARK BOON", "acts": 2, "en": 4, "hp": 0, "pp": 0, "kind": "heal",
 		"heal": 12, "fx": {"ally": true},
 		"info": "DARK BOON 2 ACT / 7 EN: restores 12 HP to one ally of your choice."},
@@ -123,9 +123,6 @@ const DEFS := {
 	&"twin_fang": {"name": "TWIN FANG", "acts": 2, "en": 3, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
 		"cat": "PHYS", "dmg_type": "PHYS", "targets": "1T", "power": 5, "marks": [0.35, 0.65], "fx": {"combo": 0.5},
 		"info": "TWIN FANG 2 ACT / 5 EN (PHYS, 1T): power 5 physical hit, twice; if the first lands the second deals +50% (COMBO)."},
-	&"war_cry": {"name": "WAR CRY", "acts": 2, "en": 3, "hp": 0, "pp": 0, "kind": "buff",
-		"fx": {"stages": 1, "team": true},
-		"info": "WAR CRY 2 ACT / 6 EN: +1 ATK stage for the user and every ally (TEAM)."},
 	&"metut_iguep": {"name": "Metut iguep", "acts": 2, "en": 9, "hp": 0, "pp": 0, "egyptian": true, "kind": "magic",
 		"cat": "STAT", "targets": "3T", "power": 0, "burn_chance": 0,
 		"fx": {"no_damage": true, "calm": true, "venom_cloud_rounds": 3},
@@ -203,7 +200,7 @@ const LEGACY_IDS := {
 	&"pixie_dust": &"seshen", &"hellfire": &"shesasa", &"venom_cloud": &"metut_iguep",
 	&"mind_blast": &"kha_heka", &"spirit_wave": &"soul_leech", &"ember_touch": &"ember_ignoma",
 }
-const REMOVED_IDS: Array[StringName] = [&"frost_lance"]
+const REMOVED_IDS: Array[StringName] = [&"frost_lance", &"war_cry"]
 
 const KIND_SKILLS := {
 	&"genetic_foe_a": [&"lunge", &"bleedbuff"],

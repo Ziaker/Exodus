@@ -142,7 +142,8 @@ func _wait_plan(b: Control) -> bool:
 
 
 func _test_ally_buffs() -> void:
-	for skill in [&"rock_body", &"bleedbuff", &"howl", &"primal_roar"]:
+	# D-222: PRIMAL ROAR agora é TEAM (absorveu WAR CRY); coberto por verify_d222_part_a_rules.gd.
+	for skill in [&"rock_body", &"bleedbuff", &"howl"]:
 		SurvivalState.reset()
 		var ally := SurvivalAllies.new_member("m1", "pixie", SurvivalAllies.stats_like_battle("pixie", 73), 3)
 		SurvivalState.patch({"seed": 3, "encounter_id": "pixie", "encounter_instance": "pixie#4",
@@ -192,7 +193,8 @@ func _test_ally_buffs() -> void:
 
 ## Aliado em AUTO: o buff continua no próprio usuário (o criador não decidiu escolha de alvo pela IA).
 func _test_auto_ally_buffs() -> void:
-	for skill in [&"rock_body", &"bleedbuff", &"howl", &"primal_roar"]:
+	# D-222: PRIMAL ROAR agora é TEAM (absorveu WAR CRY); coberto por verify_d222_part_a_rules.gd.
+	for skill in [&"rock_body", &"bleedbuff", &"howl"]:
 		SurvivalState.reset()
 		var ally := SurvivalAllies.new_member("m1", "pixie", SurvivalAllies.stats_like_battle("pixie", 73), 3)
 		SurvivalState.patch({"seed": 3, "encounter_id": "pixie", "encounter_instance": "pixie#4", "party": [ally],

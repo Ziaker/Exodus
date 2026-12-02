@@ -40,6 +40,10 @@ const PAL_BLADE := {"accent": Color("8c1d30"), "hi": Color("dfe4ee"), "deep": Co
 const PAL_ZAHAV_STONE := {"accent": Color("8c7252"), "hi": Color("ffd84a"), "deep": Color("1b140d")}
 ## D-220 (Lote 5): paleta elétrica sem ouro (`#ffd84a` é proibido fora de ZAHAV).
 const PAL_THUNDER := {"accent": Color("1f6cb8"), "hi": Color("d8f3ff"), "deep": Color("061324")}
+## D-222 (Lote 6A): paletas canônicas (`#ffd84a` apenas em `PRIMAL ROAR`, ZAHAV inato de `HOWL`).
+const PAL_HOWL := {"accent": Color("8c3a5e"), "hi": Color("efe4d8"), "deep": Color("1e0814")}
+const PAL_PRIMAL_ROAR := {"accent": Color("c94816"), "hi": Color("ffd84a"), "deep": Color("240904")}
+const PAL_MEND := {"accent": Color("2f8a5b"), "hi": Color("e6f2e1"), "deep": Color("091f14")}
 ## Preenchimentos de corpo (negro abissal) usados pelos rabiscos.
 const FILL_BODY := Color("050208")
 const FILL_BODY_DARK := Color("030106")
@@ -98,15 +102,16 @@ var _back_layer: Node2D
 ## Sprites do warp dos inimigos: ficam na camada MAIS BAIXA do motor (z 47), atrás de qualquer efeito (regra do criador:
 ## nenhum efeito aparece atrás da figura).
 var _warp_layer: Node2D
-## Camadas recortadas fora do Battle Log (tira superior + tira inferior) para projéteis que cruzam a tela.
+## Camadas recortadas fora do Battle Log (tira superior + tira inferior) e recorte estrito por cartão aliado (`MEND`).
 class ClipLayer extends Control:
 	var fx: Node2D
+	var key: StringName = &"clipped_draw"
 	func _draw() -> void:
 		if fx == null:
 			return
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / fx.DESIGN_SCALE)
 		for e in fx._effects:
-			var cd: Callable = e.get("clipped_draw", Callable())
+			var cd: Callable = e.get(key, Callable())
 			if cd.is_valid():
 				cd.call(fx, fx.time - float(e.at), self)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -116,6 +121,8 @@ var _top_clip: Control
 var _top_layer: ClipLayer
 var _bot_clip: Control
 var _bot_layer: ClipLayer
+var _card_clip: Control
+var _card_layer: ClipLayer
 var _shake_until := -1.0
 var _shake_px := 0.0
 var _shaking := false
@@ -159,6 +166,16 @@ func _ready() -> void:
 	_bot_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bot_clip.add_child(_bot_layer)
 	add_child(_bot_clip)
+	_card_clip = Control.new()
+	_card_clip.clip_contents = true
+	_card_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_clip.visible = false
+	_card_layer = ClipLayer.new()
+	_card_layer.fx = self
+	_card_layer.key = &"card_draw"
+	_card_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_clip.add_child(_card_layer)
+	add_child(_card_clip)
 	_place_clips()
 
 
@@ -176,6 +193,27 @@ func _place_clips() -> void:
 	_bot_clip.size = Vector2(scr.x, maxf(0.0, scr.y - log_bot))
 	_bot_layer.position = -_bot_clip.position
 	_bot_layer.size = scr
+	if _card_clip != null and _card_layer != null:
+		var crect_d := Rect2()
+		for e in _effects:
+			var r: Rect2 = e.get("card_clip_rect", Rect2())
+			if r.size.x > 0.0 and r.size.y > 0.0:
+				crect_d = r
+				break
+		if crect_d.size.x > 0.0 and crect_d.size.y > 0.0:
+			var lb_d := _log_bottom_d()
+			if crect_d.position.y < lb_d:
+				var dy := lb_d - crect_d.position.y
+				crect_d.position.y = lb_d
+				crect_d.size.y = maxf(0.0, crect_d.size.y - dy)
+			var crect_l := Rect2(crect_d.position / DESIGN_SCALE, crect_d.size / DESIGN_SCALE)
+			_card_clip.visible = crect_l.size.x > 0.0 and crect_l.size.y > 0.0
+			_card_clip.position = crect_l.position
+			_card_clip.size = crect_l.size
+			_card_layer.position = -crect_l.position
+			_card_layer.size = scr
+		else:
+			_card_clip.visible = false
 
 
 func _exit_tree() -> void:
@@ -194,6 +232,7 @@ static func palette_for(family: StringName, is_zahav: bool) -> Dictionary:
 			&"blue": return PAL_ZAHAV_BLUE.duplicate()
 			&"fire": return PAL_ZAHAV_FIRE.duplicate()
 			&"stone": return PAL_ZAHAV_STONE.duplicate()
+			&"howl": return PAL_PRIMAL_ROAR.duplicate()
 			_:
 				var p: Dictionary = PAL_ABYSS_DARK.duplicate()
 				p["hi"] = GOLD
@@ -207,6 +246,8 @@ static func palette_for(family: StringName, is_zahav: bool) -> Dictionary:
 		&"sun": return PAL_SUN_NORMAL.duplicate()
 		&"blade": return PAL_BLADE.duplicate()
 		&"thunder": return PAL_THUNDER.duplicate()
+		&"howl": return PAL_HOWL.duplicate()
+		&"mend": return PAL_MEND.duplicate()
 		_: return PAL_ABYSS_DARK.duplicate()
 
 
@@ -303,6 +344,8 @@ func set_field(key: StringName, spec: Dictionary) -> void:
 	if spec.has("min_y"):
 		var top := maxf(stage_d.position.y, float(spec.min_y))
 		stage_d = Rect2(stage_d.position.x, top, stage_d.size.x, maxf(0.0, stage_d.end.y - top))
+	if spec.has("clip_rect"):
+		stage_d = stage_d.intersection(spec.clip_rect as Rect2)
 	var clipped := area_d.intersection(stage_d)
 	if clipped.size.x <= 0.0 or clipped.size.y <= 0.0 or float(spec.get("env", 1.0)) <= 0.02:
 		rect.visible = false
@@ -500,9 +543,10 @@ func _warp_step() -> void:
 ## Registra um efeito desenhado: `drawer.call(self, age)` roda em _draw (já no espaço de design) até `dur`.
 ## `updater.call(self, age)` roda todo quadro (campos, véu, warps); `on_end.call(self)` ao terminar; `back` desenha atrás do Moiré.
 func add_effect(dur: float, drawer: Callable, updater: Callable = Callable(), on_end: Callable = Callable(),
-		back: Callable = Callable(), clipped_draw: Callable = Callable()) -> float:
+		back: Callable = Callable(), clipped_draw: Callable = Callable(),
+		card_draw: Callable = Callable(), card_clip_rect: Rect2 = Rect2()) -> float:
 	_effects.append({"at": time, "dur": dur, "draw": drawer, "update": updater, "end": on_end,
-		"back": back, "clipped_draw": clipped_draw})
+		"back": back, "clipped_draw": clipped_draw, "card_draw": card_draw, "card_clip_rect": card_clip_rect})
 	return time
 
 
@@ -553,6 +597,8 @@ func _process(delta: float) -> void:
 		_top_layer.queue_redraw()
 	if _bot_layer != null:
 		_bot_layer.queue_redraw()
+	if _card_layer != null and _card_clip != null and _card_clip.visible:
+		_card_layer.queue_redraw()
 	queue_redraw()
 
 
@@ -714,12 +760,17 @@ const DURATIONS := {&"mazz_bite": 2.35, &"fang_sting": 2.35, &"fang_spine": 2.70
 	# D-139 (Lote 3: Twin Fang, Blade Dance, Rock Body, Stone Body [ZAHAV]).
 	&"twin_fang": 2.35, &"blade_dance": 2.94, &"rock_body": 1.15, &"stone_body": 1.35,
 	# D-220 (Lote 5: Thunder Call, Soul Leech, Ember Ignoma [ZAHAV]).
-	&"thunder_call": 2.10, &"soul_leech": 1.55, &"ember_ignoma": 2.25}
+	&"thunder_call": 2.10, &"soul_leech": 1.55, &"ember_ignoma": 2.25,
+	# D-222 (Lote 6A: HOWL, PRIMAL ROAR [ZAHAV], MEND).
+	&"howl": 2.35, &"primal_roar": 2.75, &"mend": 2.45}
 const HIT_TWIN_FANG: Array[float] = [0.28, 0.86]
 const BLADE_DANCE_START := 0.34
 const BLADE_DANCE_STEP := 0.33
 const HIT_ROCK_BODY := 0.44
 const HIT_STONE_BODY := 0.62
+const HIT_HOWL := 0.32
+const HIT_PRIMAL_ROAR := 0.38
+const HIT_MEND := 0.72
 const STURDY_HOLD_DUR := 0.55
 const STURDY_BREAK_DUR := 0.60
 var _sturdy_pulse: Dictionary = {}
@@ -3074,3 +3125,522 @@ func play_ember_ignoma(caster: BattleUnit, targets: Array, detonated_ids: Array 
 				var tp := Vector2(lerpf(src.x, c.x, p2), lerpf(src.y, c.y, p2) - sin(p2 * PI) * arc_h)
 				_draw_sketch_flame_on(canvas, tp.x, tp.y, 0.55 * k, f_idx + ui * 5 + 5, pal, pal.deep, 0.65, &"v4")
 				_draw_sketch_flame_on(canvas, bp.x, bp.y, 1.0 * k, f_idx + ui * 5, pal, pal.deep, 0.98, &"v4"))
+
+
+# ---- D-222 Lote 6A: Helpers compartilhados + HOWL, PRIMAL ROAR [ZAHAV], MEND ---------------------------------
+
+static func _e_in(u: float) -> float:
+	var c := clampf(u, 0.0, 1.0)
+	return c * c * c
+
+
+static func _e_out(u: float) -> float:
+	var c := 1.0 - clampf(u, 0.0, 1.0)
+	return 1.0 - c * c * c
+
+
+static func _e_io(u: float) -> float:
+	var c := clampf(u, 0.0, 1.0)
+	return 4.0 * c * c * c if c < 0.5 else 1.0 - pow(-2.0 * c + 2.0, 3.0) * 0.5
+
+
+static func _e_back(u: float) -> float:
+	var c := clampf(u, 0.0, 1.0) - 1.0
+	var s := 1.70158
+	return 1.0 + (s + 1.0) * c * c * c + s * c * c
+
+
+func _draw_sketch_line_on(canvas: CanvasItem, pts: PackedVector2Array, f_idx: int, col: Color,
+		line_w: float = 2.0, jitter: float = 1.6, alpha: float = 1.0) -> void:
+	if pts.size() < 2 or alpha <= 0.01:
+		return
+	var jpts := sketchy_pts(pts, f_idx, jitter)
+	canvas.draw_polyline(jpts, Color(col, col.a * alpha), line_w, false)
+
+
+func _draw_ring_poly_on(canvas: CanvasItem, cx: float, cy: float, rx: float, ry: float, spikes: int,
+		rot: float, f_idx: int, pal: Dictionary, k: float, jitter: float = 2.2, line_w: float = 2.0, alpha: float = 1.0) -> void:
+	var pts := PackedVector2Array()
+	var total := spikes * 2
+	for i in total:
+		var a := (float(i) / float(total)) * TAU + rot
+		var m := 1.0 if i % 2 == 0 else 0.78
+		pts.append(Vector2(cx + cos(a) * rx * m, cy + sin(a) * ry * m))
+	_draw_sketch_shape_on(canvas, pts, f_idx, pal, jitter * k, Color(0, 0, 0, 0), maxf(1.4, line_w * k), alpha)
+
+
+func _draw_atk_chevron_on(canvas: CanvasItem, cx: float, cy: float, sc: float, f_idx: int,
+		pal: Dictionary, k: float, alpha: float = 1.0) -> void:
+	var s := sc * k
+	var pts := PackedVector2Array([
+		Vector2(cx - 10.0 * s, cy + 5.0 * s),
+		Vector2(cx, cy - 11.0 * s),
+		Vector2(cx + 10.0 * s, cy + 5.0 * s),
+		Vector2(cx + 4.0 * s, cy + 5.0 * s),
+		Vector2(cx + 4.0 * s, cy + 14.0 * s),
+		Vector2(cx - 4.0 * s, cy + 14.0 * s),
+		Vector2(cx - 4.0 * s, cy + 5.0 * s),
+	])
+	_draw_sketch_shape_on(canvas, pts, f_idx, pal, 1.5 * k, FILL_BODY, maxf(1.3, 1.8 * k), alpha)
+
+
+func _draw_grotesque_maw_on(canvas: CanvasItem, cx: float, cy: float, open_p: float, sc: float, f_idx: int,
+		pal: Dictionary, mode: StringName = &"howl", alpha: float = 1.0) -> void:
+	if alpha <= 0.01:
+		return
+	var op := clampf(open_p, 0.06, 1.35)
+	var is_roar := mode == &"roar"
+	var is_bite := mode == &"bite"
+	var hw := (50.0 if is_roar else (42.0 if is_bite else 40.0)) * sc * (0.86 + (1.0 - minf(1.0, op)) * 0.14)
+	var hh := (10.0 + op * (40.0 if is_roar else 34.0)) * sc
+	var cav_pts := PackedVector2Array([
+		Vector2(cx - hw, cy),
+		Vector2(cx - hw * 0.68, cy - hh * 0.80),
+		Vector2(cx, cy - hh),
+		Vector2(cx + hw * 0.68, cy - hh * 0.80),
+		Vector2(cx + hw, cy),
+		Vector2(cx + hw * 0.66, cy + hh * 0.82),
+		Vector2(cx, cy + hh),
+		Vector2(cx - hw * 0.66, cy + hh * 0.82),
+	])
+	_draw_sketch_shape_on(canvas, cav_pts, f_idx + 2, pal, 1.9 * sc, Color.BLACK, maxf(1.6, 2.3 * sc), alpha)
+	var fang_mul := 1.45 if is_bite else (1.22 if is_roar else 1.05)
+	var hi_col := Color(pal.hi as Color, (pal.hi as Color).a * alpha)
+	var ink_col := Color(0.0, 0.0, 0.0, alpha)
+	var tooth_w := maxf(1.3, 1.8 * sc)
+	var upper: Array[Array] = [
+		[-0.58, -0.74, 11.0, 20.0 * fang_mul],
+		[-0.20, -0.88, 8.5, 12.0],
+		[0.20, -0.88, 8.5, 12.0],
+		[0.58, -0.74, 11.0, 20.0 * fang_mul],
+	]
+	for ti in upper.size():
+		var td: Array = upper[ti]
+		var bx := cx + hw * float(td[0])
+		var by := cy + hh * float(td[1])
+		var tw := float(td[2]) * sc
+		var tl := minf(hh * 1.45, float(td[3]) * sc)
+		var pts := sketchy_pts(PackedVector2Array([
+			Vector2(bx - tw * 0.5, by), Vector2(bx + tw * 0.5, by), Vector2(bx, by + tl),
+		]), f_idx + 50 + ti * 5, 0.9 * sc)
+		_fill_poly_on(canvas, pts, hi_col)
+		canvas.draw_polyline(_closed(pts), ink_col, tooth_w, false)
+	var lower: Array[Array] = [
+		[-0.42, 0.80, 10.0, 17.0 * fang_mul],
+		[0.00, 0.90, 9.0, 13.0],
+		[0.42, 0.80, 10.0, 17.0 * fang_mul],
+	]
+	for ti in lower.size():
+		var td: Array = lower[ti]
+		var bx := cx + hw * float(td[0])
+		var by := cy + hh * float(td[1])
+		var tw := float(td[2]) * sc
+		var tl := minf(hh * 1.45, float(td[3]) * sc)
+		var pts := sketchy_pts(PackedVector2Array([
+			Vector2(bx - tw * 0.5, by), Vector2(bx + tw * 0.5, by), Vector2(bx, by - tl),
+		]), f_idx + 80 + ti * 5, 0.9 * sc)
+		_fill_poly_on(canvas, pts, hi_col)
+		canvas.draw_polyline(_closed(pts), ink_col, tooth_w, false)
+
+
+func play_howl(target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	var g := unit_geom(target)
+	var c: Vector2 = g.c
+	var k: float = g.k
+	var ally := target.is_player
+	var pal := palette_for(&"howl", false)
+	var dur: float = DURATIONS[&"howl"]
+	var shards: Array = []
+	for i in 12:
+		var ang := (float(i) / 12.0) * TAU + (sketch_hash(float(i * 17)) - 0.5) * 0.25
+		var spd := 72.0 + sketch_hash(float(i * 29)) * 96.0
+		shards.append({"vx": cos(ang) * spd, "vy": sin(ang) * spd, "r": 2.6 + sketch_hash(float(i * 11)) * 2.8})
+	return add_effect(dur, Callable(),
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_HOWL)
+			var env := maxf(0.0, 1.0 - post / 1.45) if post > 0.0 else _e_in(qt / HIT_HOWL) * 0.65
+			var shake := (1.0 - post / 0.36) * 6.5 * k * (1.0 if f_idx % 2 == 0 else -1.0) if (post > 0.0 and post < 0.36) else 0.0
+			set_darken(0.20 if (not ally and qt < 1.90) else 0.0)
+			var log_bot := _log_bottom_d()
+			var cy := clampf(c.y, log_bot + 26.0, 594.0) if ally else (c.y - 6.0)
+			if env > 0.02:
+				var fspec := {"mode": 0, "cx": c.x + shake, "cy": cy, "rx": 98.0 * k, "ry": (54.0 if ally else 72.0) * k,
+					"env": env, "pal": pal, "profile": &"v4", "free": ally}
+				if ally:
+					fspec["min_y"] = log_bot
+				set_field(&"howl_f", fspec)
+			else:
+				clear_field(&"howl_f")
+			var warp_amp := maxf(0.0, 1.0 - post / 0.75) * 6.5 * k if post > 0.0 else 0.0
+			drive_target_warp(target, warp_amp, 1.0 if (post > 0.0 and post < 0.10) else 0.0)
+			if post > 0.0 and post < 0.16 and not ally:
+				camera_shake(4.5, 0.08),
+		func(_fx: Node2D) -> void: _release_all([target]),
+		Callable(),
+		func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_HOWL)
+			var log_bot := _log_bottom_d()
+			var shake := (1.0 - post / 0.36) * 6.5 * k * (1.0 if f_idx % 2 == 0 else -1.0) if (post > 0.0 and post < 0.36) else 0.0
+			var cx := c.x + shake
+			var maw_sc := minf(k * 0.50, 29.0 / 49.1) if ally else (k * 0.92)
+			var cy := clampf(c.y, log_bot + 40.0, 588.0) if ally else (c.y - 6.0)
+			var open_p := 0.0
+			if qt < 0.24:
+				open_p = 0.14 - _e_io(qt / 0.24) * 0.08
+			elif qt < 0.52:
+				open_p = 0.06 + _e_back((qt - 0.24) / 0.28) * 1.04
+			elif qt < 1.32:
+				open_p = 1.05 + sin((qt - 0.52) * 32.0) * 0.10
+			elif qt < 1.68:
+				open_p = maxf(0.0, 1.05 * (1.0 - _e_in((qt - 1.32) / 0.36)))
+			for w in 3:
+				var lt := post - float(w) * 0.22
+				if lt <= 0.0 or lt > 0.90:
+					continue
+				var u := _e_out(lt / 0.90)
+				var rx := (48.0 + u * 86.0) * k
+				var ry := ((22.0 + u * 24.0) if ally else (32.0 + u * 54.0)) * k
+				_draw_ring_poly_on(canvas, cx, cy, rx, ry, 10, float(w) * 0.3 + float(f_idx) * 0.04,
+					f_idx + w * 13, pal, k, 2.2, 2.2 - u * 0.9, maxf(0.0, 1.0 - u))
+			if qt < 1.68:
+				var ma := _e_out(qt / 0.12) if qt < 0.12 else (1.0 - (qt - 1.45) / 0.23 if qt > 1.45 else 1.0)
+				_draw_grotesque_maw_on(canvas, cx, cy, open_p, maw_sc, f_idx, pal, &"howl", clampf(ma, 0.0, 1.0))
+			if post > 0.16 and post < 1.62:
+				var p := (post - 0.16) / 1.46
+				var ca := sin(p * PI)
+				var ch_rise := (14.0 if ally else 26.0) * k * p
+				_draw_atk_chevron_on(canvas, cx - 52.0 * k, cy - (6.0 if ally else 12.0) * k - ch_rise, 0.72 if ally else 0.80, f_idx + 5, pal, k, ca)
+				_draw_atk_chevron_on(canvas, cx + 52.0 * k, cy - (8.0 if ally else 16.0) * k - ch_rise * 1.12, 0.78 if ally else 0.90, f_idx + 21, pal, k, ca)
+				if p <= 0.62:
+					for si in shards.size():
+						var s: Dictionary = shards[si]
+						var sx := cx + float(s.vx) * post * 0.8 * k
+						var sy := cy + float(s.vy) * post * (0.45 if ally else 0.8) * k
+						if ally and (sy < log_bot + 3.0 or sy > 618.0):
+							continue
+						var r := float(s.r) * k
+						_draw_sketch_shape_on(canvas, PackedVector2Array([
+							Vector2(sx - r, sy), Vector2(sx + r, sy - r * 0.6), Vector2(sx, sy + r),
+						]), f_idx + si, pal, 1.3 * k, FILL_BODY, maxf(1.1, 1.4 * k), ca))
+
+
+func play_primal_roar(caster: BattleUnit, team: Array) -> float:
+	var units: Array[BattleUnit] = []
+	var geoms: Array = []
+	if caster != null and caster.is_alive():
+		units.append(caster)
+	for u in team:
+		if u is BattleUnit and (u as BattleUnit).is_alive() and not units.has(u):
+			units.append(u as BattleUnit)
+	if units.is_empty():
+		return -1.0
+	for u in units:
+		geoms.append(unit_geom(u))
+	var pal := palette_for(&"howl", true)
+	var dur: float = DURATIONS[&"primal_roar"]
+	return add_effect(dur, Callable(),
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_PRIMAL_ROAR)
+			var wave_t := maxf(0.0, qt - 0.80)
+			var env := maxf(0.0, 1.0 - post / 1.75) if post > 0.0 else _e_in(qt / HIT_PRIMAL_ROAR) * 0.78
+			var shake := (1.0 - post / 0.45) * 9.0 * float(geoms[0].k) * (1.0 if f_idx % 2 == 0 else -1.0) if (post > 0.0 and post < 0.45) else 0.0
+			var any_foe := false
+			for u in units:
+				if not u.is_player:
+					any_foe = true
+					break
+			set_darken(0.25 if (any_foe and qt < 2.20) else 0.0)
+			var log_bot := _log_bottom_d()
+			for ui in units.size():
+				var u := units[ui]
+				var gg: Dictionary = geoms[ui]
+				var is_main := ui == 0
+				var uc: Vector2 = gg.c
+				var uk: float = gg.k
+				var ally := u.is_player
+				var cy := clampf(uc.y, log_bot + 26.0, 594.0) if ally else (uc.y - 4.0)
+				var u_env := env if is_main else maxf(0.0, env - 0.25)
+				var key := StringName("primal_%d" % ui)
+				if u_env > 0.02:
+					var spec := {"mode": 0, "cx": uc.x + (shake if is_main else 0.0), "cy": cy,
+						"rx": (128.0 if is_main else 80.0) * uk, "ry": ((52.0 if is_main else 42.0) if ally else (92.0 if is_main else 60.0)) * uk,
+						"env": u_env, "pal": pal, "profile": &"v4", "free": ally}
+					if ally:
+						spec["min_y"] = log_bot
+					set_field(key, spec)
+				else:
+					clear_field(key)
+				var w_amp := (maxf(0.0, 1.0 - post / 0.85) * 9.5 * uk if post > 0.0 else 0.0) if is_main else (maxf(0.0, 1.0 - wave_t / 0.70) * 6.5 * uk if wave_t > 0.0 else 0.0)
+				var inv := 1.0 if ((is_main and post > 0.0 and post < 0.14) or (not is_main and wave_t > 0.0 and wave_t < 0.12)) else 0.0
+				drive_target_warp(u, w_amp, inv)
+			if any_foe and post > 0.0 and post < 0.25:
+				camera_shake(6.5, 0.12),
+		func(_fx: Node2D) -> void: _release_all(units),
+		Callable(),
+		func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_PRIMAL_ROAR)
+			var wave_t := maxf(0.0, qt - 0.80)
+			var log_bot := _log_bottom_d()
+			var gg0: Dictionary = geoms[0]
+			var c0: Vector2 = gg0.c
+			var k0: float = gg0.k
+			var ally0 := units[0].is_player
+			var shake := (1.0 - post / 0.45) * 9.0 * k0 * (1.0 if f_idx % 2 == 0 else -1.0) if (post > 0.0 and post < 0.45) else 0.0
+			var cx0 := c0.x + shake
+			var maw_sc0 := minf(k0 * 0.52, 31.0 / 62.0) if ally0 else (k0 * 1.04)
+			var cy0 := clampf(c0.y, log_bot + 40.0, 588.0) if ally0 else (c0.y - 4.0)
+			var open_p := 0.0
+			if qt < 0.28:
+				open_p = 0.16 - _e_io(qt / 0.28) * 0.10
+			elif qt < 0.58:
+				open_p = 0.06 + _e_back((qt - 0.28) / 0.30) * 1.18
+			elif qt < 1.55:
+				open_p = 1.18 + sin((qt - 0.58) * 34.0) * 0.12
+			elif qt < 1.92:
+				open_p = maxf(0.0, 1.18 * (1.0 - _e_in((qt - 1.55) / 0.37)))
+			for w in 4:
+				var lt := post - float(w) * 0.17
+				if lt <= 0.0 or lt > 1.05:
+					continue
+				var u := _e_out(lt / 1.05)
+				var rx := (52.0 + u * 270.0) * k0
+				var ry := ((20.0 + u * 24.0) if ally0 else (34.0 + u * 96.0)) * k0
+				_draw_ring_poly_on(canvas, cx0, cy0, rx, ry, 14, float(w) * 0.25 + float(f_idx) * 0.04,
+					f_idx + w * 11, pal, k0, 2.8, 2.6 - u * 0.8, maxf(0.0, 1.0 - u))
+			if post > 0.12 and post < 1.32:
+				var arc_a := sin(((post - 0.12) / 1.20) * PI)
+				for ui in range(1, units.size()):
+					var gg_u: Dictionary = geoms[ui]
+					var uc: Vector2 = gg_u.c
+					var u_ally := units[ui].is_player
+					var ucy := clampf(uc.y, log_bot + 32.0, 588.0) if u_ally else (uc.y - 4.0)
+					var mid_x := (cx0 + uc.x) * 0.5
+					var arc_y := (cy0 + ucy) * 0.5 + (8.0 if ally0 else (-20.0 if ui == 1 else 20.0)) * k0
+					_draw_sketch_line_on(canvas, PackedVector2Array([
+						Vector2(cx0, cy0), Vector2(mid_x, arc_y), Vector2(uc.x, ucy),
+					]), f_idx + ui * 9, pal.hi, maxf(1.5, 2.5 * k0), 2.4 * k0, arc_a)
+			if wave_t > 0.0 and wave_t < 1.50:
+				var p := wave_t / 1.50
+				var wa := sin(p * PI)
+				for ui in units.size():
+					var gg_u: Dictionary = geoms[ui]
+					var uc: Vector2 = gg_u.c
+					var uk: float = gg_u.k
+					var u_ally := units[ui].is_player
+					var ucx := uc.x + (shake if ui == 0 else 0.0)
+					var ucy := cy0 if ui == 0 else (clampf(uc.y, log_bot + 32.0, 588.0) if u_ally else (uc.y - 4.0))
+					_draw_ring_poly_on(canvas, ucx, ucy, (24.0 + p * 44.0) * uk, ((12.0 + p * 16.0) if u_ally else (16.0 + p * 32.0)) * uk,
+						8, p * 2.0, f_idx + 29 + ui * 5, pal, uk, 2.0, 2.0, wa)
+			if qt < 1.92:
+				var ma := _e_out(qt / 0.12) if qt < 0.12 else (1.0 - (qt - 1.65) / 0.27 if qt > 1.65 else 1.0)
+				_draw_grotesque_maw_on(canvas, cx0, cy0, open_p, maw_sc0, f_idx, pal, &"roar", clampf(ma, 0.0, 1.0))
+			if wave_t > 0.0 and wave_t < 1.50:
+				var p := wave_t / 1.50
+				var wa := sin(p * PI)
+				for ui in units.size():
+					var gg_u: Dictionary = geoms[ui]
+					var uc: Vector2 = gg_u.c
+					var uk: float = gg_u.k
+					var u_ally := units[ui].is_player
+					var ucx := uc.x + (shake if ui == 0 else 0.0)
+					var ucy := cy0 if ui == 0 else (clampf(uc.y, log_bot + 32.0, 588.0) if u_ally else (uc.y - 4.0))
+					var ch_rise := (14.0 if u_ally else 28.0) * uk * p
+					_draw_atk_chevron_on(canvas, ucx - (42.0 if ui == 0 else 28.0) * uk, ucy - (4.0 if u_ally else 8.0) * uk - ch_rise, 0.72 if u_ally else 0.84, f_idx + 5 + ui * 3, pal, uk, wa)
+					_draw_atk_chevron_on(canvas, ucx + (42.0 if ui == 0 else 28.0) * uk, ucy - (8.0 if u_ally else 14.0) * uk - ch_rise * 1.18, 0.80 if u_ally else 0.96, f_idx + 17 + ui * 3, pal, uk, wa))
+
+
+func play_mend(target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	var g := unit_geom(target)
+	var c: Vector2 = g.c
+	var k: float = g.k
+	var ally := target.is_player
+	var card_r: Rect2 = g.get("card", Rect2(c - Vector2(128.0, 26.0), Vector2(256.0, 52.0)))
+	var pal := palette_for(&"mend", false)
+	var pal_burn := {"hi": Color("ff9234"), "accent": Color("c94816")}
+	var pal_bleed := {"hi": Color("efe6d5"), "accent": Color("a81c2e")}
+	var dur: float = DURATIONS[&"mend"]
+	var shards: Array = []
+	for i in 10:
+		var ang := -PI + (float(i) / 9.0) * PI * 1.9 + (sketch_hash(float(i * 19)) - 0.5) * 0.25
+		var spd := 64.0 + sketch_hash(float(i * 31)) * 96.0
+		shards.append({
+			"ox": (sketch_hash(float(i * 41)) - 0.5) * (card_r.size.x * 0.75),
+			"vx": cos(ang) * spd, "vy": sin(ang) * spd - 20.0,
+			"r": 3.0 + sketch_hash(float(i * 13)) * 3.6, "burn": i % 2 == 0,
+		})
+	var foe_draw := Callable()
+	var full_card_draw := Callable()
+	if not ally:
+		foe_draw = func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_MEND)
+			if qt < 1.15:
+				var p := minf(1.0, qt / 0.65)
+				var w := 44.0 * k
+				var h := 32.0 * k
+				for i in range(-2, 3):
+					var yy := c.y + float(i) * (h * 0.42)
+					var prog := clampf((p - float(absi(i)) * 0.08) * 1.4, 0.0, 1.0)
+					if prog <= 0.0:
+						continue
+					var span := w * (1.0 - prog * 0.18)
+					var mid_off := (5.0 if i % 2 == 0 else -5.0) * k
+					draw_sketch_line(PackedVector2Array([
+						Vector2(c.x - span, yy - 7.0 * k), Vector2(c.x, yy + mid_off), Vector2(c.x + span, yy + 7.0 * k),
+					]), f_idx + i * 7, pal.hi, maxf(1.4, 2.0 * k), 1.8 * k)
+					if prog > 0.70:
+						draw_sketch_shape(PackedVector2Array([
+							Vector2(c.x - 4.0 * k, yy), Vector2(c.x, yy - 4.0 * k), Vector2(c.x + 4.0 * k, yy), Vector2(c.x, yy + 4.0 * k),
+						]), f_idx + i * 11, pal, 1.0 * k, FILL_BODY, maxf(1.2, 1.5 * k))
+			if post > 0.0 and post < 0.72:
+				var sa := clampf(1.0 - post / 0.72, 0.0, 1.0)
+				for si in shards.size():
+					var s: Dictionary = shards[si]
+					var sx := c.x + float(s.vx) * post * k
+					var sy := c.y + float(s.vy) * post * k + 120.0 * post * post * k
+					var r := float(s.r) * k
+					var sp_pal := pal_burn if bool(s.burn) else pal_bleed
+					draw_sketch_shape(PackedVector2Array([
+						Vector2(sx - r, sy), Vector2(sx + r, sy - r * 0.8), Vector2(sx + r * 0.3, sy + r),
+					]), f_idx + si * 5, sp_pal, 1.5 * k, FILL_BODY, maxf(1.2, 1.5 * k), sa)
+			if post > 0.08 and post < 1.50:
+				var p := (post - 0.08) / 1.42
+				var ca := sin(p * PI)
+				for ci in 3:
+					var ox := (float(ci) - 1.0) * 26.0 * k
+					var oy := c.y - float(ci % 2) * 10.0 * k - p * (34.0 + float(ci) * 8.0) * k
+					var r := (8.0 if ci == 1 else 6.0) * k
+					draw_sketch_shape(PackedVector2Array([
+						Vector2(c.x + ox - r * 0.35, oy - r), Vector2(c.x + ox + r * 0.35, oy - r),
+						Vector2(c.x + ox + r * 0.35, oy - r * 0.35), Vector2(c.x + ox + r, oy - r * 0.35),
+						Vector2(c.x + ox + r, oy + r * 0.35), Vector2(c.x + ox + r * 0.35, oy + r * 0.35),
+						Vector2(c.x + ox + r * 0.35, oy + r), Vector2(c.x + ox - r * 0.35, oy + r),
+						Vector2(c.x + ox - r * 0.35, oy + r * 0.35), Vector2(c.x + ox - r, oy + r * 0.35),
+						Vector2(c.x + ox - r, oy - r * 0.35), Vector2(c.x + ox - r * 0.35, oy - r * 0.35),
+					]), f_idx + ci * 9, pal, 1.2 * k, pal.deep, maxf(1.3, 1.7 * k), ca)
+	else:
+		full_card_draw = func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_MEND)
+			var rx := card_r.position.x
+			var ry := card_r.position.y
+			var rw := card_r.size.x
+			var rh := card_r.size.y
+			var mid_x := rx + rw * 0.5
+			var mid_y := ry + rh * 0.52
+			var pad := 2.5
+			if qt < 2.15:
+				var border_env := sin((qt / 2.15) * PI)
+				if border_env > 0.05:
+					_draw_sketch_shape_on(canvas, PackedVector2Array([
+						Vector2(rx + pad, ry + pad), Vector2(rx + rw - pad, ry + pad),
+						Vector2(rx + rw - pad, ry + rh - pad), Vector2(rx + pad, ry + rh - pad),
+					]), f_idx + 4, pal, 1.3, Color(0, 0, 0, 0), 2.0, border_env * 0.85)
+			if qt < 1.20:
+				var x_start := rx + 6.0
+				var x_end := rx + rw - 6.0
+				var zip_p := _e_out(qt / HIT_MEND)
+				var fade_out := clampf(1.0 - (qt - 0.82) / 0.38, 0.0, 1.0) if qt > 0.82 else 1.0
+				_draw_sketch_line_on(canvas, PackedVector2Array([
+					Vector2(x_start, mid_y), Vector2(mid_x - 45.0, mid_y - 3.0),
+					Vector2(mid_x + 35.0, mid_y + 3.0), Vector2(x_end, mid_y),
+				]), f_idx + 7, pal.accent, 2.2, 1.6, fade_out)
+				for si in 10:
+					var u := float(si) / 9.0
+					if zip_p < u * 0.85:
+						break
+					var loc_p := _e_back(clampf((zip_p - u * 0.85) / 0.18, 0.0, 1.0))
+					var sx := x_start + u * (x_end - x_start)
+					var spread := 14.0 * minf(1.15, loc_p)
+					_draw_sketch_line_on(canvas, PackedVector2Array([Vector2(sx - 8.0, mid_y - spread), Vector2(sx + 8.0, mid_y + spread)]),
+						f_idx + si * 5, pal.hi, 1.8, 1.1, fade_out)
+					_draw_sketch_line_on(canvas, PackedVector2Array([Vector2(sx - 8.0, mid_y + spread), Vector2(sx + 8.0, mid_y - spread)]),
+						f_idx + si * 5 + 3, pal.hi, 1.8, 1.1, fade_out)
+					_draw_sketch_shape_on(canvas, PackedVector2Array([
+						Vector2(sx - 3.0, mid_y), Vector2(sx, mid_y - 3.5), Vector2(sx + 3.0, mid_y), Vector2(sx, mid_y + 3.5),
+					]), f_idx + si * 11, pal, 0.7, FILL_BODY, 1.3, fade_out)
+			if qt > 0.68 and qt < 1.25:
+				var sw_u := _e_io((qt - 0.68) / 0.52)
+				var sw_x := rx - 14.0 + sw_u * (rw + 28.0)
+				_draw_sketch_shape_on(canvas, PackedVector2Array([
+					Vector2(sw_x - 10.0, ry + 1.0), Vector2(sw_x + 12.0, ry + 1.0),
+					Vector2(sw_x + 4.0, ry + rh - 1.0), Vector2(sw_x - 18.0, ry + rh - 1.0),
+				]), f_idx + 19, pal, 1.4, pal.hi, 1.8, 0.85)
+			if post > 0.06 and post < 1.55:
+				var p := (post - 0.06) / 1.49
+				var ca := sin(p * PI)
+				for ci in 5:
+					var ccx := rx + rw * (0.10 + float(ci) * 0.20)
+					var ccy := ry + rh * 0.76 - p * (28.0 + float(ci % 2) * 8.0)
+					var r := 7.5 if ci == 2 else 5.8
+					_draw_sketch_shape_on(canvas, PackedVector2Array([
+						Vector2(ccx - r * 0.35, ccy - r), Vector2(ccx + r * 0.35, ccy - r),
+						Vector2(ccx + r * 0.35, ccy - r * 0.35), Vector2(ccx + r, ccy - r * 0.35),
+						Vector2(ccx + r, ccy + r * 0.35), Vector2(ccx + r * 0.35, ccy + r * 0.35),
+						Vector2(ccx + r * 0.35, ccy + r), Vector2(ccx - r * 0.35, ccy + r),
+						Vector2(ccx - r * 0.35, ccy + r * 0.35), Vector2(ccx - r, ccy + r * 0.35),
+						Vector2(ccx - r, ccy - r * 0.35), Vector2(ccx - r * 0.35, ccy - r * 0.35),
+					]), f_idx + ci * 13, pal, 1.0, pal.deep, 1.4, ca)
+	var clipped_shards := Callable()
+	if ally:
+		clipped_shards = func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var qt := _q(t)
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, qt - HIT_MEND)
+			if post > 0.0 and post < 0.72:
+				var log_bot := _log_bottom_d()
+				var sa := clampf(1.0 - post / 0.72, 0.0, 1.0)
+				for si in shards.size():
+					var s: Dictionary = shards[si]
+					var sx := c.x + float(s.ox) * 0.9 + float(s.vx) * post * 0.55
+					var sy := c.y + float(s.vy) * post * 0.65 + 90.0 * post * post
+					if sy < log_bot + 2.0 or sy > 619.0:
+						continue
+					var r := float(s.r) * k
+					var sp_pal := pal_burn if bool(s.burn) else pal_bleed
+					_draw_sketch_shape_on(canvas, PackedVector2Array([
+						Vector2(sx - r, sy), Vector2(sx + r, sy - r * 0.8), Vector2(sx + r * 0.3, sy + r),
+					]), f_idx + si * 5, sp_pal, 1.2 * k, FILL_BODY, 1.3, sa)
+	return add_effect(dur, foe_draw,
+		func(_fx: Node2D, t: float) -> void:
+			var qt := _q(t)
+			var post := maxf(0.0, qt - HIT_MEND)
+			var env := maxf(0.0, 1.0 - post / 1.35) if post > 0.0 else minf(1.0, qt / HIT_MEND) * 0.82
+			set_darken(0.16 if (not ally and qt < 1.95) else 0.0)
+			if env > 0.02:
+				if ally:
+					set_field(&"mend_f", {
+						"mode": 0, "cx": card_r.position.x + card_r.size.x * 0.5,
+						"cy": card_r.position.y + card_r.size.y * 0.5,
+						"rx": card_r.size.x * 0.58, "ry": card_r.size.y * 0.85,
+						"env": env * 0.92, "pal": pal, "profile": &"v4",
+						"free": true, "min_y": _log_bottom_d(), "clip_rect": card_r,
+					})
+				else:
+					set_field(&"mend_f", {
+						"mode": 0, "cx": c.x, "cy": c.y, "rx": 86.0 * k, "ry": 66.0 * k,
+						"env": env, "pal": pal, "profile": &"v4",
+					})
+			else:
+				clear_field(&"mend_f")
+			var w_amp := (qt / HIT_MEND) * 4.5 * k if qt < HIT_MEND else maxf(0.0, 1.0 - post / 0.50) * 4.0 * k
+			drive_target_warp(target, w_amp, 1.0 if (post > 0.0 and post < 0.11) else 0.0),
+		func(_fx: Node2D) -> void: _release_all([target]),
+		Callable(),
+		clipped_shards,
+		full_card_draw,
+		card_r if ally else Rect2())

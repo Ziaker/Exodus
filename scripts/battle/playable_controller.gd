@@ -2320,9 +2320,9 @@ func skill_info(index: int) -> String:
 	return text
 
 
-## D-183 (criador 2026-11-28): buffs positivos que só valiam no próprio usuário passam a
-## pedir o aliado (sozinho, vai no próprio usuário). WAR CRY já é do time; os ally_only já pediam.
-const POSITIVE_ALLY_BUFFS: Array[StringName] = [&"bleedbuff", &"howl", &"primal_roar", &"rock_body", &"stone_body"]
+## D-183 / D-222: buffs positivos que só valiam no próprio usuário passam a pedir o aliado (sozinho, vai no próprio usuário).
+## PRIMAL ROAR agora é TEAM (absorveu WAR CRY); os ally_only já pediam.
+const POSITIVE_ALLY_BUFFS: Array[StringName] = [&"bleedbuff", &"howl", &"rock_body", &"stone_body"]
 
 
 ## Só um herói controlado pelo jogador escolhe quem recebe um buff positivo (D-183).
@@ -2506,7 +2506,9 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		"magic": await _hero_magic(unit, skill, reacting)
 		_:
 			if bool(d.get("grotesque", false)):
-				var gstart := _gfx_start(unit, skill, [unit])
+				var gfxd: Dictionary = d.get("fx", {})
+				var gvictims: Array = _allies_of(unit) if bool(gfxd.get("team", false)) else ([ally_target] if (unit.is_player and ally_target != null and not bool(gfxd.get("self_only", false))) else [unit])
+				var gstart := _gfx_start(unit, skill, gvictims)
 				await _gfx_wait(gstart, skill, 0)
 			elif skill == &"mekhat":
 				var mstart := _gfx_start(unit, skill, [ally_target if ally_target != null else unit])
@@ -2646,12 +2648,13 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 				unit.display_name, "itself" if hardened == unit else hardened.display_name, "boulders" if is_zahav else "rock", tag])
 			_event("%s  %s" % [short_name(hardened), tag])
 		else:
-			# D-106: HOWL taunts, PRIMAL ROAR is berserk (2 stages, DEF down), WAR CRY buffs the team.
-			# D-183 (criador 2026-11-28): BLEEDBUFF / HOWL / PRIMAL ROAR vão no aliado escolhido (o custo é do usuário).
-			var target_unit := ally_target if (unit.is_player and ally_target != null) else unit
+			# D-106 / D-222: HOWL taunts (+1 ATK), PRIMAL ROAR [ZAHAV] taunts caster + TEAM +2 ATK stages (no BERSERK).
+			# D-183 (criador 2026-11-28): BLEEDBUFF / HOWL vão no aliado escolhido (o custo é do usuário); TEAM força target_unit = unit.
+			var is_team := bool(fxd.get("team", false))
+			var target_unit := unit if is_team else (ally_target if (unit.is_player and ally_target != null) else unit)
 			action_defender = target_unit
 			var receivers: Array[BattleUnit] = [target_unit]
-			if bool(fxd.get("team", false)):
+			if is_team:
 				receivers = _allies_of(unit)
 			for receiver in receivers:
 				for _s in int(fxd.get("stages", 1)):
@@ -2663,7 +2666,8 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 				SkillFx.apply_status(target_unit, StringName(fxd.status), int(fxd.get("rounds", 1)))
 				_append_log("%s: DEF falls (%s)." % [target_unit.display_name, String(fxd.status).to_upper()])
 			fx.play("BUFF", target_unit, int(d.hp))
-			letter_fx.self_skill(target_unit, "buff")
+			if not bool(d.get("grotesque", false)) and not bool(d.get("egyptian", false)):
+				letter_fx.self_skill(target_unit, "buff")
 			# D-183: o HP é sempre pago por quem lança, nunca pelo aliado que recebe.
 			var own := target_unit == unit
 			_append_log("%s → %s: %s+%d ATK stage(s) (%d active, ATK x%.2f).%s" % [unit.display_name, target_unit.display_name,
@@ -2682,7 +2686,8 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 			patient.regen_amount = int(fxd.regen)
 			patient.regen_rounds = int(fxd.get("rounds", 3))
 		fx.play("HEAL", patient, healed)
-		letter_fx.self_skill(patient, "heal")
+		if not bool(d.get("grotesque", false)) and not bool(d.get("egyptian", false)):
+			letter_fx.self_skill(patient, "heal")
 		_append_log("%s uses %s on %s: +%d HP%s." % [unit.display_name, d.name, patient.display_name, healed,
 			" (%d extra EN)" % extra if skill == SkillBook.ENERGY_EAT else ""])
 		_event("%s  +%d HP" % [short_name(patient), healed])
@@ -3281,7 +3286,9 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 		_append_log("%s uses %s." % [unit.display_name, d.name])
 		_event("%s  %s" % [short_name(unit), NameCase.of(String(d.name))])
 		if bool(d.get("grotesque", false)):
-			var gstart := _gfx_start(unit, skill, [unit])
+			var gfxd: Dictionary = d.get("fx", {})
+			var gvictims: Array = _allies_of(unit) if bool(gfxd.get("team", false)) else [unit]
+			var gstart := _gfx_start(unit, skill, gvictims)
 			await _gfx_wait(gstart, skill, 0)
 		_self_skill(unit, skill, extra, false)
 		hud.message = "%s USES %s" % [short_name(unit), d.name]
@@ -3436,6 +3443,10 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 		&"stone_body": return grotesque_fx.play_stone_body(attacker)
 		# D-220 (Lote 5)
 		&"soul_leech": return grotesque_fx.play_soul_leech(attacker, first)
+		# D-222 (Lote 6A)
+		&"howl": return grotesque_fx.play_howl(first)
+		&"primal_roar": return grotesque_fx.play_primal_roar(attacker, victims)
+		&"mend": return grotesque_fx.play_mend(first)
 	return -1.0
 
 
@@ -3467,6 +3478,9 @@ func _gfx_wait(start: float, skill: StringName, index: int) -> void:
 		&"rock_body": age = grotesque_fx.HIT_ROCK_BODY
 		&"stone_body": age = grotesque_fx.HIT_STONE_BODY
 		&"soul_leech": age = grotesque_fx.HIT_SOUL_LEECH
+		&"howl": age = grotesque_fx.HIT_HOWL
+		&"primal_roar": age = grotesque_fx.HIT_PRIMAL_ROAR
+		&"mend": age = grotesque_fx.HIT_MEND
 	await grotesque_fx.wait_age(start, age)
 
 

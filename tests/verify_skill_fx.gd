@@ -94,7 +94,7 @@ func _run() -> void:
 	# ---- the 27 skills all carry an effect and a description; the 4 main-game skills are untouched
 	var ids: Array[StringName] = []
 	ids.assign(SurvivalData.SURVIVAL_SKILLS)
-	check(ids.size() == 27, "27 Survival skills (D-139 removed frost_lance)")
+	check(ids.size() == 26, "26 Survival skills (D-222 removed war_cry)")
 	for id in ids:
 		var d := SkillBook.def(id)
 		if d.has("cat") and not d.has("fx"):
@@ -242,16 +242,13 @@ func _run() -> void:
 	check(b._player_with_most_sp() == hero, "TAUNT: foes can only attack the taunter")
 	await b._status_tick()
 	check(not hero.has_status(&"taunt"), "TAUNT ends at the next round")
-	reset(); var def_before := hero.stats.defense
-	b._self_skill(hero, &"primal_roar", 0, false)
-	check(hero.atk_stages.size() == 2 and hero.has_status(&"berserk") and hero.stats.defense == 8, "PRIMAL ROAR: +2 ATK stages and DEF -25%")
-	hero.remove_status(&"berserk")
-	check(hero.stats.defense == def_before, "BERSERK gives the DEF back")
 	reset()
-	b._self_skill(hero, &"war_cry", 0, false)
-	check(hero.atk_stages.size() == 1 and ally.atk_stages.size() == 1, "WAR CRY buffs the user and Yoch")
+	await b._execute_skill(hero, {"skill": &"primal_roar"}, false, foe)
+	check(hero.atk_stages.size() == 2 and ally.atk_stages.size() == 2, "PRIMAL ROAR [ZAHAV]: +2 ATK stages for user and team")
+	check(hero.has_status(&"taunt") and not hero.has_status(&"berserk"), "PRIMAL ROAR [ZAHAV]: keeps TAUNT on caster without BERSERK")
+	reset()
 	var foes_buffed := b._allies_of(foe)
-	check(foes_buffed.has(foe2) and not foes_buffed.has(hero), "An enemy's WAR CRY reaches only its own side")
+	check(foes_buffed.has(foe2) and not foes_buffed.has(hero), "Enemy TEAM buff targets only its own side")
 
 	print("verify_skill_fx: %d checks OK" % checks)
 	await process_frame

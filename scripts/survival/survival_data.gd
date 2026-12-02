@@ -35,7 +35,7 @@ const ANGEL_RANDOM_PRAYERS: Array[StringName] = [
 const SURVIVAL_SKILLS: Array[StringName] = [
 	&"seshen", &"dark_breath", &"shesasa", &"mark_of_sun", &"weaken", &"mazz_bite",
 	&"fang_sting", &"stone_crush", &"howl", &"primal_roar", &"mend", &"dark_siphon",
-	&"vuln_pierce", &"twin_fang", &"war_cry", &"metut_iguep", &"kha_heka",
+	&"vuln_pierce", &"twin_fang", &"metut_iguep", &"kha_heka",
 	&"thunder_call", &"drain_claw", &"soul_leech", &"energy_blow", &"ember_ignoma", &"renew",
 	&"umbral_gaze", &"blade_dance", &"rock_body", &"ignoma",
 ]
@@ -46,7 +46,7 @@ const HEBREW_SKILLS := {
 	&"mark_of_sun": "סימן רוח", &"weaken": "קרן קללה", &"mazz_bite": "נשיכת צל",
 	&"fang_sting": "סערת ניבים", &"stone_crush": "מעיכה כבדה", &"howl": "יללה",
 	&"primal_roar": "שאגה קדומה", &"mend": "תיקון", &"dark_siphon": "מתנה אפלה",
-	&"vuln_pierce": "חדירת נשמה", &"twin_fang": "ניב כפול", &"war_cry": "זעקת מלחמה",
+	&"vuln_pierce": "חדירת נשמה", &"twin_fang": "ניב כפול",
 	&"metut_iguep": "ענן ארס", &"kha_heka": "שאיבת בה",
 	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"soul_leech": "עלוקת נשמה",
 	&"energy_blow": "מכת סיום", &"ember_ignoma": "אגנומה לוחשת", &"renew": "חידוש",
@@ -376,7 +376,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "shuten_douji.png",
 		"cell": Vector2i(5, 3),
 		"stats": {"max_hp": 46, "max_en": 15, "atk": 12, "mak": 7, "defense": 10, "mef": 6, "agi": 7},
-		"skills": [&"energy_blow", &"war_cry"],
+		"skills": [&"energy_blow", &"primal_roar"],
 	},
 	{
 		"id": "phoenix", "name": "PHOENIX", "tier": 4, "macca": 65,
@@ -392,7 +392,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "barong.png",
 		"cell": Vector2i(11, 3),
 		"stats": {"max_hp": 42, "max_en": 12, "atk": 10, "mak": 6, "defense": 10, "mef": 6, "agi": 6},
-		"skills": [&"rock_body", &"war_cry"],
+		"skills": [&"rock_body", &"howl"],
 	},
 	{
 		"id": "orobas", "name": "OROBAS", "tier": 3, "macca": 50,
@@ -696,7 +696,7 @@ const HUMAN_SPRITES := [
 		"skills": [&"pray", &"sanverim", &"nogah", &"chaki", &"mishpat"]},
 	# 3 novas classes de humanos que usam EN (artes de demônio/battler)
 	{"suffix": "monk", "name": "GAEAN MONK", "picture": BATTLERS_DIR + "Gaean Fallen Monk.png", "uses_en": true,
-		"skills": [&"stone_crush", &"twin_fang", &"rock_body", &"war_cry"]},
+		"skills": [&"stone_crush", &"twin_fang", &"rock_body", &"howl"]},
 	{"suffix": "priest", "name": "DARK PRIEST", "picture": BATTLERS_DIR + "Gaean Dark Priest.png", "uses_en": true,
 		"skills": [&"weaken", &"dark_breath", &"umbral_gaze", &"dark_siphon"]},
 	{"suffix": "occultist", "name": "OCCULTIST", "picture": BATTLERS_DIR + "Messian Magus.png", "uses_en": true,

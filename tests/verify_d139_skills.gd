@@ -69,8 +69,8 @@ func _run() -> void:
 	var barong := SurvivalData.demon_by_id("barong")
 	check(pazuzu.skills == [&"ember_ignoma", &"ignoma", &"twin_fang", &"rock_body"],
 		"PAZUZU kit updated cleanly without frost_lance (got %s)" % str(pazuzu.skills))
-	check(barong.skills == [&"rock_body", &"war_cry"],
-		"BARONG kit migrated from stone_grasp to rock_body (got %s)" % str(barong.skills))
+	check(barong.skills == [&"rock_body", &"howl"],
+		"BARONG kit migrated cleanly to howl (got %s)" % str(barong.skills))
 	for entry in SurvivalData.DEMONS:
 		check(not (entry.skills as Array).has(&"frost_lance") and not (entry.skills as Array).has(&"stone_grasp"),
 			"Demon %s carries neither frost_lance nor stone_grasp" % entry.id)
