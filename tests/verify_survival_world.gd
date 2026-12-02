@@ -76,8 +76,8 @@ func _run() -> void:
 		_check(npc_sprite.region_enabled, "D-181 NPC %s sprite uses the alpha crop" % key)
 		_check(is_equal_approx(npc_sprite.region_rect.size.y * npc_sprite.pixel_size * npc_sprite.scale.y, w.NPC_HEIGHT),
 				"D-181 NPC %s drawn height is exactly NPC_HEIGHT" % key)
-	# Criador 2026-11-27: de frente só há o sprite 3D (sem zoom); a figura grande e a conversa são no bloco do NPC.
-	_check(not w.npc_picture.visible and w.npc_near().is_empty(), "Healer/vendor: no zoom and no talking from the block ahead")
+	# Criador 2026-12-02 (revoga 27/11): a figura tem o mesmo tamanho de frente e no bloco; se fala dos dois.
+	_check(w.npc_near().get("id") == "sanctuary_keeper", "Healer/vendor can be talked to from the block ahead")
 	_check(w.npc_sprites.has("sanctuary_keeper"), "Healer/vendor has a 3D sprite visible from afar")
 	w.cell = start + Vector2i.UP
 	w._snap_to_state()

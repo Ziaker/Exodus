@@ -1017,12 +1017,23 @@ func post_ahead() -> Dictionary:
 
 ## Z de frente: 50% recompensa, 50% armadilha; cada posto só uma vez por run.
 func use_post(post: Dictionary) -> Dictionary:
+## PROTÓTIPO 3D (criador 2026-12-02): animação e efeito 3D no vão do túmulo (luz, coluna de luz, partículas, tremor).
+func _post_fx(post: Dictionary, kind: String) -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	var pivot := camera.get_parent()
+	var world := (pivot.get_parent() if pivot != null else null) as Node3D
+	if world != null:
+		SurvivalPostFx.play(world, camera, Vector3(float(post.cell.x), 0.0, float(post.cell.y)), kind)
+
+
 	var s := SurvivalState.data()
 	var id := String(post.id)
 	var used: Array = (s.get("posts_used", []) as Array).duplicate()
 	if used.has(id):
 		show_notice("THE TOMB is empty.")
 		return {}
+		_post_fx(post, "empty")
 	used.append(id)
 	SurvivalState.patch({"posts_used": used})
 	var seed := int(s.get("seed", 1))
@@ -1039,6 +1050,7 @@ func use_post(post: Dictionary) -> Dictionary:
 			show_notice("THE TOMB: relic %s." % SurvivalRelics.name_of(drop[0]))
 	match String(result.kind):
 		"heal":
+	_post_fx(post, String(result.kind))
 			_post_heal()
 			show_notice("THE TOMB: the party recovers %d HP and %d EN." % [POSTS.HEAL, POSTS.HEAL])
 		"macca":
@@ -1605,10 +1617,16 @@ func _is_stair_cell(target: Vector2i) -> bool:
 		or (not return_stairs_prop.is_empty() and return_stairs_prop.cell == target))
 
 
-## Criador 2026-11-27: só se fala com o NPC (e só aparece a figura grande dele) no PRÓPRIO bloco; de frente, a distância
-## é vista pelo sprite 3D no corredor, sem o zoom da figura.
+## Criador 2026-12-02 (revoga a ordem de 27/11): a figura do NPC tem o MESMO tamanho no bloco da frente e no próprio
+## bloco, e se fala com ele dos dois. Só conta se não há parede fina (aresta fechada) entre o jogador e ele.
 func npc_near() -> Dictionary:
-	return npc_at(cell)
+	var here := npc_at(cell)
+	if not here.is_empty():
+		return here
+	var front: Vector2i = cell + DIRS[facing]
+	if not SurvivalStrata.edge_is_open(cell, front, SurvivalState.stratum()):
+		return {}
+	return npc_at(front)
 
 
 ## Atendente + eventos ainda não resolvidos do estrato.

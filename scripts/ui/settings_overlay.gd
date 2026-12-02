@@ -128,6 +128,9 @@ func select_style(style: StringName) -> void:
 	if not GameSettings.RHYTHM_STYLES.has(style):
 		return
 	draft["rhythm_style"] = String(style)
+	# Escolher o estilo vale na hora: salva sem exigir APLICAR & SALVAR.
+	GameSettings.save_settings(draft)
+	saved_style = GameSettings.rhythm_style()
 	_sync_focus_to_style()
 	queue_redraw()
 
@@ -136,6 +139,7 @@ func toggle_counter_option(key: String) -> void:
 	if not GameSettings.COUNTER_KEYS.has(key):
 		return
 	draft[key] = not bool(draft.get(key, true))
+	GameSettings.save_settings(draft)
 	if test_mode == "counter":
 		_reset_arena_cycle()
 	queue_redraw()

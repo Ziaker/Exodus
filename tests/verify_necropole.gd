@@ -74,7 +74,7 @@ func _run() -> void:
 	_check(dungeon.cell == start and SurvivalState.stratum() == 1, "run começa no Pórtico")
 	_check(dungeon.party.size() == 1 and dungeon.party[0].id == &"fallen",
 		"HUD inicial acompanha o grupo da run")
-	_check(dungeon.npc_near().is_empty() and dungeon.npc_at(start + Vector2i.UP).get("id") == "sanctuary_keeper", "santuário na entrada, no bloco logo à frente (só se fala no bloco dele)")
+	_check(dungeon.npc_near().get("id") == "sanctuary_keeper" and dungeon.npc_at(start + Vector2i.UP).get("id") == "sanctuary_keeper", "santuário na entrada, no bloco logo à frente (se fala dali; mesma figura, mesmo tamanho)")
 	var expected_enemies := SurvivalData.stratum_enemy_defs(int(SurvivalState.data().seed), 1).size()
 	# D-188: ao entrar só o guardião está no estrato; o catálogo segue valendo para o surgimento.
 	_check(dungeon.enemies.entries.size() == 1 and expected_enemies >= 20, "só o guardião no começo (%d)" % dungeon.enemies.entries.size())

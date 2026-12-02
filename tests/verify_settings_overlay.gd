@@ -50,8 +50,10 @@ func _run() -> void:
 
 	ov.select_style(&"duat")
 	check(ov.selected_style() == &"duat", "Can select Op. 2 Duat")
+	check(GameSettings.rhythm_style() == &"duat", "Selecting a style saves it immediately (no APPLY needed)")
 	ov.toggle_counter_option("counter_slow_mo")
 	check(not ov.counter_enabled("counter_slow_mo"), "Can toggle slow_mo OFF in draft")
+	check(GameSettings.counter_option("counter_slow_mo") == false, "Toggling a counter option saves it immediately")
 
 	for mode in ["attack", "lunge", "defense", "counter"]:
 		ov.set_test_mode(mode)
