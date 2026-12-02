@@ -54,9 +54,11 @@ func fresh() -> Control:
 	return battle
 
 func advance(battle: Control, frames: int = 60) -> void:
-	for i in frames:
-		if battle.hud.mode in ["continue", "announce"]: battle.proceed()
-		elif battle.hud.mode == "react": battle.answer_reaction(false)
+	var i := 0
+	while i < frames:
+		if battle.hud.mode in ["continue", "announce"]: battle.proceed(); i += 1
+		elif battle.hud.mode == "react": battle.answer_reaction(false); i += 1
+		elif battle.round_end_fx.is_busy(): pass  # D-229: o round seguinte espera o efeito de fim de round
 		else: return
 		await process_frame
 

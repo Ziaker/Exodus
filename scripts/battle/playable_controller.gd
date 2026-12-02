@@ -15,6 +15,7 @@ const PRAYER_FLOW = preload("res://scripts/battle/prayer_flow.gd")
 const SKILL_LETTERS = preload("res://scripts/battle/skill_letters.gd")
 const SKILL_GROTESQUE = preload("res://scripts/battle/skill_grotesque_fx.gd")
 const ANIMAL_EGYPTIAN := preload("res://scripts/battle/duat_fx.gd")
+const ROUND_END_FX := preload("res://scripts/battle/round_end_fx.gd")
 var hud: Control
 var fx: Control
 const ABSORB_VFX = preload("res://scripts/battle/absorb_vfx.gd")
@@ -125,6 +126,7 @@ var letter_fx: Node2D
 var grotesque_fx: Node2D
 ## D-140 / D-202: magias egípcias 2D (SEGER, MEKHAT).
 var egyptian_fx: Node2D
+var round_end_fx: Control
 ## D-202: quem anunciou a skill que está aberta à reação.
 var _announcing_unit: BattleUnit
 ## D-142 Shesasa: instância única por combate até o fim do round.
@@ -197,6 +199,14 @@ func _build_ui() -> void:
 	egyptian_fx.battle = self
 	egyptian_fx.hud = hud
 	add_child(egyptian_fx)
+	# D-229: feedback de fim de round, acima do HUD e dos VFX e abaixo da barra de ritmo (z 120).
+	round_end_fx = ROUND_END_FX.new()
+	round_end_fx.name = "RoundEndFX"
+	round_end_fx.hud = hud
+	round_end_fx.battle = self
+	round_end_fx.size = hud.SCREEN
+	round_end_fx.z_index = 110
+	add_child(round_end_fx)
 
 
 func _refresh_all() -> void:
@@ -762,6 +772,10 @@ func run_battle() -> void:
 		state.end_round()
 		_append_log("End of round %d: +20%% EN." % state.round_number)
 		_event("ROUND %d END  +20%% EN" % state.round_number)
+		# D-229: o round seguinte so comeca quando a faixa de turnos renasce.
+		round_end_fx.play(state.round_number)
+		await round_end_fx.relit
+		if not is_inside_tree(): return
 	if state.fallen_fell():
 		await _play_death()
 	else:
