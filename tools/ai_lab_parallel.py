@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Roda o laboratorio de IA em N processos do Godot ao mesmo tempo e soma os relatorios.
 
-Uso: python tools/ai_lab_parallel.py <lutas> <bot> <motor> [semente=7] [processos=8] [nome]
+Uso: python tools/ai_lab_parallel.py <lutas> <bot> <motor> [semente=7] [processos=8] [nome] [utility]
 Cada processo joga uma fatia contigua de indices (mesmos cenarios de uma rodada unica) e usa save proprio.
 """
 import json
@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def run_slice(args):
-    n, start, bot, motor, seed, commit, name = args
+    n, start, bot, motor, seed, commit, name, mode = args
     cmd = [str(ROOT / GODOT), "--headless", "--fixed-fps", "60", "--path", str(ROOT), "-s", "tools/ai_lab.gd", "--",
-           str(n), str(seed), bot, motor, commit, name, str(start)]
+           str(n), str(seed), bot, motor, commit, name, str(start), "trace", mode]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf8", errors="replace", cwd=ROOT).stdout
     report = None
     for line in out.splitlines():
@@ -46,6 +46,7 @@ def main():
     seed = int(sys.argv[4]) if len(sys.argv) > 4 else 7
     procs = int(sys.argv[5]) if len(sys.argv) > 5 else 8
     base = sys.argv[6] if len(sys.argv) > 6 else f"par_{bot}_{motor}_{total}"
+    mode = sys.argv[7] if len(sys.argv) > 7 else "baseline"  # "utility" liga a Fase 2
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     size = -(-total // procs)
     jobs = []
@@ -53,7 +54,7 @@ def main():
         start = p * size
         n = min(size, total - start)
         if n > 0:
-            jobs.append((n, start, bot, motor, seed, commit, f"{base}_{p}"))
+            jobs.append((n, start, bot, motor, seed, commit, f"{base}_{p}", mode))
     with ThreadPoolExecutor(max_workers=procs) as ex:
         results = list(ex.map(run_slice, jobs))
     if any(r[2] for r in results) or any(r[0] is None for r in results):

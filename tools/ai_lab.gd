@@ -17,6 +17,7 @@ const FRAME_LIMIT := 12000
 const OUT_DIR := "user://ai_lab"
 
 var rng := RandomNumberGenerator.new()
+var utility_on := false  ## 9º argumento: liga a escolha por utilidade (Fase 2)
 var start_index := 0  ## 7o argumento: indice da 1a luta (fatia para execucao paralela)
 var bot := "BALANCED"
 var motor := "LOW"
@@ -84,11 +85,14 @@ func _run() -> void:
 		quit(2)
 		return
 	AITrace.enabled = not (args.size() > 7 and String(args[7]) == "notrace")  # "notrace": auditoria de que a telemetria só observa
+	utility_on = args.size() > 8 and String(args[8]) == "utility"
+	EnemyUtility.enabled = utility_on  # Fase 2: escolha por utilidade (9º argumento)
 	var wall := Time.get_ticks_msec()
 	for i in range(start_index, start_index + battles):
 		await _battle(i, seed, commit)
 	var wall_ms := Time.get_ticks_msec() - wall
 	AITrace.enabled = false
+	EnemyUtility.enabled = false
 	OS.remove_logger(logger)
 	ProgressStore.clear()
 	ProgressStore.save_path_override = ""
@@ -252,7 +256,7 @@ func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int
 	var cmax := 0
 	for c in candidate_counts:
 		cmax = maxi(cmax, c)
-	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor,
+	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor, "utility": utility_on,
 		"win_rate": snappedf(float(summary.wins) / maxf(1.0, float(summary.battles)), 0.001),
 		"summary": summary, "by_cell": by_cell, "decisions": decisions,
 		"rejected_by_reason": rejected_by, "violations": AITrace.violations.size(),

@@ -39,10 +39,13 @@ static func record_pick(battle, unit: BattleUnit, budget: int, chosen: StringNam
 				valid = true
 	if not valid:
 		violations.append("%s picked illegal '%s'" % [unit.display_name, String(chosen)])
-	records.append({"t": "pick", "ctx": context.duplicate(), "round": battle.state.round_number, "unit": String(unit.id),
+	var rec := {"t": "pick", "ctx": context.duplicate(), "round": battle.state.round_number, "unit": String(unit.id),
 		"name": unit.display_name, "temperament": battle.temperament_of(unit), "race": String(unit.race),
 		"acts": acts, "hp": unit.current_hp, "en": unit.current_en, "sp": unit.current_sp, "pp": unit.current_pp,
-		"candidates": candidates, "rejected": rejected, "chosen": String(chosen), "usec": usec})
+		"candidates": candidates, "rejected": rejected, "chosen": String(chosen), "usec": usec}
+	if EnemyUtility.enabled and not floater:
+		rec["utility"] = EnemyUtility.last.duplicate(true)  # decomposição por consideração, U e probabilidade
+	records.append(rec)
 
 
 static func _base(kind: String, battle, unit: BattleUnit) -> Dictionary:

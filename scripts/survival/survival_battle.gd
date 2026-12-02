@@ -598,6 +598,8 @@ func _temperament_pick_core(unit: BattleUnit, budget: int) -> StringName:
 			choices.append(skill)
 	if choices.is_empty():
 		return &"rest"
+	if EnemyUtility.enabled:
+		return EnemyUtility.pick(self, unit, choices)  # Fase 2: utilidade modular (desligada por padrão)
 	var total := 0.0
 	for c in choices:
 		total += choice_weight(unit, c)
