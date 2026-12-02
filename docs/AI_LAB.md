@@ -27,10 +27,35 @@ Godot_v4.7.2-stable_win64_console.exe --headless --fixed-fps 60 --path . -s tool
 
 Reprodutibilidade: RANDOM/LOW/semente 7 rodado duas vezes deu o mesmo resultado (4 vitórias, 26 derrotas).
 
+## Execução paralela (modo rápido)
+
+```
+python tools/ai_lab_parallel.py <lutas> <bot> <motor> [semente=7] [processos=8] [nome]
+```
+
+Divide as lutas em fatias contíguas de índice (`7º argumento` do `ai_lab.gd`) entre N processos do Godot e soma os relatórios. Cada processo usa save e guarda de progresso próprios em `user://ai_lab/` (não toca no save real). 300 lutas: 5,6 min em série → 2,5 min com 10 processos; 3.000 lutas: 21 min com 12 processos.
+
+## Modelos de jogador (10)
+RANDOM, AGGRESSIVE, DEFENSIVE, BALANCED, COUNTER_SPECIALIST, ABSORBER, SOUL_HUNTER, PRAYER_SPECIALIST, STATUS_SPECIALIST, RESOURCE_MANAGER. Os vieses são aplicados por rótulo de menu (`_weights`); o relatório traz `bot_picks` para conferir que o viés aparece nas escolhas (ex.: SOUL_HUNTER escolheu DUAT 490 vezes em 30 lutas, ABSORBER escolheu ABSORB 92).
+
+## Resultados (commit `5af701c`, semente 7)
+
+| Execução | Lutas | Vitórias | Timeouts | Violações |
+|---|---|---|---|---|
+| BALANCED / HIGH | 300 | 74 | 0 | 0 |
+| BALANCED / LOW | 300 | 54 | 0 | 0 |
+| RESOURCE_MANAGER / HIGH | 300 | 55 | 0 | 0 |
+| RANDOM / LOW | 300 | 38 | 2 | 0 |
+| BALANCED / HIGH (calibração) | 3.000 | 752 (25,1%) | 0 | 0 |
+
+Na calibração: 26.195 escolhas, 16.896 intenções, 15.190 alvos, 1.782 contra-ataques (taxa de acerto 32,5%, alvo de projeto 33%). Motor HIGH verificado: POINT em 81 de 92 golpes contra 34 de 64 no LOW (30 lutas), e 4.944 POINT contra 731 MISS nas 3.000.
+
+## Causa dos timeouts antigos
+Eram do BOT, não da IA: item recusado ("X is full; item kept") voltava ao mesmo menu e o bot repetia. O log de batalha tem tamanho fixo, então contar por tamanho não funcionava; hoje a primeira recusa bane ITEM na luta e, se ITEM é a única opção, o bot sai do menu e encerra o turno. Os timeouts que restam (RANDOM/LOW, 2 em 300) são lutas de 50+ rodadas que passam do limite de 12.000 quadros (bot que passa/descansa muito contra inimigos que curam), não loop de menu; os cenários dos 2 casos mudaram de uma rodada para outra.
+
 ## Limites conhecidos
-- Só 4 dos 10 modelos de jogador existem; faltam COUNTER SPECIALIST, ABSORBER, SOUL HUNTER, PRAYER SPECIALIST, STATUS SPECIALIST e RESOURCE MANAGER.
-- 30 lutas é a meta de smoke; 300, 3.000 e 10.000 ainda não foram rodadas. Com 30 lutas as diferenças entre bots estão dentro do ruído.
-- O motor HIGH assume que o progresso da barra é `_elapsed / duration`; a eficácia dele não foi verificada diretamente.
-- A mesma semente não gera cenas idênticas entre políticas diferentes (sorteios consumidos diferem).
-- A telemetria cobre `temperament_pick` do Survival; intenções, alvos e contra-ataques ainda não são registrados.
-- Os 2 timeouts (DEFENSIVE/LOW e AGGRESSIVE/HIGH) não foram investigados: podem ser travamento do bot ou da IA.
+- 10.000 lutas (validação) ainda não foi rodada; 300 e 3.000 sim. Com 30 lutas as diferenças entre bots estão dentro do ruído.
+- A mesma semente não gera cenas idênticas entre políticas diferentes (sorteios consumidos diferem), e lutas no limite de quadros podem variar entre rodadas.
+- Telemetria cobre escolha de ação, alvo, intenção e contra-ataque do Survival (`records_by_type`); não cobre a IA da campanha nem a dos aliados.
+- Os vieses dos bots novos dependem do texto dos rótulos de menu; se um rótulo mudar, o viés some sem erro (conferir `bot_picks`).
+- `tree_md5` no relatório identifica a versão dos 7 arquivos de IA usados; a baseline antiga foi tomada numa árvore com trabalho concorrente.

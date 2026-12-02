@@ -624,6 +624,13 @@ func _floater_buff_weight(host: BattleUnit, skill: StringName) -> float:
 
 ## HUNTER persegue o herói com menor % de HP; os outros seguem a regra base (mais SP).
 func temperament_target(unit: BattleUnit) -> BattleUnit:
+	var picked := _temperament_target_core(unit)
+	if AITrace.enabled:
+		AITrace.record_target(self, unit, picked)
+	return picked
+
+
+func _temperament_target_core(unit: BattleUnit) -> BattleUnit:
 	# D-189: para um demônio o ghoul é mais um adversário possível, pela mesma regra de escolha.
 	var ghoul := _living_ghoul()
 	if ghoul == unit:
@@ -659,6 +666,8 @@ func roll_intents() -> void:
 		elif kind == "buff" and bool(SkillFx.fx_of(skill).get("ally_only", false)):
 			target = _buff_ally_target(unit)
 		intents[unit.id] = {"skill": skill, "kind": kind, "target": target, "used": false}
+		if AITrace.enabled:
+			AITrace.record_intent(self, unit, skill, kind, target)
 
 
 func intent_text(unit: BattleUnit) -> String:
@@ -2103,7 +2112,10 @@ func _skill_attack_timing(attacker: BattleUnit, defender: BattleUnit, marks: Arr
 func _enemy_counter_roll(enemy: BattleUnit) -> bool:
 	if _auto_actor != null:
 		return false
-	return super._enemy_counter_roll(enemy)
+	var counters := super._enemy_counter_roll(enemy)
+	if AITrace.enabled:
+		AITrace.record_counter(self, enemy, counters)
+	return counters
 
 
 ## Ra'am de um aliado em AUTO também não abre contra-ataque em barra dupla.

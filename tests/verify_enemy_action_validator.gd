@@ -9,6 +9,11 @@ var failed := false
 
 
 func _initialize() -> void:
+	# Watchdog: se a cena nao carregar (erro de parse de outra sessao) ou um await nunca voltar, o teste
+	# termina com falha em vez de travar o processo (ja travou 30+ min uma vez).
+	create_timer(240.0).timeout.connect(func() -> void:
+		print("FAIL: watchdog - the test did not finish in 240 s")
+		quit(3))
 	call_deferred("_run")
 
 
@@ -26,6 +31,10 @@ func _battle(encounter: String) -> Control:
 	SurvivalState.patch({"seed": 1, "encounter_id": encounter,
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 30}})
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
+	if b == null or not ("suppress_scene_change" in b):
+		print("FAIL: the Survival battle scene did not load (script parse error?)")
+		quit(2)
+		return b
 	b.suppress_scene_change = true
 	root.add_child(b)
 	for _i in 300:

@@ -5,8 +5,8 @@ extends SceneTree
 ## `user://ai_lab/<nome>.jsonl` (AITrace, separado do Battle Log) e imprime o resumo.
 ##
 ## Uso:
-##   Godot --headless --fixed-fps 60 --path . -s tools/ai_lab.gd -- [lutas] [semente] [bot] [motor] [commit] [nome]
-##   bot:   RANDOM | AGGRESSIVE | DEFENSIVE | BALANCED        (padrao BALANCED)
+##   Godot --headless --fixed-fps 60 --path . -s tools/ai_lab.gd -- [lutas] [semente] [bot] [motor] [commit] [nome] [indice_inicial]
+##   bot:  RANDOM | AGGRESSIVE | DEFENSIVE | BALANCED        (padrao BALANCED)
 ##   motor: LOW (aperta ao acaso) | HIGH (aperta no marco)    (padrao LOW)
 ## Metas experimentais: smoke 30, desenvolvimento 300, calibracao 3000, validacao 10000.
 ## Limites conhecidos (relatados na Fase 1): so 4 dos 10 modelos de jogador existem (RANDOM,
@@ -17,6 +17,7 @@ const FRAME_LIMIT := 12000
 const OUT_DIR := "user://ai_lab"
 
 var rng := RandomNumberGenerator.new()
+var start_index := 0  ## 7o argumento: indice da 1a luta (fatia para execucao paralela)
 var bot := "BALANCED"
 var motor := "LOW"
 var summary := {"battles": 0, "wins": 0, "deaths": 0, "timeouts": 0, "rounds": 0, "errors": 0}
@@ -54,11 +55,15 @@ func _run() -> void:
 	motor = String(args[3]).to_upper() if args.size() > 3 else "LOW"
 	var commit := String(args[4]) if args.size() > 4 else "unknown"
 	var name := String(args[5]) if args.size() > 5 else "run_%s_%s_%d" % [bot, motor, seed]
+	start_index = int(args[6]) if args.size() > 6 else 0
 	logger = LabLogger.new(errors_seen)
 	OS.add_logger(logger)
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	# Save PROPRIO por processo: permite varios processos em paralelo (tools/ai_lab_parallel.py) sem disputar
+	# o save real nem o de outro processo.
+	SurvivalState.SAVE_PATH = "%s/save_%s.json" % [OUT_DIR, name]
 	out_file = FileAccess.open("%s/%s.jsonl" % [OUT_DIR, name], FileAccess.WRITE)
-	ProgressStore.save_path_override = "user://ai_lab_progress_guard.json"
+	ProgressStore.save_path_override = "%s/progress_guard_%s.json" % [OUT_DIR, name]
 	ProgressStore.clear()
 	var backup := FileAccess.get_file_as_string(SurvivalState.SAVE_PATH) if FileAccess.file_exists(SurvivalState.SAVE_PATH) else ""
 	# Preflight: sessoes concorrentes editam scripts na mesma arvore; se a cena nao carrega (erro de parse
@@ -80,7 +85,7 @@ func _run() -> void:
 		return
 	AITrace.enabled = true
 	var wall := Time.get_ticks_msec()
-	for i in battles:
+	for i in range(start_index, start_index + battles):
 		await _battle(i, seed, commit)
 	var wall_ms := Time.get_ticks_msec() - wall
 	AITrace.enabled = false
@@ -125,6 +130,10 @@ func _battle(i: int, seed: int, commit: String) -> void:
 	AITrace.context = {"commit": commit, "seed": bseed, "scenario": "%s/s%d/%s" % [sc.hero, sc.stratum, sc.encounter],
 		"bot": bot, "motor": motor}
 	var errs_before := errors_seen.size()
+	_refusals = 0
+	_last_refusal_log = -1
+	_item_banned = false
+	_cmd_stall = 0
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
 	b.suppress_scene_change = true
 	root.add_child(b)
@@ -149,8 +158,15 @@ func _battle(i: int, seed: int, commit: String) -> void:
 			outcome = "win" if b.state.player_victory() else "death"
 			break
 		_bot_step(b)
+	var stuck := {}
 	if is_instance_valid(b):
 		rounds = b.state.round_number
+		if outcome == "timeout":
+			stuck = {"mode": String(b.hud.mode) if b.hud != null else "?", "round": rounds,
+				"plan": (b.hud.plan_options if b.hud != null else []), "command": (b.hud.command_options if b.hud != null else []),
+				"acts": b._fallen.acts_available if b._fallen != null else -1, "log_tail": b.log_history.slice(maxi(0, b.log_history.size() - 6))}
+			print("AI LAB STUCK: ", JSON.stringify({"scenario": AITrace.context.scenario, "stuck": stuck}))
+		_tally_player_rhythm(b)
 		b.queue_free()
 	await process_frame
 	match outcome:
@@ -167,12 +183,30 @@ func _battle(i: int, seed: int, commit: String) -> void:
 	for r in AITrace.records:
 		out_file.store_line(JSON.stringify(r))
 	out_file.store_line(JSON.stringify({"t": "battle", "ctx": AITrace.context.duplicate(), "outcome": outcome,
-		"rounds": rounds, "frames": frames, "errors": new_errors}))
+		"rounds": rounds, "frames": frames, "errors": new_errors, "stuck": stuck}))
 	_tally_records()
 	AITrace.records.clear()
 
 
+var player_rhythm := {"POINT": 0, "BEAM": 0, "MISS": 0}
+
+
+## Verifica o motor: conta os resultados de ritmo dos golpes do heroi principal no log da luta.
+func _tally_player_rhythm(b: Control) -> void:
+	var hero_name: String = b._fallen.display_name
+	for line in b.log_history:
+		var l := String(line)
+		if not l.begins_with(hero_name + " -> "):
+			continue
+		for k in ["POINT", "BEAM", "MISS"]:
+			if l.contains("rhythm " + k):
+				player_rhythm[k] += 1
+
+
 var decisions := 0
+var kind_counts := {}
+var counter_rolls := 0
+var counter_hits := 0
 var rejected_by := {}
 var chosen_by_temperament := {}
 var usecs: Array[int] = []
@@ -181,6 +215,12 @@ var candidate_counts: Array[int] = []
 
 func _tally_records() -> void:
 	for r in AITrace.records:
+		kind_counts[String(r.t)] = int(kind_counts.get(String(r.t), 0)) + 1
+		if String(r.t) == "counter":
+			counter_rolls += 1
+			counter_hits += int(bool(r.counters))
+		if String(r.t) != "pick":
+			continue
 		decisions += 1
 		usecs.append(int(r.usec))
 		candidate_counts.append((r.candidates as Array).size())
@@ -196,6 +236,15 @@ func _pct(sorted: Array[int], p: float) -> int:
 	return sorted[clampi(int(ceil(p * sorted.size())) - 1, 0, sorted.size() - 1)]
 
 
+## Impressao digital dos arquivos que mais afetam a IA: identifica trabalho concorrente na arvore.
+func _tree_fingerprint() -> String:
+	var parts: PackedStringArray = []
+	for f in ["scripts/survival/survival_battle.gd", "scripts/battle/playable_controller.gd", "scripts/core/skill_book.gd",
+			"scripts/core/skill_fx.gd", "scripts/core/battle_math.gd", "scripts/core/enemy_action_validator.gd", "scripts/core/ally_ai.gd"]:
+		parts.append(FileAccess.get_md5("res://" + f).substr(0, 8))
+	return "-".join(parts)
+
+
 func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int) -> void:
 	usecs.sort()
 	var cmax := 0
@@ -206,7 +255,7 @@ func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int
 		"summary": summary, "by_cell": by_cell, "decisions": decisions,
 		"rejected_by_reason": rejected_by, "violations": AITrace.violations.size(),
 		"decision_usec": {"p50": _pct(usecs, 0.5), "p95": _pct(usecs, 0.95), "p99": _pct(usecs, 0.99), "max": usecs.back() if not usecs.is_empty() else 0},
-		"max_candidates": cmax, "wall_ms": wall_ms}
+		"max_candidates": cmax, "wall_ms": wall_ms, "player_rhythm": player_rhythm, "records_by_type": kind_counts, "counter_rolls": counter_rolls, "counter_hit_rate": snappedf(float(counter_hits) / maxf(1.0, float(counter_rolls)), 0.001), "bot_picks": picks, "tree_md5": _tree_fingerprint()}
 	out_file.store_line(JSON.stringify({"t": "summary", "report": rpt, "choices": chosen_by_temperament}))
 	print("AI LAB REPORT: ", JSON.stringify(rpt))
 	print("AI LAB CHOICES: ", JSON.stringify(chosen_by_temperament))
@@ -221,7 +270,15 @@ func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int
 # ------------------------------------------------------------------ bot de jogador
 
 ## Pesos por rotulo do menu de plano/comando conforme a estrategia.
+var _refusals := 0
+var _last_refusal_log := -1
+var _item_banned := false
+var _cmd_stall := 0
+
+
 func _weights(label: String) -> float:
+	if _item_banned and label == "ITEM":
+		return 0.0
 	match bot:
 		"AGGRESSIVE":
 			match label:
@@ -238,10 +295,56 @@ func _weights(label: String) -> float:
 				"FIGHT", "ATTACK": return 4.0
 				"ITEM", "DEFEND", "REST": return 2.0
 				_: return 1.0
+		"COUNTER_SPECIALIST":
+			match label:
+				"DEFEND", "REACT": return 6.0
+				"FIGHT", "ATTACK": return 3.0
+				"REST", "PASS": return 0.5
+				_: return 1.0
+		"ABSORBER":
+			match label:
+				"ABSORB": return 12.0
+				"FIGHT", "ATTACK": return 2.0
+				"REST", "PASS": return 0.3
+				_: return 1.0
+		"SOUL_HUNTER":
+			match label:
+				"DUAT": return 12.0
+				"FIGHT", "ATTACK": return 2.0
+				"REST", "PASS": return 0.3
+				_: return 1.0
+		"PRAYER_SPECIALIST":
+			if label.begins_with("PRAY") or label in ["REFUAH", "HAGANAH", "RAAM", "RA'AM", "CHEREV"]:
+				return 8.0
+			match label:
+				"FIGHT": return 2.0
+				"REST", "PASS": return 0.5
+				_: return 1.0
+		"STATUS_SPECIALIST":
+			if label == "SKILL" or label.begins_with("SKILL"):
+				return 8.0
+			match label:
+				"FIGHT": return 2.0
+				"REST", "PASS": return 0.5
+				_: return 1.0
+		"RESOURCE_MANAGER":
+			match label:
+				"REST", "ITEM": return 4.0
+				"PASS": return 2.0
+				"FIGHT", "ATTACK": return 2.0
+				_: return 1.0
 	return 1.0
 
 
-func _pick_label(options: Array) -> int:
+var picks := {}
+
+
+func _count_pick(kind: String, label: String) -> void:
+	var key := "%s:%s" % [kind, label]
+	picks[key] = int(picks.get(key, 0)) + 1
+
+
+func _pick_label(options: Array, kind: String = "") -> int:
 	var total := 0.0
 	for o in options:
 		total += _weights(String(o))
@@ -249,7 +352,9 @@ func _pick_label(options: Array) -> int:
 	for i in options.size():
 		r -= _weights(String(options[i]))
 		if r < 0.0:
+			if kind != "": _count_pick(kind, String(options[i]))
 			return i
+	if kind != "": _count_pick(kind, String(options[options.size() - 1]))
 	return options.size() - 1
 
 
@@ -268,6 +373,13 @@ func _press_ok(b: Control) -> bool:
 
 func _bot_step(b: Control) -> void:
 	var hud: Control = b.hud
+	# Anti-travamento do BOT (nao da IA): item recusado ("is full; item kept") volta ao mesmo menu; depois de
+	# 3 recusas o bot para de escolher ITEM nesta luta.
+	if not _item_banned and not b.log_history.is_empty() and String(b.log_history[b.log_history.size() - 1]).contains("item kept"):
+		# log_history e limitado (tamanho constante quando cheio), entao nao da para contar por tamanho:
+		# a primeira recusa ja bane ITEM nesta luta.
+		_refusals += 1
+		_item_banned = true
 	if motor == "LOW" and rng.randf() < 0.35:
 		return
 	match String(hud.mode):
@@ -276,15 +388,25 @@ func _bot_step(b: Control) -> void:
 			if n == 0 or rng.randf() < 0.2:
 				b.exec_plan()
 			else:
-				var i := _pick_label(hud.plan_options)
+				var i := _pick_label(hud.plan_options, "plan")
 				if String(hud.plan_options[i]) in ["PARTY", "FLEE"] and bot != "RANDOM":
 					b.exec_plan()
 				else:
 					b.submit_plan(i)
 		"command":
 			var n: int = hud.command_options.size()
-			if n > 0:
-				b.submit_command(_pick_label(hud.command_options))
+			var only_banned := _item_banned and n == 1 and String(hud.command_options[0]) == "ITEM"
+			if only_banned:
+				# Unica opcao e ITEM (sem ato para atacar) e o item foi recusado: sai do menu e encerra o turno.
+				_cmd_stall += 1
+				if _cmd_stall % 2 == 0:
+					b.exec_plan()
+				else:
+					b.handle_back()
+			elif _item_banned and n > 0 and String(hud.command_options[0]).contains(" x"):
+				b.handle_back()  # submenu de itens: sai dele
+			elif n > 0:
+				b.submit_command(_pick_label(hud.command_options, "cmd"))
 			else:
 				b.handle_back()
 		"target":
@@ -293,7 +415,7 @@ func _bot_step(b: Control) -> void:
 			for i in units.size():
 				if units[i].is_alive() and (best < 0 or (bot != "RANDOM" and units[i].current_hp < units[best].current_hp)):
 					best = i
-			if best < 0 or rng.randf() < 0.1:
+			if best < 0 or rng.randf() < (0.5 if _item_banned else 0.1):
 				b.handle_back()
 			elif bot == "RANDOM":
 				var alive: Array[int] = []
@@ -306,11 +428,11 @@ func _bot_step(b: Control) -> void:
 			if b.rhythm._running and _press_ok(b):
 				b.rhythm.press()
 		"counter":
-			if rng.randf() < 0.3:
+			if rng.randf() < (0.9 if bot == "COUNTER_SPECIALIST" else 0.3):
 				b.counter.press_player()
 		"skill", "pray", "item":
 			var n: int = hud.command_options.size()
-			if n == 0 or rng.randf() < 0.1:
+			if n == 0 or rng.randf() < (1.0 if (_item_banned and String(hud.mode) == "item") else 0.1):
 				b.handle_back()
 			else:
 				hud.command_index = rng.randi_range(0, n - 1)
@@ -318,7 +440,7 @@ func _bot_step(b: Control) -> void:
 		"en_extra":
 			b.handle_confirm()
 		"react":
-			if rng.randf() < (0.5 if bot == "DEFENSIVE" else 0.2):
+			if rng.randf() < (0.9 if bot == "COUNTER_SPECIALIST" else (0.5 if bot == "DEFENSIVE" else 0.2)):
 				hud.react_index = 0
 				b.handle_confirm()
 			else:
