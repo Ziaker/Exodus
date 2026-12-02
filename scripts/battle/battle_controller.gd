@@ -151,8 +151,15 @@ func _exit_tree() -> void:
 	LAYOUT_SCALE.restore(get_tree().root, _saved_scale)
 
 
+## >= 0 fixa a semente do combate (só o laboratório de IA usa; o jogo normal fica -1 e sorteia).
+var seed_override := -1
+
+
 func _ready() -> void:
-	rng.randomize()
+	if seed_override >= 0:
+		rng.seed = seed_override
+	else:
+		rng.randomize()
 	_build_ui()
 	rhythm.finished.connect(_on_rhythm_finished)
 	_create_units()

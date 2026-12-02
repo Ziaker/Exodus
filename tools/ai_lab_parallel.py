@@ -64,7 +64,7 @@ def main():
         stuck += st
         rep["counter_hits"] = round(rep.get("counter_hit_rate", 0) * rep.get("counter_rolls", 0))
         # taxas e percentis nao se somam: recalcula depois a partir das contagens
-        for drop in ("decision_usec", "wall_ms", "win_rate", "counter_hit_rate", "max_candidates", "tree_md5", "name", "seed"):
+        for drop in ("decision_usec", "wall_ms", "win_rate", "counter_hit_rate", "max_candidates", "name", "seed"):
             rep.pop(drop, None)
         merge(merged, rep)
     s = merged["summary"]

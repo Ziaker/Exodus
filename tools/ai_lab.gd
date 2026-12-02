@@ -83,7 +83,7 @@ func _run() -> void:
 		print("AI LAB RESULT: TREE_BROKEN, no battles were run")
 		quit(2)
 		return
-	AITrace.enabled = true
+	AITrace.enabled = not (args.size() > 7 and String(args[7]) == "notrace")  # "notrace": auditoria de que a telemetria só observa
 	var wall := Time.get_ticks_msec()
 	for i in range(start_index, start_index + battles):
 		await _battle(i, seed, commit)
@@ -114,10 +114,11 @@ func _scenario(i: int, seed: int) -> Dictionary:
 	return {"stratum": stratum, "encounter": enc, "hero": "anpu" if i % 2 == 1 else "fallen", "ally": (i / 3) % 2 == 1}
 
 
-func _battle(i: int, seed: int, commit: String) -> void:
-	var sc := _scenario(i, seed)
-	var bseed := seed * 100_003 + i
+func _battle(i: int, base_seed: int, commit: String) -> void:
+	var sc := _scenario(i, base_seed)
+	var bseed := base_seed * 100_003 + i
 	rng.seed = bseed
+	seed(bseed)  # RNG global do Godot (sorteios do combate): sem isso a mesma semente dava lutas diferentes
 	SurvivalState.reset(false, String(sc.hero))
 	var party: Array = []
 	if bool(sc.ally):
@@ -136,6 +137,7 @@ func _battle(i: int, seed: int, commit: String) -> void:
 	_cmd_stall = 0
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
 	b.suppress_scene_change = true
+	b.seed_override = bseed
 	root.add_child(b)
 	summary.battles += 1
 	var cell := "s%d|%s" % [sc.stratum, sc.hero]
