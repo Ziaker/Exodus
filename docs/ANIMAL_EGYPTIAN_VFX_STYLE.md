@@ -48,6 +48,15 @@
 
 ---
 
+
+### 1.3 D-226 — `Heka Ra'am`, cópia egípcia de uma reza hebraica — **DIREÇÃO VISUAL CONFIRMADA; VFX NÃO IMPLEMENTADO**
+
+- **Anpu**, Daema de inspiração egípcia, imita a reza `Ra'am` realizada por Yoch, mas sua cópia **`Heka Ra'am` é visualmente egípcia** e **não deve usar letras hebraicas**, apesar da origem hebraica da magia copiada. A reza `Ra'am` de Yoch **continua inteiramente hebraica** (D-113).
+- O criador considera **`Heka Ra'am` a versão ZAHAV de `Ra'am`** para Anpu, com ficha **`4 ACT / 35 EN / 1 alvo inimigo`** e base **`8×` sem modificadores**. A regra vigente de **ouro exclusivo a ZAHAV** vale como restrição de paleta; não deduzir automaticamente a presença/quantidade de contornos dourados sem um protótipo aprovado.
+- **D-221 prevalece sobre os antigos 10 FPS:** o futuro efeito visual deverá ser **100% 2D chapado**, contorno negro `#0a0608`, **animação fluida contínua**, sem 3D, gradientes ou tipografia hebraica. **Figuras inimigas e cartões de aliados** devem receber a versão adequada, respeitando recorte e legibilidade (D-137/D-140). Não criar automaticamente uma coreografia idêntica à de `Ra'am`: a cópia de funcionamento não impõe VFX hebraico.
+- **Estado:** apenas identidade visual e requisitos transversais foram confirmados; **composição específica, duração, efeitos elétricos, frames, shader, protótipo e aprovação final do criador permanecem pendentes**. Nenhum asset foi gerado.
+
+
 ## 2. Obrigação Canônica Dual — Funcionamento Visual em Cartão E Figuras (D-140)
 
 > [!IMPORTANT]
