@@ -216,9 +216,9 @@ Uma nova magia da família dos Animais só é considerada entregue após cumprir
 
 | Magia | Ficha | Motivo visual |
 |---|---|---|
-| `Seshen` | `1 ACT / 15 EN / 20 SP / STAT / 1T` | Lótus Azul (*Nymphaea caerulea*) girando nos pés + olho sonolento |
-| `Shesasa` | `4 ACT / 30 EN / MAGI / 3T` | Lago ígneo da Duat + mãos de almas punidas |
-| `Metut iguep` | `2 ACT / 15 EN / STAT / 3T` | Nuvem de mural egípcio (*igp*, 𓇲) + chuva em zigue-zague |
+| `Seshen` | `1 ACT / 9 EN / 20 SP / STAT / 1T` | Lótus Azul (*Nymphaea caerulea*) girando nos pés + olho sonolento |
+| `Shesasa` | `4 ACT / 19 EN / MAGI / 3T` | Lago ígneo da Duat + mãos de almas punidas |
+| `Metut iguep` | `2 ACT / 9 EN / STAT / 3T` | Nuvem de mural egípcio (*igp*, 𓇲) + chuva em zigue-zague |
 
 ### 9.1 Regras adicionadas pelo criador (valem para todas as magias animais)
 1. **Persistente é pequeno, invocação é grande.** Efeitos que ficam em campo têm fase de invocação (pode ocupar mural/cartão) e fase em campo compacta, sem cobrir sprite inimigo nem nome/ACT/HP/EN do cartão.
@@ -284,6 +284,6 @@ do indicador de SP, do SP do vizinho largo e da janela de comandos; enquanto o `
 
 - **Especificação canônica completa:** [`docs/CANON_SKILLS_D220.md`](CANON_SKILLS_D220.md)
 - **Referência HTML canônica (`Kha Heka` Opção 3 · Fluida):** [`docs/vfx_refs/d220/kha_heka_vfx_canon.html`](vfx_refs/d220/kha_heka_vfx_canon.html)
-- **`Kha Heka`** *(substitui `MIND DRAIN` · `2 ACT / 8 EN / MAGI / 1T`)*: `8 MAGI (+MAK)` em 1 alvo e roubo de `8 + 50% MAK` de `EN` para o usuário.
+- **`Kha Heka`** *(substitui `MIND DRAIN` · `2 ACT / 5 EN / MAGI / 1T`)*: `8 MAGI (+MAK)` em 1 alvo e roubo de `8 + 50% MAK` de `EN` para o usuário.
   - Visual 100% 2D chapado (zero elipse `rx != ry` e zero profundidade), **100% fluido (`D-221`, sem 10 FPS)** em `1.55 s` totais: esfera mandala concêntrica azul surge nos pés do alvo, 3 ecos azuis da silhueta descascam para ela com 12 gotas poligonais (cascas retangulares + 8 gotas dentro de `withCardClip` no cartão `256×52`), impacto em `0.62 s` e rajada tripla veloz (`0.66–1.14 s`) até o usuário respeitando o Battle Log (`0 px`).
 - **Mudança transversal (`D-221`):** a partir de 2026-12-01, toda animação da família egípcia 2D (`AnimalEgyptianFX` e `DuatFX`) deve rodar em **fluidez contínua**, sem `q_time` / `floor(t * 10)` (implementação Godot pendente).

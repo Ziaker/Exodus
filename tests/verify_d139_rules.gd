@@ -138,7 +138,7 @@ func _test_sturdy_basics_and_stone_body() -> void:
 	var en_before := hero.current_en
 	await _cast_on_self(&"rock_body")
 	check(hero.has_status(&"sturdy"), "ROCK BODY grants STURDY")
-	check(hero.current_en == en_before - 10, "ROCK BODY spends 10 EN (%d -> %d)" % [en_before, hero.current_en])
+	check(hero.current_en == en_before - int(SkillBook.def(&"rock_body").en), "ROCK BODY spends its EN cost from the data (%d -> %d)" % [en_before, hero.current_en])
 	check(hero.acts_available == 3, "ROCK BODY spends 1 ACT (4 -> 3)")
 	check(hero.effective_def() == 10 and not hero.sturdy_zahav, "ROCK BODY adds no extra DEF and is not ZAHAV")
 	check(SkillBook.is_immediate(&"rock_body") and SkillBook.is_immediate(&"stone_body"), "ROCK BODY and STONE BODY are IMEDIATO")
@@ -154,7 +154,7 @@ func _test_sturdy_basics_and_stone_body() -> void:
 	var def_base := hero.stats.defense
 	await _cast_on_self(&"stone_body")
 	check(hero.has_status(&"sturdy") and hero.sturdy_zahav, "STONE BODY grants ZAHAV STURDY")
-	check(hero.current_en == 15, "STONE BODY spends 25 EN (40 -> 15)")
+	check(hero.current_en == 40 - int(SkillBook.def(&"stone_body").en), "STONE BODY spends its EN cost from the data")
 	check(hero.effective_def() == def_base + 15, "STONE BODY adds +15 effective DEF (%d)" % hero.effective_def())
 	check(hero.stats.defense == def_base and hero.sp_base() == sp_before, "STONE BODY never mutates stats.defense or sp_base()")
 

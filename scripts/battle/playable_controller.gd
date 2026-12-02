@@ -3531,10 +3531,17 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	action_defender = defender
 	# D-204 AK: acerta direto — sem barra, sem defesa e sem contra-ataque.
 	if bool(SkillFx.fx_of(skill).get("direct", false)):
-		var astart := _gfx_start(attacker, skill, [defender])
+		# D-204 AK / WEAKENEN: a 2nd target (`dual`) is hit directly too, at the 2nd impact moment.
+		var dsecond: BattleUnit = _second_target if bool(d.get("dual", false)) and _second_target != defender and _second_target != null and _second_target.is_alive() else null
+		var astart := _gfx_start(attacker, skill, [defender, dsecond if dsecond != null else defender])
 		await _gfx_wait(astart, skill, 0)
+		var dprev := -1
 		if defender.is_alive():
-			_skill_hit_fx(attacker, defender, skill, 0, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, -1)
+			dprev = _skill_hit_fx(attacker, defender, skill, 0, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, -1)
+		if dsecond != null:
+			await _gfx_wait(astart, skill, 1)
+			if dsecond.is_alive():
+				_skill_hit_fx(attacker, dsecond, skill, 1, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, dprev)
 		return
 	# Creator 2026-11-23 / D-142: an attacked enemy may counter-attack a hero's strike (unless drowsy or Shesasa-bound).
 	if attacker.is_player and not reacting and not bool(d.get("no_counter", false)) \

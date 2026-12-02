@@ -100,11 +100,11 @@ func _test_pose_and_migration() -> void:
 
 func _test_seshen() -> void:
 	_reset_units()
-	check(not SkillBook.affordable(&"seshen", 1, 15, 50, 99, 50, 19), "Seshen requires SP >= 20")
-	check(SkillBook.affordable(&"seshen", 1, 15, 50, 99, 50, 20), "Seshen affordable at SP == 20")
+	check(not SkillBook.affordable(&"seshen", 1, int(SkillBook.def(&"seshen").en), 50, 99, 50, 19), "Seshen requires SP >= 20")
+	check(SkillBook.affordable(&"seshen", 1, int(SkillBook.def(&"seshen").en), 50, 99, 50, 20), "Seshen affordable at SP == 20")
 	var sp_before := hero.current_sp
 	b._pay_skill(hero, &"seshen", 0)
-	check(hero.current_sp == sp_before - 20 and hero.current_en == 45, "Seshen deducts 20 SP and 15 EN")
+	check(hero.current_sp == sp_before - 20 and hero.current_en == 60 - int(SkillBook.def(&"seshen").en), "Seshen deducts 20 SP and its EN cost")
 
 	# Aplica DROWSY + MAK/MEF -10 em hero, mantendo ally elegível para reagir
 	_reset_units()
@@ -140,8 +140,8 @@ func _test_seshen() -> void:
 func _test_shesasa() -> void:
 	_reset_units()
 	var d := SkillBook.def(&"shesasa")
-	check(int(d.acts) == 4 and int(d.en) == 30 and bool(d.get("undodgeable", false)) and bool(d.get("unique_field", false)),
-		"Shesasa spec 4 ACT / 30 EN / undodgeable / unique_field")
+	check(int(d.acts) == 4 and int(d.en) == 19 and bool(d.get("undodgeable", false)) and bool(d.get("unique_field", false)),
+		"Shesasa spec 4 ACT / 19 EN / undodgeable / unique_field")
 
 	# Indesviável mesmo com defesa no POINT!
 	var hp0 := foe0.current_hp

@@ -18,7 +18,7 @@
 | # | Skill Antiga | Nome Canônico | Família / Estética | Ficha Canônica | Fórmula & Regras Fechadas | Enquadramento no Cartão (`256×52`) |
 |---|---|---|---|---|---|---|
 | 1 | `MIND DRAIN` | **`Kha Heka`** | **Animal · Egípcio 2D (`D-140` + `D-221` Fluida)** | `2 ACT / 8 EN / MAGI / 1T` | Causa **`8 MAGI (+MAK)`** em **1 alvo** e **rouba `8 + floor(MAK / 2)` de `EN`** do alvo diretamente para o usuário *(divisão inteira / `floor` confirmada pelo criador)*. | **Recorte estrito** ao `card_rect` (`with_card_clip` / `_card_clip`), cascas retangulares azuis convergindo à esfera mandala + voo centralizado para o conjurador (`0 px` sobre Battle Log). |
-| 2 | `THUNDER CALL` | **`Thunder Call`** | **Mazik (`D-125` / `D-137`)** | `2 ACT / 9 EN / MAGI / 3T` | Causa **`10 MAGI (+MAK)`** em todos os alvos; cada alvo recebe **`1` ou `2` raios aleatórios (`STORM`)**. | Sem recorte ao cartão, escala reduzida **`ALLY_CARD_SCALE = 0.72`** (`-28%`), respeitando área acima do Battle Log. |
+| 2 | `THUNDER CALL` | **`Thunder Call`** | **Mazik (`D-125` / `D-137`)** | `2 ACT / 5 EN / MAGI / 3T` | Causa **`10 MAGI (+MAK)`** em todos os alvos; cada alvo recebe **`1` ou `2` raios aleatórios (`STORM`)**. | Sem recorte ao cartão, escala reduzida **`ALLY_CARD_SCALE = 0.72`** (`-28%`), respeitando área acima do Battle Log. |
 | 3 | `SOUL LEECH` | **`Soul Leech`** *(rework)* | **Mazik (`D-125` / `D-137`)** | `2 ACT / 4 EN / PHYS / 1T` | Rework para golpe físico de alvo único: causa **`15 + ATK` (`PHYS`)** em **1 alvo** e **cura `5 + floor(ATK / 2)` de `HP`** no usuário *(passa de 1→2 ACT, 3T MAGI → 1T PHYS; divisão inteira / `floor` confirmada pelo criador)*. | Sem recorte ao cartão, escala reduzida **`ALLY_CARD_SCALE = 0.72`** (`-28%`), com filamentos arqueando até o usuário. |
 | 4 | `EMBER BURST` | **`Ember Ignoma` `[ZAHAV]`** | **Mazik ZAHAV (`D-125` / `D-137`)** | `2 ACT / 15 EN / MAGI / 3T` | **`ZAHAV` de Mazik da magia `Ignoma`**: causa **`20 MAGI (+MAK)`** em todos os alvos com **`50%` de chance de `BURN`** e **`DETONATE`** (alvos já em `BURN` sofrem o dano da queimadura imediatamente no impacto). Outline **`#ffd84a`** inato e **ZERO letras hebraicas**. | Sem recorte ao cartão, escala reduzida **`ALLY_CARD_SCALE = 0.72`** (`-28%`); tags `BURN` dentro da moldura do cartão (`0 px` sobre Battle Log). |
 
@@ -30,9 +30,9 @@ Com a definição autoral de 2026-12-01, a família `Ignoma` possui dois ramos `
 
 | Variante | Papel Canônico | Tipo / Custo / Alvos | Estética & Língua | Observação |
 |---|---|---|---|---|
-| **`Ignoma`** | Base Mazik | `2 ACT / 8 EN / MAGI / 1T` (`10 MAGI`, `35% BURN`) | Grotesco Mazik (`D-125`, sem `#ffd84a`, sem hebraico) | Mantida intacta (`&"ignoma"`). |
-| **`Ignoma Esh`** | **`ZAHAV` de Anjo** | `3 ACT / 12 EN / MAGI / 2×` (`10 MAGI`, `35% BURN` ×2, `dual`) | **`#ffd84a` + hebraico `אש`** (`D-118` / `D-125`) | Mantida para anjos / rezas/ramificações angélicas (`&"ignoma_esh"`). |
-| **`Ember Ignoma`** | **`ZAHAV` de Mazik** | `2 ACT / 15 EN / MAGI / 3T` (`20 MAGI (+MAK)`, `50% BURN + DETONATE`) | **`#ffd84a` + rabisco Ignoma `D-125` + ZERO hebraico** | Substitui a antiga `EMBER BURST` (`&"ember_touch"` → migração a confirmar no `SkillBook`). |
+| **`Ignoma`** | Base Mazik | `2 ACT / 5 EN / MAGI / 1T` (`10 MAGI`, `35% BURN`) | Grotesco Mazik (`D-125`, sem `#ffd84a`, sem hebraico) | Mantida intacta (`&"ignoma"`). |
+| **`Ignoma Esh`** | **`ZAHAV` de Anjo** | `3 ACT / 7 EN / MAGI / 2×` (`10 MAGI`, `35% BURN` ×2, `dual`) | **`#ffd84a` + hebraico `אש`** (`D-118` / `D-125`) | Mantida para anjos / rezas/ramificações angélicas (`&"ignoma_esh"`). |
+| **`Ember Ignoma`** | **`ZAHAV` de Mazik** | `2 ACT / 5 EN / MAGI / 3T` (`20 MAGI (+MAK)`, `50% BURN + DETONATE`) | **`#ffd84a` + rabisco Ignoma `D-125` + ZERO hebraico** | Substitui a antiga `EMBER BURST` (`&"ember_touch"` → migração a confirmar no `SkillBook`). |
 
 ---
 

@@ -73,7 +73,7 @@ As fichas e habilidades abaixo registram exatamente os valores apresentados para
 
 **Habilidades especiais:**
 
-- **Lunge — 1 ACT / 4 EN:** causa **5 de dano físico** a um alvo **duas vezes**, em rápida sucessão de ritmo. Trata-se de uma habilidade, não de uma segunda ação básica obrigatória.
+- **Lunge — 1 ACT / 2 EN:** causa **5 de dano físico** a um alvo **duas vezes**, em rápida sucessão de ritmo. Trata-se de uma habilidade, não de uma segunda ação básica obrigatória.
 - **Bleedbuff — 2 ACT / 4 HP:** em troca da própria vida, recebe **+1 estágio de ATK** durante **1 round**.
 
 ### Inimigo 2 — silhueta preta (nome hebraico pendente)
@@ -84,8 +84,8 @@ As fichas e habilidades abaixo registram exatamente os valores apresentados para
 
 **Habilidades especiais:**
 
-- **Heat wave — 2 ACT / 6 EN:** causa **5 de dano mágico do elemento IGNI** a todos os inimigos, com **25% de chance** de aplicar **Burn**; Burn causa **3 de dano por round durante 3 rounds**.
-- **Energeat — 1 ACT / 6 EN:** recupera **5 HP +1 HP por ponto de EN extra alocado** à habilidade.
+- **Heat wave — 2 ACT / 3 EN:** causa **5 de dano mágico do elemento IGNI** a todos os inimigos, com **25% de chance** de aplicar **Burn**; Burn causa **3 de dano por round durante 3 rounds**.
+- **Energeat — 1 ACT / 3 EN:** recupera **5 HP +1 HP por ponto de EN extra alocado** à habilidade.
 
 **Parâmetros do encontro indicados posteriormente pelo diretor:**
 

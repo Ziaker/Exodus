@@ -1742,7 +1742,7 @@ Completa o design D-184 (`origin/main`). Código: `BattleUnit` (bloco D-193), `U
 
 | Magia | Ficha | Efeito |
 |---|---|---|
-| `SEGER` | `2 ACT / 10 EN / STAT / 1T` | Barra de ataque e de defesa como o `WEAKEN` (esquiva evita). Sem dano. Aplica **silêncio** até o fim do round. |
+| `SEGER` | `2 ACT / 6 EN / STAT / 1T` | Barra de ataque e de defesa como o `WEAKEN` (esquiva evita). Sem dano. Aplica **silêncio** até o fim do round. |
 | `MEKHAT` | `3 ACT / 0 EN / STAT / 1T` (aliado, pode ser o próprio) | O maior valor entre `ATK`, `MAK`, `DEF` e `MEF` (com os buffs do momento) passa a valer nos dois atributos do lado mais fraco, até o fim do **próximo** round. |
 
 - **Silêncio:** proíbe dano mágico, STAT, cura, apoio e prece (inclusive `PRAY`). Seguem ATTACK e golpes físicos.

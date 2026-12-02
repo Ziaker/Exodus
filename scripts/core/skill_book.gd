@@ -105,13 +105,13 @@ const DEFS := {
 		"fx": {"drain_max_hp_ratio": 0.25, "boss_cap": 60, "heal_ratio": 0.8, "steal_en": 15},
 		"info": "VITAL CLAWS (ZAHAV) 3 ACT / 25 EN (PHYS, 1T): power 30 physical hit plus 1/4 of the foe's max HP (60 cap vs bosses) and 15 EN; heals 80% of the HP drained."},
 	&"weaken": {"name": "WEAKEN", "acts": 1, "en": 6, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
-		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5], "zahav_to": &"weakenen",
-		"fx": {"no_damage": true, "weaken_mef_base": 5, "weaken_mak_ratio": 0.5, "dispellable": true},
-		"info": "WEAKEN 1 ACT / 10 EN (STAT, 1T): lowers the foe's MEF by 5 (+50% of your MAK) until the end of the battle; every use stacks (MEF never under 1); dispellable."},
+		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5], "zahav_to": &"weakenen", "immediate": true,
+		"fx": {"no_damage": true, "direct": true, "weaken_mef_base": 5, "weaken_mak_ratio": 0.5, "dispellable": true},
+		"info": "WEAKEN 1 ACT / 10 EN (STAT, 1T, IMMEDIATE): resolves on the spot (no bar, no reaction, no counter); lowers the foe's MEF by 5 (+50% of your MAK) until the end of the battle; every use stacks (MEF never under 1); dispellable."},
 	&"weakenen": {"name": "WEAKENEN", "acts": 2, "en": 9, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
-		"cat": "STAT", "targets": "2T", "power": 0, "marks": [0.35, 0.65], "dual": true, "zahav": true, "zahav_of": &"weaken",
-		"fx": {"no_damage": true, "weaken_mef_base": 10, "weaken_mak_base": 10, "weaken_mak_ratio": 0.5, "dispellable": true},
-		"info": "WEAKENEN (ZAHAV) 2 ACT / 15 EN (STAT, 2T): lowers MAK and MEF of two distinct foes by 10 (+50% of your MAK) until the end of the battle; every use stacks (never under 1); dispellable."},
+		"cat": "STAT", "targets": "2T", "power": 0, "marks": [0.35, 0.65], "dual": true, "zahav": true, "zahav_of": &"weaken", "immediate": true,
+		"fx": {"no_damage": true, "direct": true, "weaken_mef_base": 10, "weaken_mak_base": 10, "weaken_mak_ratio": 0.5, "dispellable": true},
+		"info": "WEAKENEN (ZAHAV) 2 ACT / 15 EN (STAT, 2T, IMMEDIATE, no bar/reaction/counter): lowers MAK and MEF of two distinct foes by 10 (+50% of your MAK) until the end of the battle; every use stacks (never under 1); dispellable."},
 	&"mark_of_sun": {"name": "MARK OF SUN", "acts": 4, "en": 13, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
 		"cat": "STAT", "targets": "1T", "power": 0, "marks": [0.5],
 		"fx": {"no_damage": true, "mark_of_sun_hits": 3, "mark_of_sun_magi": 20, "mark_of_sun_min": 5, "dispellable": true},
@@ -271,7 +271,31 @@ static func clear_survival_upgrades() -> void:
 	_survival_upgrades = {}
 
 
+## The costs written inside `info` ("1 ACT / 10 EN") are never typed by hand any more: they are
+## rewritten from the real `acts` / `en` fields (so an EN rebalance cannot leave stale text).
+static var _info_cache: Dictionary = {}
+static var _info_regex: RegEx = null
+
+
 static func def(skill: StringName) -> Dictionary:
+	var d := _def_raw(skill)
+	if d.is_empty() or not d.has("info"):
+		return d
+	var acts := int(d.get("acts", 1))
+	var en := int(d.get("en", 0))
+	var key := "%s|%s|%d|%d" % [skill, d.info, acts, en]
+	if not _info_cache.has(key):
+		if _info_regex == null:
+			_info_regex = RegEx.create_from_string("(\\d+) ACT / (\\d+) EN")
+		_info_cache[key] = _info_regex.sub(String(d.info), "%d ACT / %d EN" % [acts, en], false)
+	if _info_cache[key] == String(d.info):
+		return d
+	var out := d.duplicate(true)
+	out["info"] = _info_cache[key]
+	return out
+
+
+static func _def_raw(skill: StringName) -> Dictionary:
 	var d: Dictionary = {}
 	if DEFS.has(skill):
 		d = DEFS[skill]

@@ -93,9 +93,9 @@ func _catalog() -> void:
 	# [acts, en, kind, cat, dmg_type, targets, power]
 	var expect := {
 		&"stone_crush": [4, 0, "strike", "PHYS", "PHYS", "1T", 30], &"energy_blow": [3, 0, "strike", "MAGI", "DMG", "1T", 25],
-		&"drain_claw": [2, 15, "strike", "PHYS", "PHYS", "1T", 15], &"vital_claws": [3, 25, "strike", "PHYS", "PHYS", "1T", 30],
-		&"weaken": [1, 10, "strike", "STAT", "", "1T", 0], &"weakenen": [2, 15, "strike", "STAT", "", "2T", 0],
-		&"mark_of_sun": [4, 20, "strike", "STAT", "", "1T", 0]}
+		&"drain_claw": [2, 9, "strike", "PHYS", "PHYS", "1T", 15], &"vital_claws": [3, 16, "strike", "PHYS", "PHYS", "1T", 30],
+		&"weaken": [1, 6, "strike", "STAT", "", "1T", 0], &"weakenen": [2, 9, "strike", "STAT", "", "2T", 0],
+		&"mark_of_sun": [4, 13, "strike", "STAT", "", "1T", 0]}
 	for id in NEW_IDS:
 		var d := SkillBook.def(id)
 		var e: Array = expect[id]
@@ -169,7 +169,7 @@ func _four_act() -> void:
 		check(not SkillBook.affordable(id, 3, 99, 99), "%s is NOT payable with 3 ACT" % id)
 		check(SkillBook.affordable(id, 4, 99, 99), "%s is payable with exactly 4 ACT" % id)
 	check(BattleMath.MAX_AVAILABLE_ACTS == 4, "the ceiling of D-005 is 4 acts")
-	check(not SkillBook.affordable(&"mark_of_sun", 4, 19, 99) and SkillBook.affordable(&"mark_of_sun", 4, 20, 99), "MARK OF SUN also needs 20 EN")
+	check(not SkillBook.affordable(&"mark_of_sun", 4, 12, 99) and SkillBook.affordable(&"mark_of_sun", 4, 13, 99), "MARK OF SUN also needs 13 EN")
 	check(SkillBook.affordable(&"energy_blow", 3, 0, 99) and not SkillBook.affordable(&"energy_blow", 2, 99, 99), "ENERGY BLOW: 3 ACT, no EN")
 	# menu: ENERGY BLOW sinalizado quando nenhum alvo cumpre a COND
 	reset()
@@ -211,7 +211,7 @@ func _execution() -> void:
 	reset()
 	hero.current_hp = 100
 	ok = await b._execute_skill(hero, {"skill": &"drain_claw"}, false, foe)
-	check(ok and hero.acts_available == 2 and hero.current_en == 45, "DRAIN CLAW: 2 ACT, 15 EN")
+	check(ok and hero.acts_available == 2 and hero.current_en == 60 - int(SkillBook.def(&"drain_claw").en), "DRAIN CLAW: 2 ACT and its EN cost")
 	var drain_lost := 1000 - foe.current_hp
 	check(drain_lost > 250 and hero.current_hp == 100 + int(floor(float(drain_lost) * 0.8)), "DRAIN CLAW: takes 1/4 max HP + the fixed part and heals 80%% (%d)" % drain_lost)
 	# VITAL CLAWS
@@ -220,12 +220,12 @@ func _execution() -> void:
 	hero.current_en = 40
 	ok = await b._execute_skill(hero, {"skill": &"vital_claws"}, false, foe)
 	check(ok and hero.acts_available == 1, "VITAL CLAWS: 3 ACT")
-	check(hero.current_en == 40 - 25 + 15 and foe.current_en == 45, "VITAL CLAWS: -25 EN, +15 EN stolen from the foe")
+	check(hero.current_en == 40 - int(SkillBook.def(&"vital_claws").en) + 15 and foe.current_en == 45, "VITAL CLAWS: its EN cost, +15 EN stolen from the foe")
 	# WEAKEN
 	reset()
 	foe.stats.mef = 100
 	ok = await b._execute_skill(hero, {"skill": &"weaken"}, false, foe)
-	check(ok and hero.acts_available == 3 and hero.current_en == 50, "WEAKEN: 1 ACT, 10 EN")
+	check(ok and hero.acts_available == 3 and hero.current_en == 60 - int(SkillBook.def(&"weaken").en), "WEAKEN: 1 ACT and its EN cost")
 	check(foe.weaken_mef_penalty == 5 + 10 and foe.current_hp == 1000, "WEAKEN: -15 MEF and no damage")
 	# WEAKENEN: 2T com dois vivos
 	reset()
@@ -234,7 +234,7 @@ func _execution() -> void:
 		u.stats.mak = 100
 	b.scripted = [foe2]
 	ok = await b._execute_skill(hero, {"skill": &"weakenen"}, false, foe)
-	check(ok and hero.acts_available == 2 and hero.current_en == 45, "WEAKENEN: 2 ACT, 15 EN")
+	check(ok and hero.acts_available == 2 and hero.current_en == 60 - int(SkillBook.def(&"weakenen").en), "WEAKENEN: 2 ACT and its EN cost")
 	check(foe.weaken_mef_penalty == 20 and foe2.weaken_mef_penalty == 20 and foe.weaken_mak_penalty == 20 and foe2.weaken_mak_penalty == 20,
 		"WEAKENEN weakens the two distinct foes (-20 MAK and MEF each: %d/%d)" % [foe.weaken_mef_penalty, foe2.weaken_mef_penalty])
 	# WEAKENEN: um só vivo
@@ -248,7 +248,7 @@ func _execution() -> void:
 	# MARK OF SUN
 	reset()
 	ok = await b._execute_skill(hero, {"skill": &"mark_of_sun"}, false, foe)
-	check(ok and hero.acts_available == 0 and hero.current_en == 40, "MARK OF SUN: 4 ACT, 20 EN")
+	check(ok and hero.acts_available == 0 and hero.current_en == 60 - int(SkillBook.def(&"mark_of_sun").en), "MARK OF SUN: 4 ACT and its EN cost")
 	check(foe.sun_mark_hits == 3 and foe.current_hp == 1000 and foe.has_status(&"mark_of_sun"), "MARK OF SUN: the foe is marked without damage")
 	reset()
 	foe.apply_sun_mark()
