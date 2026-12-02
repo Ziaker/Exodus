@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heka Ra'am (D-226) — Protótipo Visual 3 Opções · EXODUS</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0713;
+      --panel: #150e22;
+      --panel-2: #1c132d;
+      --border: #3a2a54;
+      --text: #eee7f7;
+      --muted: #a699be;
+      --accent: #4ec5e8;
+      --accent-bg: #173b6e;
+      --gold: #ffd84a;
+      --ink: #0a0608;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px 16px 18px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      user-select: none;
+    }
+    .wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      display: grid;
+      gap: 10px;
+    }
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .title-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--gold);
+      font-size: 14px;
+    }
+    .spec-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    [role="toolbar"] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    [role="group"] {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    [role="separator"][aria-orientation="vertical"] {
+      width: 1px;
+      align-self: stretch;
+      min-height: 24px;
+      background: transparent;
+      border-inline-start: 1px solid var(--border);
+    }
+    .group-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-inline-end: 2px;
+    }
+    button[type="button"] {
+      min-inline-size: 24px;
+      min-block-size: 28px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button[type="button"][aria-pressed="true"] {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: inset 0 0 0 1px rgba(255, 216, 74, 0.45);
+    }
+    button[type="button"].opt-btn[aria-pressed="true"] {
+      border-color: var(--gold);
+    }
+    button[type="button"]:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+    @media (hover: hover) {
+      button[type="button"]:hover {
+        border-color: var(--accent);
+        background: #23183b;
+      }
+      button[type="button"][aria-pressed="true"]:hover {
+        background: #1d4987;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      button[type="button"] {
+        transition: background-color 120ms ease, border-color 120ms ease;
+      }
+    }
+    @media (pointer: coarse) {
+      button[type="button"] {
+        min-inline-size: 38px;
+        min-block-size: 38px;
+      }
+    }
+    @media (forced-colors: active) {
+      [role="toolbar"], button[type="button"], .stage-frame, .summary-bar {
+        border: 1px solid ButtonText;
+      }
+      button[type="button"][aria-pressed="true"] {
+        background: Highlight;
+        color: HighlightText;
+      }
+    }
+    .stage-frame {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #080410;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+    }
+    .scrub-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .scrub-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-inline-end: 6px;
+    }
+    .sw {
+      width: 12px;
+      height: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .chk-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .live-note {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header-row">
+      <div class="title-pill">
+        <span>☥ HEKA RA'AM · D-226 (ZAHAV EGÍPCIO DE RA'AM · ANPU)</span>
+      </div>
+      <div class="spec-meta">4 ACT · 35 EN · 1T · BASE 8× (80 NOMINAL) · YOCH → 1 HP · 100% 2D FLUIDA (D-140/D-221) · ZERO HEBRAICO</div>
+    </div>
+
+    <div id="main-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Controles do protótipo visual de Heka Ra'am" aria-controls="stage">
+      <div role="group" aria-label="Escolha de opção visual">
+        <span class="group-label">Opção:</span>
+        <button type="button" class="opt-btn" data-opt="1" aria-pressed="true">1 · Lança-Trovão de Set</button>
+        <button type="button" class="opt-btn" data-opt="2" aria-pressed="false">2 · Olho de Udjat</button>
+        <button type="button" class="opt-btn" data-opt="3" aria-pressed="false">3 · Guardiões 8×</button>
+      </div>
+
+      <span role="separator" aria-orientation="vertical"></span>
+
+      <div role="group" aria-label="Alvo no modo dual">
+        <span class="group-label">Alvo:</span>
+        <button type="button" class="side-btn" data-side="foes" aria-pressed="true">Inimigos (figuras)</button>
+        <button type="button" class="side-btn" data-side="allies" aria-pressed="false">Aliados (256×52 · Yoch → 1 HP)</button>
+      </div>
+
+      <span role="separator" aria-orientation="vertical"></span>
+
+      <div role="group" aria-label="Intensidade de ouro ZAHAV e cartucho">
+        <button type="button" id="btn-zahav" aria-pressed="true" title="Alterna o contorno dourado ZAHAV (#ffd84a)">✦ Ouro: Forte</button>
+        <button type="button" id="btn-frieze" aria-pressed="true" title="Alterna o cartucho mural egípcio 2D">☥ Cartucho</button>
+      </div>
+
+      <span role="separator" aria-orientation="vertical"></span>
+
+      <div role="group" aria-label="Reprodução">
+        <button type="button" id="btn-play" aria-label="Pausar ou reproduzir animação" aria-pressed="false">⏸ Pausar</button>
+        <button type="button" id="btn-replay" aria-label="Reiniciar animação do início">↻ Replay</button>
+        <button type="button" id="btn-speed" aria-label="Alternar velocidade de reprodução">1.0×</button>
+        <label class="chk-wrap"><input id="chk-loop" type="checkbox" checked /> Loop</label>
+      </div>
+    </div>
+
+    <div class="stage-frame">
+      <canvas id="stage" width="816" height="360"></canvas>
+    </div>
+
+    <div class="scrub-row">
+      <span>Tempo:</span>
+      <input id="scrub" type="range" min="0" max="2.15" step="0.01" value="0" aria-label="Linha do tempo do efeito em segundos" />
+      <span id="time-readout">0.00s / 1.85s</span>
+    </div>
+
+    <div class="summary-bar">
+      <div>
+        <span class="swatches" id="pal-swatches"></span>
+        <span id="opt-desc"></span>
+      </div>
+      <p id="live-status" class="live-note" role="status"></p>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const LOG_RECT = { x: 14, y: 252, w: W - 28, h: 38 };
+    const INK = '#0a0608';
+    const PAPYRUS = '#d4c198';
+    const GOLD = '#ffd84a';
+    const PAL = {
+      dark: '#0e1b3a',
+      main: '#1d4b94',
+      bright: '#4ec5e8',
+      light: '#eef7ff',
+      accent: '#b8562e',
+      stone: '#0b1020'
+    };
+
+    const BAYER = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    const OPT_META = {
+      1: {
+        dur: 1.85,
+        loop: 2.15,
+        desc: 'Opção 1 (Lança-Trovão de Set): friso escalonado + disco tempestuoso; lança vertical em degraus + 3 forquilhas e lajes calcárias nos pés.'
+      },
+      2: {
+        dur: 1.95,
+        loop: 2.25,
+        desc: 'Opção 2 (Olho de Udjat Trovejante): olho egípcio 2D abre acima do alvo, contrai a pupila e dispara tridente simétrico + selo octogonal.'
+      },
+      3: {
+        dur: 2.15,
+        loop: 2.45,
+        desc: 'Opção 3 (Guardiões 8×): dois Anpu em perfil com cetros Was carregam 8 losangos entre as bordas e desferem X duplo + pilar central.'
+      }
+    };
+
+    const FOES = [
+      { id: 'A', kind: 'jackal', x: 220, y: 146, w: 62, h: 100 },
+      { id: 'B', kind: 'sobek',  x: 408, y: 138, w: 72, h: 112 },
+      { id: 'C', kind: 'ibis',   x: 596, y: 146, w: 64, h: 100 }
+    ];
+
+    const ALLIES = [
+      { id: 'ANPU',    name: '▸ ANPU',   rx: 14,  ry: 298, rw: 256, rh: 52, hp: 96, maxHp: 96, resLabel: 'EN', res: 40, maxRes: 40, resCol: '#8ad8ff', x: 142, y: 324 },
+      { id: 'YOCH',    name: 'YOCH',     rx: 280, ry: 298, rw: 256, rh: 52, hp: 74, maxHp: 74, resLabel: 'PP', res: 6,  maxRes: 8,  resCol: '#f5f58c', x: 408, y: 324 },
+      { id: 'DEVIRON', name: 'DEVIRON',  rx: 546, ry: 298, rw: 256, rh: 52, hp: 88, maxHp: 100, resLabel: 'EN', res: 24, maxRes: 36, resCol: '#8ad8ff', x: 674, y: 324 }
+    ];
+
+    let activeOpt = 1;
+    let targetSide = 'foes';
+    let zahavLevel = 'strong'; // 'strong' | 'subtle' | 'off'
+    let showCartouche = true;
+    let paused = false;
+    let loop = true;
+    let speed = 1.0;
+    let t = 0;
+    let lastTs = performance.now();
+
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const seg = (time, a, b) => clamp((time - a) / (b - a));
+    const lerp = (a, b, k) => a + (b - a) * clamp(k);
+    const eIn = k => k * k * k;
+    const eOut = k => 1 - Math.pow(1 - k, 3);
+    const eIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    const eBack = k => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+    const wobble = (time, at, amp, freq = 44, fall = 11) =>
+      time < at ? 0 : Math.sin((time - at) * freq) * amp * Math.exp(-(time - at) * fall);
+
+    const hasGold = () => zahavLevel !== 'off';
+    const goldStrong = () => zahavLevel === 'strong';
+    const accentTrim = () => (zahavLevel === 'off' ? PAL.light : GOLD);
+    const boltRim = () => (goldStrong() ? GOLD : PAL.bright);
+
+    function ngon(cx, cy, r, n, rot = 0) {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rot;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      return pts;
+    }
+
+    function diamond(cx, cy, rx, ry) {
+      return [[cx, cy - ry], [cx + rx, cy], [cx, cy + ry], [cx - rx, cy]];
+    }
+
+    function flatPoly(pts, fill, stroke = INK, lw = 1.8) {
+      if (!pts || pts.length < 2) return;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke && lw > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+    }
+
+    function flatLine(pts, stroke, lw = 2.0, close = false) {
+      if (!pts || pts.length < 2) return;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      if (close) ctx.closePath();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+    }
+
+    function clipOutsideLog(fn) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-20, -20, W + 40, H + 40);
+      ctx.rect(LOG_RECT.x - 0.5, LOG_RECT.y - 0.5, LOG_RECT.w + 1, LOG_RECT.h + 1);
+      ctx.clip('evenodd');
+      fn();
+      ctx.restore();
+    }
+
+    function withCardClip(box, shakeX, fn) {
+      ctx.save();
+      ctx.translate(shakeX, 0);
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      fn();
+      ctx.restore();
+    }
+
+    // ==================== PRIMITIVAS 100% 2D EGÍPCIAS (SEM GRADIENTE, SEM 3D) ====================
+    function drawEgyptianBorder(x, y, w, h) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, w, h);
+      const step = h <= 5 ? 12 : 14;
+      const cols = hasGold()
+        ? [PAL.main, PAL.light, PAL.accent, PAL.dark, goldStrong() ? GOLD : PAL.bright]
+        : [PAL.main, PAL.light, PAL.accent, PAL.dark];
+      let idx = 0;
+      for (let bx = x + 1.5; bx < x + w - 1.5; bx += step) {
+        const bw = Math.min(step - 1.5, x + w - 1.5 - bx);
+        if (bw <= 0) break;
+        ctx.fillStyle = cols[idx % cols.length];
+        ctx.fillRect(bx, y + 1, bw, Math.max(1, h - 2));
+        idx++;
+      }
+      if (hasGold()) {
+        ctx.fillStyle = GOLD;
+        ctx.fillRect(x, y, w, 1);
+        ctx.fillRect(x, y + h - 1, w, 1);
+      }
+    }
+
+    function drawMuralCartouche(box, unfold, isAlly) {
+      if (!showCartouche || unfold <= 0.02) return;
+      const curW = Math.max(8, box.w * unfold);
+      const x = box.cx - curW * 0.5;
+      const y = box.y;
+      const bh = isAlly ? 4 : 7;
+      ctx.save();
+      ctx.fillStyle = PAL.stone;
+      ctx.globalAlpha = isAlly ? 0.72 : 0.94;
+      ctx.fillRect(x, y, curW, box.h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(238, 247, 255, 0.05)';
+      for (let gy = y + bh + 4; gy < y + box.h - bh - 2; gy += 7) ctx.fillRect(x + 3, gy, curW - 6, 1);
+      drawEgyptianBorder(x, y, curW, bh);
+      drawEgyptianBorder(x, y + box.h - bh, curW, bh);
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, 3, box.h);
+      ctx.fillRect(x + curW - 3, y, 3, box.h);
+      ctx.fillStyle = accentTrim();
+      ctx.fillRect(x + 1, y + bh, 1.5, box.h - bh * 2);
+      ctx.fillRect(x + curW - 2.5, y + bh, 1.5, box.h - bh * 2);
+      ctx.restore();
+    }
+
+    // Estrela 16 pontas chapada
+    function drawFlatBurst(cx, cy, k, R, outerCol = PAL.light, innerCol = PAL.bright) {
+      if (k <= 0 || k >= 1) return;
+      const s = k < 0.28 ? eOut(k / 0.28) : 1 - eIn((k - 0.28) / 0.72);
+      const star = f => Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+        const rr = (i % 2 ? 0.36 : 1) * R * s * f;
+        return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+      });
+      if (hasGold()) flatPoly(star(1.12), null, GOLD, goldStrong() ? 3.2 : 1.6);
+      flatPoly(star(1), outerCol, INK, 1.7);
+      flatPoly(star(0.56), innerCol, INK, 1.1);
+    }
+
+    // Raio em polígono de 2 facetas planas (esquerda clara / direita azul ou dourada)
+    function drawFacetedBolt(pts, halfW, growP, alpha = 1) {
+      if (pts.length < 2 || growP <= 0.02 || alpha <= 0.02) return;
+      const shown = [];
+      const totalSegs = pts.length - 1;
+      const exact = clamp(growP) * totalSegs;
+      const fullSegs = Math.floor(exact);
+      const frac = exact - fullSegs;
+      for (let i = 0; i <= Math.min(fullSegs, totalSegs); i++) shown.push(pts[i]);
+      if (fullSegs < totalSegs && frac > 0.01) {
+        const a = pts[fullSegs], b = pts[fullSegs + 1];
+        shown.push([lerp(a[0], b[0], frac), lerp(a[1], b[1], frac)]);
+      }
+      if (shown.length < 2) return;
+
+      const leftEdge = [], rightEdge = [], center = [];
+      for (let i = 0; i < shown.length; i++) {
+        const u = i / Math.max(1, totalSegs);
+        const w = Math.max(1.6, halfW * (1 - u * 0.42));
+        const p = shown[i];
+        center.push(p);
+        leftEdge.push([p[0] - w, p[1]]);
+        rightEdge.unshift([p[0] + w, p[1]]);
+      }
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      // Contorno externo ZAHAV quando forte
+      if (hasGold()) {
+        flatPoly(leftEdge.concat(rightEdge), null, GOLD, goldStrong() ? 3.8 : 2.0);
+      }
+      // Faceta esquerda clara (#eef7ff) e faceta direita storm (#4ec5e8 / dourado)
+      const rightRev = [...rightEdge];
+      const leftHalf = [...leftEdge, ...[...center].reverse()];
+      const rightHalf = [...center, ...rightRev];
+      flatPoly(leftHalf, PAL.light, INK, 1.4);
+      flatPoly(rightHalf, goldStrong() ? GOLD : PAL.bright, INK, 1.4);
+      ctx.restore();
+    }
+
+    // Zigue-zague reto fino para forquilhas e arcos
+    function drawForkBolt(pts, col, lw = 2.0, alpha = 1) {
+      if (alpha <= 0.02 || pts.length < 2) return;
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      flatLine(pts, INK, lw + 2.2);
+      flatLine(pts, col, lw);
+      ctx.restore();
+    }
+
+    // Disco solar tempestuoso concêntrico (rx == ry sempre!)
+    function drawStormDisk(cx, cy, r, spin = 0) {
+      if (r <= 1.2) return;
+      const outer = ngon(cx, cy, r, 16, spin * 0.2);
+      if (hasGold()) flatPoly(outer, null, GOLD, goldStrong() ? 3.4 : 1.8);
+      flatPoly(outer, PAL.main, INK, 1.8);
+      flatPoly(ngon(cx, cy, r * 0.68, 12, -spin * 0.35), boltRim(), INK, 1.4);
+      flatPoly(ngon(cx, cy, r * 0.36, 8, spin * 0.45), PAL.light, INK, 1.1);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + spin * 0.25;
+        flatLine([
+          [cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72],
+          [cx + Math.cos(a) * r * 1.18, cy + Math.sin(a) * r * 1.18]
+        ], accentTrim(), 1.6);
+      }
+    }
+
+    // Perfil ortográfico chapado de Anpu (chacal com cetro Was vertical)
+    function drawAnpuGuardian(cx, baseY, dirX, h, liftP, isGoldenArm) {
+      if (liftP <= 0.02) return;
+      const s = h / 76;
+      const yShift = (1 - eOut(liftP)) * 18 * s;
+      const y0 = baseY + yShift;
+      const flip = dirX; // +1 olhando direita, -1 olhando esquerda
+      ctx.save();
+      ctx.globalAlpha *= clamp(liftP * 1.4);
+      // Corpo em túnica geométrica chapada
+      const torso = [
+        [cx - 8 * s * flip, y0 - 44 * s],
+        [cx + 10 * s * flip, y0 - 44 * s],
+        [cx + 14 * s * flip, y0],
+        [cx - 12 * s * flip, y0]
+      ];
+      flatPoly(torso, PAL.dark, accentTrim(), 1.5);
+      // Colar peitoral egípcio chapado
+      const collar = [
+        [cx - 9 * s * flip, y0 - 44 * s],
+        [cx + 11 * s * flip, y0 - 44 * s],
+        [cx + 12 * s * flip, y0 - 35 * s],
+        [cx - 10 * s * flip, y0 - 35 * s]
+      ];
+      flatPoly(collar, hasGold() ? GOLD : PAL.accent, INK, 1.4);
+      // Cabeça de chacal em perfil chapado + orelhas altas
+      const head = [
+        [cx - 8 * s * flip, y0 - 44 * s],
+        [cx - 9 * s * flip, y0 - 60 * s],
+        [cx - 6 * s * flip, y0 - 76 * s], // ponta orelha trás
+        [cx - 2 * s * flip, y0 - 63 * s],
+        [cx + 1 * s * flip, y0 - 75 * s], // ponta orelha frente
+        [cx + 5 * s * flip, y0 - 60 * s],
+        [cx + 19 * s * flip, y0 - 55 * s], // focinho longo
+        [cx + 18 * s * flip, y0 - 50 * s],
+        [cx + 7 * s * flip, y0 - 49 * s],
+        [cx + 5 * s * flip, y0 - 44 * s]
+      ];
+      flatPoly(head, INK, accentTrim(), 1.5);
+      // Olho frontal plano dentro do perfil egípcio (Lei da Frontalidade!)
+      flatPoly(diamond(cx + 2 * s * flip, y0 - 56 * s, 4.2 * s, 2.3 * s), PAL.light, INK, 1.0);
+      flatPoly(diamond(cx + 2.4 * s * flip, y0 - 56 * s, 1.5 * s, 1.9 * s), PAL.bright, INK, 0.7);
+      // Braço estendido segurando cetro Was vertical
+      const handX = cx + 22 * s * flip;
+      const handY = y0 - 36 * s;
+      flatLine([[cx + 8 * s * flip, y0 - 39 * s], [handX, handY]], INK, 5.5 * s);
+      flatLine([[cx + 8 * s * flip, y0 - 39 * s], [handX, handY]], isGoldenArm && hasGold() ? GOLD : PAL.main, 3.0 * s);
+      // Cetro Was (haste reta + forquilha inferior + cabeça de Set angular no topo)
+      const tipY = y0 - 66 * s;
+      const footY = y0 + 2 * s;
+      const staff = [
+        [handX - 2 * s, tipY + 6 * s],
+        [handX - 7 * s * flip, tipY],
+        [handX + 6 * s * flip, tipY - 4 * s],
+        [handX + 2 * s, tipY + 4 * s],
+        [handX + 2 * s, footY - 4 * s],
+        [handX + 5 * s, footY],
+        [handX + 1.5 * s, footY],
+        [handX, footY - 3 * s],
+        [handX - 1.5 * s, footY],
+        [handX - 5 * s, footY],
+        [handX - 2 * s, footY - 4 * s]
+      ];
+      flatPoly(staff, hasGold() ? GOLD : PAL.bright, INK, 1.4);
+      ctx.restore();
+      return [handX + 4 * s * flip, tipY - 2 * s];
+    }
+
+    // ==================== PALCO EXODUS ====================
+    function drawExodusBg(time, darken = 0) {
+      ctx.fillStyle = '#240d19';
+      ctx.fillRect(0, 22, W, 152);
+      ctx.fillStyle = '#381425';
+      const step = 6;
+      for (let y = 22; y < 174; y += step) {
+        const thresh = (((y - 22) / 152) * 10) | 0;
+        for (let x = 0; x < W; x += step) {
+          if (BAYER[((y / step) | 0) & 3][((x / step + ((time * 2) | 0)) | 0) & 3] < thresh) {
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+      ctx.fillStyle = '#2b1d15';
+      ctx.fillRect(0, 174, W, 74);
+      ctx.fillStyle = '#18100b';
+      for (let i = 0; i < 6; i++) ctx.fillRect(0, 178 + i * 12, W, 2);
+      if (darken > 0.01) {
+        ctx.fillStyle = `rgba(6, 3, 10, ${darken})`;
+        ctx.fillRect(0, 22, W, 226);
+      }
+      ctx.fillStyle = 'rgba(238, 247, 255, 0.08)';
+      ctx.fillRect(0, 246, W, 2);
+    }
+
+    function foeParts(foe) {
+      const w = foe.w, h = foe.h;
+      if (foe.kind === 'jackal') {
+        return [
+          [-w * 0.24, -h * 0.62, w * 0.12, h * 0.22], [w * 0.12, -h * 0.62, w * 0.12, h * 0.22],
+          [-w * 0.24, -h * 0.44, w * 0.48, h * 0.20], [-w * 0.34, -h * 0.22, w * 0.68, h * 0.44],
+          [-w * 0.46, -h * 0.08, w * 0.14, h * 0.28], [w * 0.32, -h * 0.08, w * 0.14, h * 0.28],
+          [-w * 0.22,  h * 0.22, w * 0.16, h * 0.30], [w * 0.06,  h * 0.22, w * 0.16, h * 0.30]
+        ];
+      }
+      if (foe.kind === 'ibis') {
+        return [
+          [-w * 0.18, -h * 0.54, w * 0.36, h * 0.20], [w * 0.18, -h * 0.48, w * 0.24, h * 0.07],
+          [-w * 0.64, -h * 0.34, w * 0.30, h * 0.28], [w * 0.34, -h * 0.34, w * 0.30, h * 0.28],
+          [-w * 0.34, -h * 0.28, w * 0.68, h * 0.46], [-w * 0.18, h * 0.18, w * 0.36, h * 0.32]
+        ];
+      }
+      return [
+        [-w * 0.34, -h * 0.58, w * 0.12, h * 0.16], [w * 0.22, -h * 0.58, w * 0.12, h * 0.16],
+        [-w * 0.28, -h * 0.48, w * 0.56, h * 0.22], [-w * 0.46, -h * 0.24, w * 0.92, h * 0.46],
+        [-w * 0.58, -h * 0.14, w * 0.14, h * 0.30], [w * 0.44, -h * 0.14, w * 0.14, h * 0.30],
+        [-w * 0.26,  h * 0.22, w * 0.20, h * 0.32], [w * 0.06,  h * 0.22, w * 0.20, h * 0.32]
+      ];
+    }
+
+    function drawFoeRim(foe, color, off, alpha) {
+      if (alpha <= 0.02) return;
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      ctx.fillStyle = color;
+      const parts = foeParts(foe);
+      for (const [dx, dy] of [[-off, 0], [off, 0], [0, -off], [0, off]]) {
+        parts.forEach(([px, py, pw, ph]) => ctx.fillRect(foe.x + dx + px, foe.y + dy + py, pw, ph));
+      }
+      ctx.restore();
+    }
+
+    function drawFoe(foe, st = {}) {
+      ctx.save();
+      const x = foe.x + (st.ox || 0), y = foe.y + (st.oy || 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(x - foe.w * 0.56, y + foe.h * 0.51, foe.w * 1.12, 6);
+      if (st.rimAlpha > 0.02) {
+        drawFoeRim({ ...foe, x, y }, hasGold() ? GOLD : PAL.bright, 2.0, st.rimAlpha);
+      }
+      ctx.fillStyle = st.inv ? PAPYRUS : '#050208';
+      foeParts(foe).forEach(([px, py, pw, ph]) => ctx.fillRect(x + px, y + py, pw, ph));
+      ctx.restore();
+    }
+
+    function drawFoeLabels(foe, st = {}) {
+      const x = foe.x + (st.ox || 0), y = foe.y + (st.oy || 0);
+      ctx.save();
+      if (st.roleText) {
+        ctx.font = 'bold 10px monospace';
+        const tw = ctx.measureText(st.roleText.text).width + 10;
+        ctx.fillStyle = 'rgba(10, 6, 8, 0.86)';
+        ctx.fillRect(x - tw * 0.5, y - foe.h * 0.68 - 10, tw, 13);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = st.roleText.col;
+        ctx.fillText(st.roleText.text, x, y - foe.h * 0.68);
+      }
+      if (st.dmg) {
+        ctx.font = 'bold 14px monospace';
+        const dw = ctx.measureText(st.dmg.text).width + 12;
+        const dy = y - 24 - st.dmg.rise;
+        ctx.fillStyle = 'rgba(10, 6, 8, 0.88)';
+        ctx.fillRect(x - dw * 0.5, dy - 13, dw, 17);
+        ctx.strokeStyle = st.dmg.col || PAPYRUS;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - dw * 0.5 + 0.5, dy - 12.5, dw - 1, 16);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = st.dmg.col || PAPYRUS;
+        ctx.fillText(st.dmg.text, x, dy);
+      }
+      ctx.restore();
+    }
+
+    function drawHud(logLine, topTag, allyState = {}) {
+      ctx.fillStyle = 'rgba(10, 6, 18, 0.88)';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cfc7e2';
+      ctx.fillText('ROUND 1   ANPU 242 SP   YOCH 285 SP   FOES 273 SP', 14, 15);
+      if (topTag) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = hasGold() ? GOLD : PAL.light;
+        ctx.fillText(topTag, W - 14, 15);
+      }
+
+      // Battle Log sempre 100% livre (0 px invadidos!)
+      ctx.fillStyle = 'rgba(10, 7, 20, 0.94)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, LOG_RECT.h);
+      ctx.fillStyle = hasGold() ? 'rgba(255, 216, 74, 0.55)' : 'rgba(78, 197, 232, 0.42)';
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y, LOG_RECT.w, 1);
+      ctx.fillRect(LOG_RECT.x, LOG_RECT.y + LOG_RECT.h - 1, LOG_RECT.w, 1);
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = hasGold() ? GOLD : '#e8ddd0';
+      ctx.fillText('* ' + logLine, 26, 275);
+
+      ALLIES.forEach((al, idx) => {
+        const st = allyState[idx] || {};
+        const inv = !!st.inv;
+        const x = al.rx + (st.ox || 0), y = al.ry + (st.oy || 0);
+
+        ctx.save();
+        ctx.fillStyle = inv ? PAPYRUS : 'rgba(14, 10, 26, 0.94)';
+        ctx.fillRect(x, y, al.rw, al.rh);
+        ctx.strokeStyle = st.isTarget
+          ? (hasGold() ? GOLD : PAL.bright)
+          : (idx === 0 && targetSide === 'foes' ? '#7de08b' : 'rgba(220, 214, 232, 0.28)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, al.rw - 1, al.rh - 1);
+
+        const roleCol = st.isTarget ? (hasGold() ? GOLD : PAL.bright) : (idx === 0 ? '#7de08b' : null);
+        if (roleCol && !inv) {
+          ctx.fillStyle = roleCol;
+          ctx.fillRect(x + 1, y + 1, 3, al.rh - 2);
+          ctx.fillStyle = roleCol + '1e';
+          ctx.fillRect(x + 4, y + 1, al.rw * 0.26, al.rh - 2);
+        }
+
+        const hpVal = st.hpOverride !== undefined ? st.hpOverride : al.hp;
+        const resVal = Math.max(0, Math.min(al.maxRes, al.res + (st.resDelta || 0)));
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = inv ? '#090512' : '#f2eefc';
+        ctx.fillText(al.name, x + 12, y + 20);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = inv ? '#090512' : '#9b93b0';
+        ctx.textAlign = 'right';
+        ctx.fillText(idx === 0 ? 'ACT ○○○○' : 'ACT ●●●○', x + al.rw - 10, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = inv ? '#090512' : (hpVal === 1 ? '#ff6b6b' : '#f09494');
+        ctx.fillText(`HP ${hpVal}/${al.maxHp}`, x + 12, y + 40);
+        ctx.fillStyle = inv ? '#090512' : al.resCol;
+        ctx.fillText(`${al.resLabel} ${resVal}/${al.maxRes}`, x + 122, y + 40);
+        ctx.restore();
+      });
+    }
+
+    function drawAllyFloatText(al, dmg) {
+      if (!dmg) return;
+      ctx.save();
+      ctx.font = 'bold 11px monospace';
+      const w = ctx.measureText(dmg.text).width + 12;
+      const py = al.ry + 2;
+      ctx.fillStyle = '#0a0608';
+      ctx.fillRect(al.x - w * 0.5, py, w, 14);
+      ctx.strokeStyle = dmg.col || PAPYRUS;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(al.x - w * 0.5 + 0.5, py + 0.5, w - 1, 13);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = dmg.col || PAPYRUS;
+      ctx.fillText(dmg.text, al.x, py + 10.5);
+      ctx.restore();
+    }
+
+    // ==================== OPÇÃO 1: LANÇA-TROVÃO DE SET ====================
+    function renderOption1() {
+      const isAlly = targetSide === 'allies';
+      const HIT = 0.58;
+      const post = Math.max(0, t - HIT);
+      const inv = post > 0 && post < 0.09;
+      const shake = post > 0 && post < 0.24 ? wobble(t, HIT, isAlly ? 4.5 : 7.0, 48, 11) : 0;
+      const unfold = t < 0.16 ? eOut(seg(t, 0, 0.16)) : (t > 1.48 ? 1 - eIO(seg(t, 1.48, 1.80)) : 1);
+      const rimAlpha = t < 0.65 ? clamp(seg(t, 0.10, 0.35)) * (1 - seg(t, 0.58, 0.65)) : 0;
+
+      const dmgObj = post > 0.01 && post < 0.95 ? {
+        text: isAlly ? '1 HP · PROVAÇÃO!' : '-80 NOMINAL (8×)',
+        col: hasGold() ? GOLD : PAL.light,
+        rise: Math.min(24, eOut(post / 0.45) * 24)
+      } : null;
+
+      const logLine = post > 0
+        ? (isAlly ? "Anpu unleashes Heka Ra'am! Yoch clings to 1 HP as Anpu recognizes his will!" : "HEKA RA'AM! A stepped storm spear pierces FOE B (8x pure Ra'am base)!")
+        : "Anpu seals an Egyptian storm cloud above the target without uttering Hebrew...";
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const box = { x: foe.x - 116, y: 28, w: 232, h: 210, cx: foe.x, cy: 133 };
+        drawExodusBg(t, unfold * 0.30);
+        drawMuralCartouche(box, unfold, false);
+
+        FOES.forEach((f, idx) => drawFoe(f, {
+          ox: idx === 1 ? shake : 0,
+          inv: idx === 1 && inv,
+          rimAlpha: idx === 1 ? rimAlpha : 0,
+          roleText: idx === 1 ? { text: 'TARGET · 4ACT 35EN', col: accentTrim() } : null,
+          dmg: idx === 1 ? dmgObj : null
+        }));
+
+        // Friso superior de nuvem escalonada egípcia
+        if (unfold > 0.05) {
+          const cw = 84 * eOut(seg(t, 0.06, 0.40)) * (t > 1.48 ? unfold : 1);
+          const cy = 54;
+          const cloud = [
+            [foe.x - cw, cy + 8], [foe.x - cw, cy - 2], [foe.x - cw * 0.68, cy - 2],
+            [foe.x - cw * 0.68, cy - 12], [foe.x - cw * 0.32, cy - 12], [foe.x - cw * 0.32, cy - 20],
+            [foe.x + cw * 0.32, cy - 20], [foe.x + cw * 0.32, cy - 12], [foe.x + cw * 0.68, cy - 12],
+            [foe.x + cw * 0.68, cy - 2], [foe.x + cw, cy - 2], [foe.x + cw, cy + 8]
+          ];
+          flatPoly(cloud, PAL.dark, accentTrim(), 1.8);
+          if (t >= 0.14 && t < 1.55) {
+            const dr = 16 * eBack(seg(t, 0.14, 0.44)) * (t > 1.38 ? 1 - seg(t, 1.38, 1.55) : 1);
+            drawStormDisk(foe.x, cy - 4, dr, t * 4);
+          }
+        }
+
+        // Lança-trovão vertical em degraus + 3 forquilhas + lajes nos pés
+        if (t >= 0.44 && t < 1.25) {
+          const strikeP = eIn(seg(t, 0.44, HIT));
+          const fade = t < 0.72 ? 1 : 1 - eIO(seg(t, 0.72, 1.25));
+          const mainPts = [
+            [foe.x, 56], [foe.x - 16, 86], [foe.x + 14, 112], [foe.x - 12, 140], [foe.x + 10, 166], [foe.x, 194]
+          ];
+          drawFacetedBolt(mainPts, 11, strikeP, fade);
+          if (post > 0) {
+            drawForkBolt([[foe.x - 16, 86], [foe.x - 52, 112], [foe.x - 68, 144]], boltRim(), 2.2, fade);
+            drawForkBolt([[foe.x + 14, 112], [foe.x + 54, 136], [foe.x + 70, 168]], PAL.light, 2.2, fade);
+            drawForkBolt([[foe.x - 12, 140], [foe.x - 44, 164], [foe.x - 56, 188]], accentTrim(), 1.9, fade);
+          }
+        }
+        if (post > 0 && post < 0.85) {
+          drawFlatBurst(foe.x, foe.y + 42, post / 0.85, 44, PAL.light, boltRim());
+          const slabH = 26 * eOut(clamp(post / 0.25)) * (1 - eIn(seg(post, 0.45, 0.85)));
+          [-1, 1].forEach(d => {
+            const sx = foe.x + d * 34;
+            const slab = [
+              [sx - 12, foe.y + 52], [sx - 8, foe.y + 52 - slabH], [sx + 8, foe.y + 52 - slabH * 0.78], [sx + 12, foe.y + 52]
+            ];
+            flatPoly(slab, PAL.main, accentTrim(), 1.6);
+          });
+          for (let i = 0; i < 8; i++) {
+            const u = seg(post, 0, 0.62);
+            if (u <= 0 || u >= 1) continue;
+            const ang = (i / 8) * Math.PI * 2 + 0.35;
+            const d = (14 + u * 66);
+            flatPoly(diamond(foe.x + Math.cos(ang) * d, foe.y + 18 + Math.sin(ang) * d * 0.6, 4.5, 4.5), PAL.light, INK, 1.1);
+          }
+        }
+        drawFoeLabels(foe, { ox: shake, roleText: { text: 'TARGET · 4ACT 35EN', col: accentTrim() }, dmg: dmgObj });
+        drawHud(logLine, 'OPÇÃO 1 · LANÇA-TROVÃO DE SET', {});
+      } else {
+        const yoch = ALLIES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f));
+        const hpShow = post > 0.02 ? 1 : yoch.hp;
+        drawHud(logLine, 'OPÇÃO 1 · CARTÃO 256×52', { 1: { isTarget: true, inv, ox: shake, hpOverride: hpShow } });
+
+        clipOutsideLog(() => {
+          withCardClip({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh }, shake, () => {
+            drawMuralCartouche({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh, cx: yoch.x }, unfold, true);
+            if (unfold > 0.05) {
+              const span = 112 * unfold;
+              const friz = [
+                [yoch.x - span, yoch.ry + 11], [yoch.x - span * 0.5, yoch.ry + 5],
+                [yoch.x + span * 0.5, yoch.ry + 5], [yoch.x + span, yoch.ry + 11],
+                [yoch.x + span * 0.72, yoch.ry + 15], [yoch.x - span * 0.72, yoch.ry + 15]
+              ];
+              flatPoly(friz, PAL.dark, accentTrim(), 1.4);
+              drawStormDisk(yoch.x, yoch.ry + 13, 10 * unfold, t * 4);
+            }
+            if (t >= 0.44 && t < 1.25) {
+              const sp = eIn(seg(t, 0.44, HIT));
+              const fade = t < 0.72 ? 1 : 1 - eIO(seg(t, 0.72, 1.25));
+              drawFacetedBolt([[yoch.rx + 12, yoch.y + 4], [yoch.x - 58, yoch.y - 6], [yoch.x, yoch.y + 4], [yoch.x + 58, yoch.y - 6], [yoch.rx + yoch.rw - 12, yoch.y + 4]], 4.5, sp, fade);
+              drawForkBolt([[yoch.x - 62, yoch.ry + 10], [yoch.x - 70, yoch.y + 2], [yoch.x - 54, yoch.ry + yoch.rh - 6]], boltRim(), 1.8, fade);
+              drawForkBolt([[yoch.x + 62, yoch.ry + 10], [yoch.x + 70, yoch.y + 2], [yoch.x + 54, yoch.ry + yoch.rh - 6]], PAL.light, 1.8, fade);
+            }
+            if (post > 0 && post < 0.85) {
+              drawFlatBurst(yoch.x, yoch.y + 2, post / 0.85, 22, PAL.light, boltRim());
+            }
+          });
+        });
+        drawAllyFloatText(yoch, dmgObj);
+      }
+    }
+
+    // ==================== OPÇÃO 2: OLHO DE UDJAT TROVEJANTE ====================
+    function drawUdjatEye(cx, cy, sc, openK, pupilShrink) {
+      if (openK <= 0.03) return;
+      const s = sc;
+      // Sobrancelha escalonada superior
+      const brow = [
+        [cx - 38 * s, cy - 11 * s], [cx - 12 * s, cy - 22 * s], [cx + 22 * s, cy - 21 * s],
+        [cx + 42 * s, cy - 10 * s], [cx + 38 * s, cy - 5 * s], [cx + 18 * s, cy - 15 * s],
+        [cx - 10 * s, cy - 16 * s], [cx - 35 * s, cy - 6 * s]
+      ];
+      flatPoly(brow, PAL.dark, accentTrim(), 1.5);
+      // Esclera em amêndoa angulosa (sem curvas Bezier moles)
+      const hOpen = 15 * s * eOut(openK);
+      const eye = [
+        [cx - 36 * s, cy], [cx - 15 * s, cy - hOpen], [cx + 12 * s, cy - hOpen * 0.96],
+        [cx + 38 * s, cy - 2 * s], [cx + 48 * s, cy - 2 * s], [cx + 36 * s, cy + 4 * s],
+        [cx + 12 * s, cy + hOpen], [cx - 15 * s, cy + hOpen * 0.94]
+      ];
+      flatPoly(eye, PAL.light, INK, 1.8);
+      if (hOpen > 4 * s) {
+        // Íris concêntrica 100% circular 2D (rx == ry)
+        drawStormDisk(cx - 1 * s, cy, Math.min(hOpen * 0.82, 11.5 * s), t * 3);
+        const pr = Math.max(2.2, (5.2 - pupilShrink * 2.6) * s);
+        flatPoly(ngon(cx - 1 * s, cy, pr, 8, 0), INK, accentTrim(), 1.1);
+      }
+      // Gota vertical + voluta angular do Udjat
+      const drop = [
+        [cx - 4 * s, cy + hOpen + 2 * s], [cx + 4 * s, cy + hOpen + 2 * s],
+        [cx + 6 * s, cy + hOpen + 18 * s], [cx, cy + hOpen + 22 * s], [cx - 6 * s, cy + hOpen + 18 * s]
+      ];
+      flatPoly(drop, PAL.main, accentTrim(), 1.4);
+      const curl = [
+        [cx + 14 * s, cy + hOpen + 2 * s], [cx + 22 * s, cy + hOpen + 16 * s],
+        [cx + 36 * s, cy + hOpen + 16 * s], [cx + 41 * s, cy + hOpen + 7 * s],
+        [cx + 34 * s, cy + hOpen + 6 * s]
+      ];
+      flatLine(curl, INK, 4.2 * s);
+      flatLine(curl, accentTrim(), 2.2 * s);
+    }
+
+    function renderOption2() {
+      const isAlly = targetSide === 'allies';
+      const HIT = 0.68;
+      const post = Math.max(0, t - HIT);
+      const inv = post > 0 && post < 0.09;
+      const shake = post > 0 && post < 0.24 ? wobble(t, HIT, isAlly ? 4.5 : 7.0, 46, 11) : 0;
+      const unfold = t < 0.16 ? eOut(seg(t, 0, 0.16)) : (t > 1.58 ? 1 - eIO(seg(t, 1.58, 1.90)) : 1);
+      const openK = t < 0.30 ? seg(t, 0.04, 0.30) : (t > 1.52 ? 1 - seg(t, 1.52, 1.82) : 1);
+      const shrink = seg(t, 0.32, HIT) * (post > 0 ? 1 - clamp(post / 0.2) : 1);
+      const rimAlpha = t < 0.72 ? clamp(seg(t, 0.14, 0.45)) * (1 - seg(t, 0.66, 0.72)) : 0;
+
+      const dmgObj = post > 0.01 && post < 0.95 ? {
+        text: isAlly ? '1 HP · PROVAÇÃO!' : '-80 NOMINAL (8×)',
+        col: hasGold() ? GOLD : PAL.light,
+        rise: Math.min(24, eOut(post / 0.45) * 24)
+      } : null;
+
+      const logLine = post > 0
+        ? (isAlly ? "Udjat Eye locks on Yoch — trident lightning stops just at 1 HP!" : "HEKA RA'AM! Anpu's Egyptian Udjat Eye fires a thunder trident on FOE B!")
+        : "The 2D Udjat Eye opens above the target, focusing storm energy...";
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const box = { x: foe.x - 120, y: 26, w: 240, h: 214, cx: foe.x, cy: 133 };
+        drawExodusBg(t, unfold * 0.32);
+        drawMuralCartouche(box, unfold, false);
+
+        FOES.forEach((f, idx) => drawFoe(f, {
+          ox: idx === 1 ? shake : 0,
+          inv: idx === 1 && inv,
+          rimAlpha: idx === 1 ? rimAlpha : 0,
+          roleText: idx === 1 ? { text: 'TARGET · UDJAT LOCK', col: accentTrim() } : null,
+          dmg: idx === 1 ? dmgObj : null
+        }));
+
+        const eyeY = 66;
+        drawUdjatEye(foe.x, eyeY, 1.05, openK, shrink);
+
+        // Tridente simétrico de 3 raios partindo do olho
+        if (t >= 0.52 && t < 1.38) {
+          const sp = eIn(seg(t, 0.52, HIT));
+          const fade = t < 0.80 ? 1 : 1 - eIO(seg(t, 0.80, 1.38));
+          drawFacetedBolt([[foe.x, eyeY + 14], [foe.x - 10, 118], [foe.x + 10, 150], [foe.x, 192]], 9.5, sp, fade);
+          drawFacetedBolt([[foe.x - 24, eyeY + 8], [foe.x - 54, 118], [foe.x - 36, 154], [foe.x - 28, 192]], 5.5, sp, fade * 0.9);
+          drawFacetedBolt([[foe.x + 24, eyeY + 8], [foe.x + 54, 118], [foe.x + 36, 154], [foe.x + 28, 192]], 5.5, sp, fade * 0.9);
+        }
+        if (post > 0 && post < 0.92) {
+          const pk = post / 0.92;
+          drawFlatBurst(foe.x, foe.y + 6, pk, 46, PAL.light, boltRim());
+          ctx.save();
+          ctx.globalAlpha *= 1 - eIn(pk);
+          flatPoly(ngon(foe.x, foe.y + 6, 18 + eOut(pk) * 68, 8, Math.PI / 8), null, accentTrim(), 2.4);
+          flatPoly(ngon(foe.x, foe.y + 6, 10 + eOut(pk) * 44, 8, 0), null, PAL.bright, 1.8);
+          ctx.restore();
+        }
+        drawFoeLabels(foe, { ox: shake, roleText: { text: 'TARGET · UDJAT LOCK', col: accentTrim() }, dmg: dmgObj });
+        drawHud(logLine, 'OPÇÃO 2 · OLHO DE UDJAT TROVEJANTE', {});
+      } else {
+        const yoch = ALLIES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f));
+        const hpShow = post > 0.02 ? 1 : yoch.hp;
+        drawHud(logLine, 'OPÇÃO 2 · CARTÃO 256×52', { 1: { isTarget: true, inv, ox: shake, hpOverride: hpShow } });
+
+        clipOutsideLog(() => {
+          withCardClip({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh }, shake, () => {
+            drawMuralCartouche({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh, cx: yoch.x }, unfold, true);
+            if (t >= 0.52 && t < 1.38) {
+              const sp = eIn(seg(t, 0.52, HIT));
+              const fade = t < 0.80 ? 1 : 1 - eIO(seg(t, 0.80, 1.38));
+              // Raios panorâmicos simétricos preenchendo os 256 px do cartão
+              drawFacetedBolt([[yoch.x, yoch.y], [yoch.x - 42, yoch.y - 10], [yoch.x - 84, yoch.y + 8], [yoch.rx + 8, yoch.y]], 4.2, sp, fade);
+              drawFacetedBolt([[yoch.x, yoch.y], [yoch.x + 42, yoch.y - 10], [yoch.x + 84, yoch.y + 8], [yoch.rx + yoch.rw - 8, yoch.y]], 4.2, sp, fade);
+            }
+            if (post > 0 && post < 0.92) {
+              const pk = post / 0.92;
+              ctx.save();
+              ctx.globalAlpha *= 1 - eIn(pk);
+              flatPoly(ngon(yoch.x, yoch.y, 12 + eOut(pk) * 64, 8, Math.PI / 8), null, accentTrim(), 2.0);
+              ctx.restore();
+            }
+            drawUdjatEye(yoch.x, yoch.y - 1, 0.72, openK, shrink);
+          });
+        });
+        drawAllyFloatText(yoch, dmgObj);
+      }
+    }
+
+    // ==================== OPÇÃO 3: GUARDIÕES DO TROVÃO 8× ====================
+    function renderOption3() {
+      const isAlly = targetSide === 'allies';
+      const HIT1 = 0.72;
+      const HIT2 = 1.04;
+      const post1 = Math.max(0, t - HIT1);
+      const post2 = Math.max(0, t - HIT2);
+      const inv = (post1 > 0 && post1 < 0.08) || (post2 > 0 && post2 < 0.11);
+      const shake = (post1 > 0 && post1 < 0.18 ? wobble(t, HIT1, isAlly ? 3.5 : 5.0, 46, 12) : 0)
+        + (post2 > 0 && post2 < 0.30 ? wobble(t, HIT2, isAlly ? 5.5 : 8.5, 50, 10) : 0);
+      const unfold = t < 0.16 ? eOut(seg(t, 0, 0.16)) : (t > 1.78 ? 1 - eIO(seg(t, 1.78, 2.10)) : 1);
+      const guardK = t < 0.42 ? seg(t, 0.04, 0.42) : (t > 1.65 ? 1 - seg(t, 1.65, 2.05) : 1);
+      const rimAlpha = t < 1.08 ? clamp(seg(t, 0.18, 0.55)) * (1 - seg(t, 0.98, 1.08)) : 0;
+
+      const dmgObj = post2 > 0.01 && post2 < 1.05 ? {
+        text: isAlly ? '1 HP · PROVAÇÃO!' : '-80 NOMINAL (8×)',
+        col: hasGold() ? GOLD : PAL.light,
+        rise: Math.min(26, eOut(post2 / 0.45) * 26)
+      } : null;
+
+      const logLine = post2 > 0
+        ? (isAlly ? "Eight storm charges slam down — leaving Yoch standing at 1 HP!" : "HEKA RA'AM (8×)! Dual Was scepters converge into a colossal 2D thunder pillar!")
+        : "Twin Anpu guardians charge eight storm diamonds across their Was scepters...";
+
+      if (!isAlly) {
+        const foe = FOES[1];
+        const box = { x: foe.x - 134, y: 24, w: 268, h: 218, cx: foe.x, cy: 133 };
+        drawExodusBg(t, unfold * 0.34);
+        drawMuralCartouche(box, unfold, false);
+
+        FOES.forEach((f, idx) => drawFoe(f, {
+          ox: idx === 1 ? shake : 0,
+          inv: idx === 1 && inv,
+          rimAlpha: idx === 1 ? rimAlpha : 0,
+          roleText: idx === 1 ? { text: 'TARGET · 8× CONVERGENCE', col: accentTrim() } : null,
+          dmg: idx === 1 ? dmgObj : null
+        }));
+
+        const tipL = drawAnpuGuardian(foe.x - 102, 226, +1, 86, guardK, true);
+        const tipR = drawAnpuGuardian(foe.x + 102, 226, -1, 86, guardK, true);
+
+        // Ponte elétrica + 8 losangos de carga converge-se para o disco central
+        if (tipL && tipR && t >= 0.24 && t < 1.15) {
+          const chK = seg(t, 0.24, HIT1);
+          const conv = seg(t, 0.60, HIT2);
+          const fadeBridge = t > 0.92 ? 1 - seg(t, 0.92, 1.15) : 1;
+          drawForkBolt([tipL, [foe.x - 38, 92], [foe.x, 78], [foe.x + 38, 92], tipR], accentTrim(), 2.2, fadeBridge * 0.85);
+          for (let i = 0; i < 8; i++) {
+            const delay = i * 0.045;
+            const on = clamp((chK - delay) / 0.2);
+            if (on <= 0.05) continue;
+            const u = (i + 0.5) / 8;
+            const bx = lerp(lerp(tipL[0], tipR[0], u), foe.x, eIn(conv));
+            const by = lerp(74 + Math.sin(u * Math.PI) * -14, 62, eIn(conv));
+            flatPoly(diamond(bx, by, 5.5 * on, 7.5 * on), i % 2 === 0 ? PAL.light : boltRim(), INK, 1.2);
+          }
+          const diskR = 19 * eBack(seg(t, 0.45, HIT2)) * fadeBridge;
+          drawStormDisk(foe.x, 62, diskR, t * 5);
+        }
+
+        // Hit 1: X cruzado dos 2 cetros
+        if (t >= 0.56 && t < 1.18) {
+          const sp1 = eIn(seg(t, 0.56, HIT1));
+          const fd1 = t < 0.82 ? 1 : 1 - seg(t, 0.82, 1.18);
+          if (tipL && tipR) {
+            drawFacetedBolt([tipL, [foe.x - 16, 134], [foe.x + 28, 178]], 5.5, sp1, fd1 * 0.9);
+            drawFacetedBolt([tipR, [foe.x + 16, 134], [foe.x - 28, 178]], 5.5, sp1, fd1 * 0.9);
+          }
+        }
+        // Hit 2: Pilar colossal central 8x + fenda geométrica 2D no chão
+        if (t >= 0.90 && t < 1.72) {
+          const sp2 = eIn(seg(t, 0.90, HIT2));
+          const fd2 = t < 1.18 ? 1 : 1 - eIO(seg(t, 1.18, 1.72));
+          drawFacetedBolt([[foe.x, 58], [foe.x - 14, 98], [foe.x + 12, 138], [foe.x - 10, 172], [foe.x, 198]], 14, sp2, fd2);
+        }
+        if (post2 > 0 && post2 < 0.95) {
+          drawFlatBurst(foe.x, foe.y + 44, post2 / 0.95, 52, PAL.light, boltRim());
+          const crack = eOut(clamp(post2 / 0.25)) * (1 - seg(post2, 0.65, 0.95));
+          ctx.save();
+          ctx.globalAlpha *= crack;
+          flatPoly([
+            [foe.x - 54, foe.y + 52], [foe.x - 18, foe.y + 47], [foe.x, foe.y + 58], [foe.x + 18, foe.y + 47], [foe.x + 54, foe.y + 52], [foe.x, foe.y + 53]
+          ], INK, accentTrim(), 1.5);
+          ctx.restore();
+        }
+        drawFoeLabels(foe, { ox: shake, roleText: { text: 'TARGET · 8× CONVERGENCE', col: accentTrim() }, dmg: dmgObj });
+        drawHud(logLine, 'OPÇÃO 3 · GUARDIÕES DO TROVÃO 8×', {});
+      } else {
+        const yoch = ALLIES[1];
+        drawExodusBg(t, 0);
+        FOES.forEach(f => drawFoe(f));
+        const hpShow = post2 > 0.02 ? 1 : (post1 > 0.02 ? Math.max(22, yoch.hp - 36) : yoch.hp);
+        drawHud(logLine, 'OPÇÃO 3 · CARTÃO 256×52', { 1: { isTarget: true, inv, ox: shake, hpOverride: hpShow } });
+
+        clipOutsideLog(() => {
+          withCardClip({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh }, shake, () => {
+            drawMuralCartouche({ x: yoch.rx, y: yoch.ry, w: yoch.rw, h: yoch.rh, cx: yoch.x }, unfold, true);
+            const tipL = drawAnpuGuardian(yoch.rx + 22, yoch.ry + yoch.rh - 2, +1, 44, guardK, true);
+            const tipR = drawAnpuGuardian(yoch.rx + yoch.rw - 22, yoch.ry + yoch.rh - 2, -1, 44, guardK, true);
+            if (tipL && tipR && t >= 0.24 && t < 1.15) {
+              const chK = seg(t, 0.24, HIT1);
+              const conv = seg(t, 0.60, HIT2);
+              const fade = t > 0.95 ? 1 - seg(t, 0.95, 1.15) : 1;
+              drawForkBolt([tipL, [yoch.x, yoch.ry + 11], tipR], accentTrim(), 1.8, fade * 0.85);
+              for (let i = 0; i < 8; i++) {
+                const on = clamp((chK - i * 0.04) / 0.2);
+                if (on <= 0.05) continue;
+                const u = (i + 0.5) / 8;
+                const bx = lerp(lerp(tipL[0], tipR[0], u), yoch.x, eIn(conv));
+                const by = lerp(yoch.ry + 12, yoch.y, eIn(conv));
+                flatPoly(diamond(bx, by, 3.6 * on, 5.2 * on), i % 2 === 0 ? PAL.light : boltRim(), INK, 1.0);
+              }
+            }
+            if (t >= 0.56 && t < 1.18 && tipL && tipR) {
+              const sp1 = eIn(seg(t, 0.56, HIT1));
+              const fd1 = t < 0.82 ? 1 : 1 - seg(t, 0.82, 1.18);
+              drawFacetedBolt([tipL, [yoch.x, yoch.y + 4], [yoch.x + 28, yoch.ry + yoch.rh - 4]], 3.5, sp1, fd1 * 0.9);
+              drawFacetedBolt([tipR, [yoch.x, yoch.y + 4], [yoch.x - 28, yoch.ry + yoch.rh - 4]], 3.5, sp1, fd1 * 0.9);
+            }
+            if (t >= 0.90 && t < 1.72) {
+              const sp2 = eIn(seg(t, 0.90, HIT2));
+              const fd2 = t < 1.18 ? 1 : 1 - eIO(seg(t, 1.18, 1.72));
+              drawFacetedBolt([[yoch.x, yoch.ry + 3], [yoch.x - 9, yoch.y - 4], [yoch.x + 8, yoch.y + 8], [yoch.x, yoch.ry + yoch.rh - 3]], 6.5, sp2, fd2);
+            }
+            if (post2 > 0 && post2 < 0.95) {
+              drawFlatBurst(yoch.x, yoch.y, post2 / 0.95, 24, PAL.light, boltRim());
+            }
+          });
+        });
+        drawAllyFloatText(yoch, dmgObj);
+      }
+    }
+
+    // ==================== UI + RENDER LOOP + MODERN WEB GUIDANCE TOOLBAR ====================
+    const toolbar = document.getElementById('main-toolbar');
+    const optButtons = [...document.querySelectorAll('.opt-btn')];
+    const sideButtons = [...document.querySelectorAll('.side-btn')];
+    const btnZahav = document.getElementById('btn-zahav');
+    const btnFrieze = document.getElementById('btn-frieze');
+    const btnPlay = document.getElementById('btn-play');
+    const btnReplay = document.getElementById('btn-replay');
+    const btnSpeed = document.getElementById('btn-speed');
+    const chkLoop = document.getElementById('chk-loop');
+    const scrub = document.getElementById('scrub');
+    const timeReadout = document.getElementById('time-readout');
+    const optDesc = document.getElementById('opt-desc');
+    const liveStatus = document.getElementById('live-status');
+    const palSwatches = document.getElementById('pal-swatches');
+
+    // Fallback de focusgroup para navegadores sem suporte nativo (Modern Web Guidance)
+    if (!('focusGroup' in HTMLElement.prototype)) {
+      const items = [...toolbar.querySelectorAll('button, input')];
+      items.forEach((b, i) => (b.tabIndex = i ? -1 : 0));
+      toolbar.addEventListener('focusin', ({ target }) => {
+        if (items.includes(target)) items.forEach(b => (b.tabIndex = b === target ? 0 : -1));
+      });
+      toolbar.addEventListener('keydown', e => {
+        const rtl = getComputedStyle(toolbar).direction === 'rtl';
+        const steps = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
+        const idx = items.indexOf(document.activeElement);
+        if (idx < 0) return;
+        let next = null;
+        if (e.key in steps) next = (idx + steps[e.key] + items.length) % items.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = items.length - 1;
+        if (next !== null) {
+          e.preventDefault();
+          items[next].focus();
+        }
+      });
+    }
+
+    function syncSwatches() {
+      const cols = hasGold()
+        ? [PAL.dark, PAL.main, PAL.bright, PAL.light, PAL.accent, GOLD]
+        : [PAL.dark, PAL.main, PAL.bright, PAL.light, PAL.accent];
+      palSwatches.innerHTML = cols.map(c => `<span class="sw" style="background:${c}" title="${c}"></span>`).join('');
+    }
+
+    function syncUI(announce = '') {
+      optButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.opt) === activeOpt)));
+      sideButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.side === targetSide)));
+
+      const zLabels = { strong: '✦ Ouro: Forte', subtle: '✦ Ouro: Sutil', off: '✦ Ouro: OFF' };
+      btnZahav.textContent = zLabels[zahavLevel];
+      btnZahav.setAttribute('aria-pressed', String(zahavLevel !== 'off'));
+      btnFrieze.setAttribute('aria-pressed', String(showCartouche));
+      btnPlay.setAttribute('aria-pressed', String(paused));
+      btnSpeed.textContent = speed.toFixed(2).replace(/\.00$/, '.0') + '×';
+
+      const meta = OPT_META[activeOpt];
+      scrub.max = String(meta.dur);
+      scrub.value = String(Math.min(t, meta.dur));
+      timeReadout.textContent = `${Math.min(t, meta.dur).toFixed(2)}s / ${meta.dur.toFixed(2)}s`;
+      optDesc.textContent = meta.desc;
+      syncSwatches();
+      if (announce) liveStatus.textContent = announce;
+    }
+
+    optButtons.forEach(b => b.addEventListener('click', () => {
+      activeOpt = Number(b.dataset.opt);
+      t = 0;
+      syncUI(`Opção ${activeOpt} selecionada.`);
+    }));
+
+    sideButtons.forEach(b => b.addEventListener('click', () => {
+      targetSide = b.dataset.side;
+      t = 0;
+      syncUI(targetSide === 'foes' ? 'Alvo: Inimigos.' : 'Alvo: Cartão Aliado Yoch (256×52).');
+    }));
+
+    btnZahav.addEventListener('click', () => {
+      const order = ['strong', 'subtle', 'off'];
+      zahavLevel = order[(order.indexOf(zahavLevel) + 1) % order.length];
+      syncUI(`Nível de ouro ZAHAV: ${zahavLevel}.`);
+    });
+
+    btnFrieze.addEventListener('click', () => {
+      showCartouche = !showCartouche;
+      syncUI(showCartouche ? 'Cartucho egípcio visível.' : 'Cartucho egípcio oculto.');
+    });
+
+    btnPlay.addEventListener('click', () => {
+      paused = !paused;
+      syncUI(paused ? 'Pausado.' : 'Reproduzindo.');
+    });
+
+    btnReplay.addEventListener('click', () => {
+      t = 0;
+      paused = false;
+      syncUI('Animação reiniciada.');
+    });
+
+    btnSpeed.addEventListener('click', () => {
+      const sp = [1.0, 0.5, 0.25];
+      speed = sp[(sp.indexOf(speed) + 1) % sp.length];
+      syncUI(`Velocidade ${speed}×.`);
+    });
+
+    chkLoop.addEventListener('change', () => { loop = chkLoop.checked; });
+
+    scrub.addEventListener('input', () => {
+      paused = true;
+      t = Number(scrub.value);
+      syncUI();
+    });
+
+    // Suporte a parâmetros de URL para captura determinística (?opt=1&side=foes&t=0.66&pause=1)
+    const params = new URLSearchParams(location.search);
+    if (params.has('opt')) activeOpt = clamp(Number(params.get('opt')), 1, 3) | 0 || 1;
+    if (params.get('side') === 'allies') targetSide = 'allies';
+    if (['strong', 'subtle', 'off'].includes(params.get('zahav'))) zahavLevel = params.get('zahav');
+    if (params.get('cartouche') === '0') showCartouche = false;
+    if (params.has('t')) t = Math.max(0, Number(params.get('t')) || 0);
+    if (params.get('pause') === '1') paused = true;
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      if (activeOpt === 1) renderOption1();
+      else if (activeOpt === 2) renderOption2();
+      else renderOption3();
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (!paused) {
+        const meta = OPT_META[activeOpt];
+        t += dt * speed;
+        if (t > meta.loop) t = loop ? 0 : meta.dur;
+        scrub.value = String(Math.min(t, meta.dur));
+        timeReadout.textContent = `${Math.min(t, meta.dur).toFixed(2)}s / ${meta.dur.toFixed(2)}s`;
+      }
+      render();
+      requestAnimationFrame(tick);
+    }
+
+    syncUI();
+    render();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
