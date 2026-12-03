@@ -4327,7 +4327,7 @@ func hire_rows() -> Array[Dictionary]:
 			continue
 		var stats := recruit_stats(id)
 		var names: Array[String] = []
-		for sk in SurvivalData.demon_by_id(id).get("skills", []):
+		for sk in SurvivalAllies.demon_kit(id, int(s.get("seed", 1))):
 			names.append(SkillBook.display_name(StringName(sk)))
 		rows.append({"id": id, "name": String(SurvivalData.demon_by_id(id).name), "stats": stats,
 			"price": SurvivalAllies.hire_price(stats), "skills": names})

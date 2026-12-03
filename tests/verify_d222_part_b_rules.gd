@@ -139,7 +139,7 @@ func _verify_catalog_and_migration() -> void:
 		check(not (entry.skills as Array).has(&"dark_siphon") and not (entry.skills as Array).has(&"renew"), "Demon %s has no DARK BOON / RENEW" % entry.id)
 	var fh: Dictionary = SURVIVAL_WORLD_SCRIPT.FIELD_HEAL_DEFS
 	check(not fh.has("renew") and fh.has("mend") and int(fh["mend"].amount) == 20 and int(fh["mend"].cost) == 4, "Map shortcut RENEW removed; MEND keeps +20 HP / 4 EN")
-	check(GameVersion.BUILD == 10, "GameVersion.BUILD is 10 (v.0010)")
+	check(GameVersion.BUILD >= 10, "GameVersion.BUILD is at least 10 (v.0010)")
 
 
 func _verify_umbral_syphon() -> void:

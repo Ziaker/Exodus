@@ -2726,8 +2726,15 @@ func _finish_duel(won: bool) -> void:
 	SurvivalState.patch({"recruits_done": done})
 	var name := String(SurvivalData.demon_by_id(String(d.get("candidate", ""))).get("name", "?"))
 	if won:
+		# O candidato entra com o kit exato que usou na luta-teste.
+		var duel_kit: Array = []
+		for foe in hud.opponents:
+			if foe != null and String(foe.kind) == String(d.get("candidate", "")):
+				for x in foe.skills:
+					duel_kit.append(String(x))
+				break
 		var m := SurvivalAllies.new_member(SurvivalState.new_uid(), String(d.get("candidate", "")),
-				d.get("stats", {}), int(s.get("seed", 1)))
+				d.get("stats", {}), int(s.get("seed", 1)), duel_kit)
 		var where := SurvivalState.add_member(m)
 		offer_result = where
 		_event("%s  JOINS %s" % [NameCase.of(name), "PARTY" if where == "party" else "RESERVE"])

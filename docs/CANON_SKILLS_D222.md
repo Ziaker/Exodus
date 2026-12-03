@@ -8,6 +8,9 @@
 - [`docs/vfx_refs/d222/peseh_metut_vfx_canon.html`](vfx_refs/d222/peseh_metut_vfx_canon.html) — **`Peseh Metut`** (Opção 2: *Gêmeas Wadjet*, fluida 2D)  
 **Processo de aceitação completo (rodadas + justificativa por skill):** [`docs/VALIDATION_LOG_D222.md`](VALIDATION_LOG_D222.md)
 
+
+**Donos de `Peseh Metut` (criador, 2026-12-02):** entra no pool sorteável de **todos** os demônios (`SURVIVAL_SKILLS`) e dos 8 Animais (`ANIMAL_SKILLS`), além do pool aprendível do jogador. O demônio recrutado usa o **mesmo kit** que tinha como inimigo (sem re-sortear).
+
 ---
 
 ## 1. Catálogo Canônico Fechado (`D-222`)
