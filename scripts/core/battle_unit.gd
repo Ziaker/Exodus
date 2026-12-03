@@ -59,6 +59,8 @@ var mends: Array[int] = []
 var def_stages: Array[int] = []
 ## D-129 Floater Eye buffs (1 full round each, {"round": cast round, "owner": turn owner id}).
 var mak_stages: Array[Dictionary] = []
+## D-237: ultimo round em que cada reza/skill foi usada (Talqa Kora: repetir no round seguinte).
+var skill_last_round: Dictionary = {}
 var def_round_stages: Array[Dictionary] = []
 var mef_stages: Array[Dictionary] = []
 var agi_buffs: Array[Dictionary] = []

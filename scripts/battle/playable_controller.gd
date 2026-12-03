@@ -3319,6 +3319,19 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	_hit_mods = {}
 	if applied < 0:
 		return applied
+	# D-237 Hema / Aton Hema: POINT da +N estagios de MAK ao conjurador (ate o fim do proximo round).
+	if int(fxd.get("mak_point", 0)) > 0 and attack == BattleMath.RhythmResult.POINT and attacker.is_alive():
+		for _s in int(fxd.mak_point):
+			_add_mak_stage(attacker)
+		_append_log("%s gains +%d MAK stage(s)." % [attacker.display_name, int(fxd.mak_point)])
+		_event("%s  MAK +%d" % [short_name(attacker), int(fxd.mak_point)])
+	# D-237 Talqa Kora: usada de novo no round seguinte, o espeto causa tambem 15 PHYS (+ATK) no contato.
+	if float(fxd.get("repeat_phys", 0)) > 0.0:
+		if _anpu_repeats(attacker, skill) and defender.is_alive():
+			_hit_mods = {"mult": 1.0}
+			_skill_hit(attacker, defender, int(fxd.repeat_phys), reacting, attack, defense, false)
+			_hit_mods = {}
+		attacker.skill_last_round[skill] = state.round_number
 	# D-222 VENOM BITE / Peseh Metut: the target's VENOM is ripped at the bite; the heal (+10 HP per stack) and the
 	# user's own 2 VENOM land when the orbs reach the user (`_finish_venom_drain`), always in that order.
 	if bool(fxd.get("venom_drain", false)):
@@ -3911,6 +3924,7 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		second = null
 		defense = await _skill_defense_timing(defender, attacker, marks, defense_paid)
 	_defender_defending = defense_paid
+	_gfx_point = not attack.is_empty() and attack[0] == BattleMath.RhythmResult.POINT
 	var gstart := _gfx_start(attacker, skill, [defender, second if second != null else defender])
 	var prev := -1
 	for i in marks.size():
