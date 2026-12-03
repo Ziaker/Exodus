@@ -14,6 +14,8 @@ Esta regra aplica-se indistintamente a **todas** as rezas do jogo — da campanh
 
 ---
 
+**Exceção expressa D-234 (2026-12-03):** `Barak` e `Barak Ha'ra'am`, evoluções ZAHAV de `Ra'am` e `Barak` respectivamente, não terão VFX tipográfico de reza. A exceção é específica dessas duas magias, não revoga o visual tipográfico de `Ra'am` nem define a estética substituta. As demais preces e requisitos permanecem; os critérios tipográficos abaixo não se aplicam às duas exceções. Ver GDD §15.9.
+
 ## 2. Princípios visuais das rezas
 
 1. **Linguagem 100% tipográfica hebraica:**  

@@ -61,7 +61,8 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 | Nome | Hebraico | Significado | Efeito proposto | Status / Observação |
 |---|---|---|---|---|
 | **Lahav** | לַהַב | Chama, lâmina | Chama cortante. | Candidato |
-| **Barak** | בָּרָק | Relâmpago | Descarga elétrica. | Candidato |
+| **Barak** | בָּרָק | Relâmpago | ZAHAV de `Ra'am` (D-234); Yoch aprende com Yako. Sem VFX tipográfico de reza. | **Canônico em conceito; ficha pendente** |
+| **Barak Ha'ra'am** | בָּרָק הָרַעַם | Relâmpago do trovão | ZAHAV de `Barak` (D-234); Yoch aprende perto do fim da campanha. Sem VFX tipográfico de reza. | **Canônico em conceito; ficha pendente** |
 | **Sheleg** | שֶׁלֶג | Neve | Congelamento. | Candidato |
 | **Kerach** | קֶרַח | Gelo | Formação de cristais de gelo. | Candidato |
 | **Barad** | בָּרָד | Granizo | Bombardeio de fragmentos congelados. | Candidato |

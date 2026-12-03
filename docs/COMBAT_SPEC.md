@@ -1683,6 +1683,10 @@ Número de decisão ainda não atribuído no `DECISIONS.md`.
 
 ---
 
+### D-234 — Yako e evoluções de Ra'am — **DESIGN CONFIRMADO; NÃO IMPLEMENTADO NESTA DECISÃO**
+
+Yako é irmão de Yoch, mago verdadeiro e boss que utiliza EN para conjurar preces; transforma-se em Mazik por influência de Gabriel. Yoch aprende a técnica ZAHAV com Anpu, aprende `Barak` (também ZAHAV de `Ra'am`) com Yako e, perto do fim do jogo, aprende `Barak Ha'ra'am` (ZAHAV de `Barak`). Ambas as novas magias não possuem VFX tipográfico de reza. A ficha de Ra'am e Heka Ra'am permanece inalterada. Não se fixam fichas, custos, dano, alvos, efeitos, estilo visual substituto, regra de imunidade angelical para as novas magias, interface, método exato de aprendizado, ordem dos encontros, local/nome do lago, design do boss ou cena de transformação. Não presumir que Yoch aprenda a magia exclusiva Heka Ra'am; aprender ZAHAV com Anpu não equivale necessariamente a aprender essa skill. A regra geral de acesso ZAHAV da D-118 permanece; se Yako utiliza ZAHAV como boss Mazik é questão pendente, sem generalizar acesso para Maziks. Ver GDD §15.9.
+
 ## Raças — D-048; DESIGN, NÃO IMPLEMENTADO
 - Em **Maesto**: humanos, animais, monstros e demônios (lista anterior D-048, não exaustiva); Daema é outra raça, distinta da raça demônio (D-128). Na época de EXODUS, animais ainda não estão presentes (D-126, GDD §15). No jogo, também a
   "raça" mecânica **Mazik** (inimigos mais genéricos).
