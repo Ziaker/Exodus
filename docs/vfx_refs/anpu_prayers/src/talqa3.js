@@ -15,12 +15,12 @@ function tqPlan(sc,P,wave){const k=sc.k,card=sc.ally,aim=sc.aim,o=sc.origin,opt=
 function renderTalqa(t,sc,P){
  const k=sc.k,tS=.45,opt=st.opt||0,fd1=opt===2?.22:.13,tHit=tS+fd1,T=te(t,tHit),sz=66*k,aim=sc.aim,t2=tS+.5;
  const w1=tqPlan(sc,P,0),w2=st.rep?tqPlan(sc,P,1):[];
- const draw=(L,t0,travel)=>{L.forEach(s=>{const ts=t0+s.dl,f=eIn(seg(T,ts,ts+s.fd));if(T<ts)return;const size=sz*s.big,dir=s.d,E=s.E,S=s.S;
+ const draw=(L,t0,travel)=>{L.forEach(s=>{const ts=t0+s.dl,f=eIn(seg(T,ts,ts+s.fd));const size=sz*s.big,dir=s.d,E=s.E,S=s.S;if(T<ts){if(travel){const g=t0===tS?(T>=tS?1:0):eOut(seg(T,t0-.2,t0-.05));if(g>0)tqSpear(S[0],S[1],dir,size*g,s.col,1)}return}
   if(travel){if(f>=1)return;const tp=[lerp(S[0],E[0],f),lerp(S[1],E[1],f)];for(let j=3;j>=1;j--){const ff=Math.max(0,f-j*.14);tqSpear(lerp(S[0],E[0],ff),lerp(S[1],E[1],ff),dir,size*(1-j*.1),s.col,.5-j*.12)}tqSpear(tp[0],tp[1],dir,size,s.col,1);return}
   if(f<1)return;const sl=T-(ts+s.fd),out=eIn(seg(sl,.5,.8));if(out>=1)return;const wb=wobble(T,ts+s.fd,2.4*k,50,11),back=lerp(0,.45,out);
   tqSpear(E[0]+dir[0]*wb+(S[0]-E[0])*back,E[1]+dir[1]*wb+(S[1]-E[1])*back,dir,size*(1-out*.4),s.col,1-out);
   if(sl<.4){const a0=Math.atan2(dir[1],dir[0])+Math.PI;for(let q=0;q<3;q++){const a=a0+(q-1)*.9;G(GL.T22,E[0]+Math.cos(a)*sl*70*k,E[1]+Math.sin(a)*sl*70*k+60*sl*sl*k,sz*.22*(1-sl/.4),a+sl*8,q%2?P.light:P.main,{al:1-sl/.4})}}})};
- const anticipate=()=>{if(t>=tS+.02)return;const c=eOut(seg(t,.05,tS));w1.forEach(s=>tqSpear(s.S[0],s.S[1],s.d,sz*.55*s.big*c,P.light,c*.9))};
+ const anticipate=()=>{if(t>=tS)return;const c=eOut(seg(t,.05,tS));w1.forEach(s=>tqSpear(s.S[0],s.S[1],s.d,sz*s.big*c,s.col,1))};
  const flight=()=>{draw(w1,tS,true);if(st.rep)draw(w2,t2,true)};
  const impact=()=>{draw(w1,tS,false);if(st.rep)draw(w2,t2,false);
   if(st.rep&&T>t2+.35){const out=1-seg(T,DUR()-.35,DUR()-.1);ctx.save();ctx.globalAlpha=out;tagBox(aim[0]+(sc.ally?96:0),aim[1]-(sc.ally?20:78*k),'+15 PHYS · ATK',P.light,P.main);ctx.restore()}};
