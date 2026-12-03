@@ -96,7 +96,15 @@ static func is_human_id(id: String) -> bool:
 
 
 ## Ficha nova de aliado. `stats` já pronta; HP/EN cheios; PP 0 (como os humanos na luta).
-static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0) -> Dictionary:
+## Kit de um demônio que nunca lutou contra você (recruta no mapa, HIRE): o mesmo sorteio do inimigo.
+static func demon_kit(id: String, seed: int) -> Array:
+	var out: Array = []
+	for sk in SurvivalData.roll_enemy_skills(SurvivalData.demon_by_id(id), seed, id, 0):
+		out.append(String(sk))
+	return out
+
+
+static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0, kit: Array = []) -> Dictionary:
 	var def := SurvivalData.demon_by_id(id)
 	var human := is_human_id(id)
 	var uses_en := bool(def.get("uses_en", false))
@@ -114,7 +122,10 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 		for sk in hire_animal_profile(id, seed, SurvivalState.stratum()).skills:
 			skills.append(String(sk))
 	else:
-		for sk in def.get("skills", []):
+		# Criador 2026-12-03: o aliado usa o MESMO kit que o demônio tinha como inimigo (nunca re-sorteia).
+		# `kit` vem da luta; sem ele, usa o kit sorteado do inimigo dessa espécie (o mesmo do HIRE).
+		var source: Array = kit if not kit.is_empty() else demon_kit(id, seed)
+		for sk in source:
 			var migrated := String(SkillBook.migrate_id(StringName(sk)))
 			if not migrated.is_empty() and not skills.has(migrated):
 				skills.append(migrated)

@@ -69,11 +69,26 @@ func _init() -> void:
 	# 5. Verify all 34 demons roll 2+ fixed + 2..6 random (total <= 8) and all skills valid
 	for d in SurvivalData.DEMONS:
 		var rolled := SurvivalData.roll_enemy_skills(d, 42, String(d.id), 0)
-		if rolled.size() < d.skills.size() + 2 or rolled.size() > 8:
+		if rolled.size() < d.skills.size() + 2 or rolled.size() > 10:
 			errors.append("Demon %s rolled %d skills (fixed=%d)" % [d.id, rolled.size(), d.skills.size()])
 		for sk in rolled:
 			if SkillBook.def(sk).is_empty():
 				errors.append("Demon %s has invalid skill %s" % [d.id, sk])
+
+	# 5b. Demônios: até 8 aleatórias, até 10 no total; Peseh Metut entra no sorteio.
+	var biggest := 0
+	var saw_peseh := false
+	for d in SurvivalData.DEMONS:
+		for sd in 40:
+			var kit := SurvivalData.roll_enemy_skills(d, sd, String(d.id), 0)
+			biggest = maxi(biggest, kit.size())
+			saw_peseh = saw_peseh or kit.has(&"peseh_metut")
+			if kit.size() > 10:
+				errors.append("Demon %s rolled %d skills (max 10)" % [d.id, kit.size()])
+	if biggest < 9:
+		errors.append("No demon ever rolled more than 8 skills (biggest %d)" % biggest)
+	if not saw_peseh:
+		errors.append("peseh_metut never rolled for any demon")
 
 	# 6. Verify Ghouls still have 0 skills and Floater Eye still has 5
 	if not SurvivalData.roll_enemy_skills(SurvivalData.ghoul_def("haunt_ghoul"), 42, "haunt_ghoul", 0).is_empty():

@@ -933,9 +933,12 @@ static func roll_enemy_skills(def: Dictionary, run_seed: int, instance_id: Strin
 		var tmp: StringName = pool[i]
 		pool[i] = pool[j]
 		pool[j] = tmp
-	var max_total := 9 if is_praying_human and fixed.has(&"pray") else 8
+	# Demônios (criador 2026-12-03): mínimo 2 fixas + até 8 aleatórias, até 10 no total.
+	# Humanos e anjos mantêm o teto antigo (9 / 8) e até 6 aleatórias.
+	var is_plain_demon := not is_praying_human and not is_angel and not bool(def.get("human", false))
+	var max_total := 10 if is_plain_demon else (9 if is_praying_human and fixed.has(&"pray") else 8)
 	var extra_min := 2
-	var extra_max := mini(6, maxi(extra_min, max_total - fixed.size()))
+	var extra_max := mini(8 if is_plain_demon else 6, maxi(extra_min, max_total - fixed.size()))
 	var extra_count := rng.randi_range(extra_min, extra_max)
 	for k in mini(extra_count, pool.size()):
 		if fixed.size() >= max_total:
