@@ -121,6 +121,15 @@ GHOUL_BODY = (16, 24, 70, 255)
 GHOUL_RIM = (62, 92, 214, 255)
 
 
+# Animais elite aleatorios (`python tools/generate_survival_silhouettes.py animals`): mesma tinta dos demonios.
+ANIMALS = [
+    ("neko_shogun", "Enigma Neko Shogun.png"), ("bastet", "Holy Bastet.png"),
+    ("azumi", "Brute Azumi.png"), ("sobek", "Avatar Sobek.png"),
+    ("hamsa", "Avian Hamsa.png"), ("girimekhala", "Jaki Girimekhala.png"),
+    ("camazotz", "Raptor Camazotz.png"), ("flauros", "Fallen Flauros.png"),
+]
+
+
 def build_silhouette(path: Path, body_ink=(42, 12, 22, 255), rim_ink=(220, 62, 76, 255)) -> Image.Image:
     alpha = extract_alpha(Image.open(path))
     box = alpha.getbbox()
@@ -187,7 +196,19 @@ def ghouls() -> None:
         print(f"GENERATED {ghoul_id}.png {img.size}")
 
 
+def animals() -> None:
+    for animal_id, filename in ANIMALS:
+        img = build_silhouette(BATTLERS / filename)
+        img.save(OUT / f"{animal_id}.png")
+        print(f"GENERATED {animal_id}.png {img.size}")
+
+
 if __name__ == "__main__":
     import sys
 
-    ghouls() if sys.argv[1:] == ["ghouls"] else main()
+    if sys.argv[1:] == ["ghouls"]:
+        ghouls()
+    elif sys.argv[1:] == ["animals"]:
+        animals()
+    else:
+        main()

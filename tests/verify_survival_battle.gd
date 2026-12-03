@@ -22,7 +22,8 @@ func _check(ok: bool, description: String) -> void:
 		checks += 1
 
 
-func _wait_mode(battle: Control, mode_name: String, max_frames: int = 120) -> bool:
+## D-229 (fim de round ~2,6 s em tempo real): as esperas por frame foram ampliadas de 120 para 600.
+func _wait_mode(battle: Control, mode_name: String, max_frames: int = 600) -> bool:
 	for _i in max_frames:
 		if battle.hud != null and battle.hud.mode == mode_name:
 			return true
@@ -74,10 +75,12 @@ func _run() -> void:
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 6, "mak": 0, "defense": 0, "mef": 0, "agi": 20},
 	})
 
+	var scale_before: Vector2i = root.content_scale_size
 	var battle: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
 	battle.suppress_scene_change = true
 	root.add_child(battle)
 	await _wait_mode(battle, "plan")
+	_check(root.content_scale_size == Vector2i(544, 416), "Battle shows the 544 x 416 layout while it is in the tree")
 	_freeze_other_actors(battle)
 
 	_check(not battle.persist_progress, "Survival battle disables ProgressStore persistence")
@@ -138,7 +141,7 @@ func _run() -> void:
 	if battle.hud.mode in ["plan", "command"]:
 		battle._chosen = -1
 		battle.command_chosen.emit()
-	for _i in 120:
+	for _i in 600:
 		if battle.continue_prompt_open:
 			break
 		await process_frame
@@ -146,7 +149,7 @@ func _run() -> void:
 	_check(int(SurvivalState.data().continues) == 3, "Continues still 3 before confirming")
 
 	battle.answer_continue(true)
-	for _i in 120:
+	for _i in 600:
 		if not battle.continue_prompt_open and battle.hud.mode == "plan":
 			break
 		await process_frame
@@ -167,7 +170,7 @@ func _run() -> void:
 	if battle.hud.mode in ["plan", "command"]:
 		battle._chosen = -1
 		battle.command_chosen.emit()
-	_check(await _wait_mode(battle, "result", 120), "Battle reaches result screen on victory")
+	_check(await _wait_mode(battle, "result", 600), "Battle reaches result screen on victory")
 	_check((SurvivalState.data().defeated as Array).has("cerberus"), "CERBERUS recorded as defeated")
 	_check(int(SurvivalState.data().macca) == 40 + 35, "Macca reward (+35) added (got %d)" % int(SurvivalState.data().macca))
 	_check(Engine.get_meta("exodus_dungeon_return_scene", "") == SurvivalData.WORLD_SCENE,
@@ -175,6 +178,8 @@ func _run() -> void:
 	_check(ProgressStore.load_gains() == main_gains_before, "Main game ProgressStore still untouched after victory")
 
 	battle.queue_free()
+	await process_frame
+	_check(root.content_scale_size == scale_before, "Leaving the Survival battle restores the window content scale (%s vs %s)" % [root.content_scale_size, scale_before])
 	await process_frame
 
 	# Teste de Game Over com 0 continues -> volta para Title sem tocar ProgressStore.
@@ -191,7 +196,7 @@ func _run() -> void:
 	battle2._fallen.current_hp = 0
 	battle2._chosen = -1
 	battle2.command_chosen.emit()
-	for _i in 120:
+	for _i in 600:
 		if battle2.continue_prompt_open:
 			break
 		await process_frame
