@@ -200,6 +200,12 @@ func draw(b: Rect2) -> void:
 			world._text(world.bold_font(), ("> " if selected else "  ") + String(option.label), b.position.x + 132, y + 2, 12, Color.WHITE if selected else world.INK)
 			world._text(world.ui_font, String(option.rarity), b.end.x - 132, y + 2, 10, RARITY_INK.get(String(option.rarity), Color.WHITE), HORIZONTAL_ALIGNMENT_RIGHT)
 			y += 32.0
+		# O que a opção selecionada FAZ (sem omissão), quebrado em linhas.
+		var owned: Array = SurvivalState.find_member(uid).get("skills", [])
+		var detail := SurvivalAbsorb.option_detail(options[clampi(index, 0, options.size() - 1)], owned)
+		if detail != "":
+			world._overlay.draw_multiline_string(world.ui_font, Vector2(b.position.x + 30, y + 8), detail,
+					HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 60, 11, -1, world.INK)
 	world._text(world.ui_font, world.menu_feedback, b.get_center().x, b.end.y - 14, 11, world.INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 

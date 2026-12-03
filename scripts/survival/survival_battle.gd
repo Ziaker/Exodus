@@ -1283,7 +1283,7 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 		owned.append(sk)
 	var hp_share := float(unit.current_hp) / float(maxi(1, unit.stats.max_hp))
 	var options := SurvivalAbsorb.roll_options(run_rng, demon, owned, hp_share, absorb_context())
-	var pick: int = await _wait_absorb_choice(options)
+	var pick: int = await _wait_absorb_choice(options, "", owned)
 	pick = clampi(pick, 0, options.size() - 1)
 	var chosen: Dictionary = options[pick]
 	var base_before := unit.sp_base()
@@ -1335,7 +1335,7 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 var _reward_title := ""
 
 
-func _wait_absorb_choice(options: Array[Dictionary], title: String = "") -> int:
+func _wait_absorb_choice(options: Array[Dictionary], title: String = "", owned: Array = []) -> int:
 	_reward_title = title
 	absorb_options = options.duplicate(true)
 	absorb_index = 0
@@ -1410,7 +1410,8 @@ func _hide_absorb_overlay() -> void:
 ## Mesmo retângulo usado para desenhar e para o clique do mouse no HUD.
 ## Coordenadas do HUD de batalha (544×416, escalado ×1,5 para a tela 816×624 da
 ## D-055). Cabe 4 opções (PROPHET'S SCROLL); a fonte encolhe para caber.
-const ABSORB_BOUNDS := Rect2(20, 110, 504, 128)
+const ABSORB_BOUNDS := Rect2(20, 110, 504, 190)
+const ABSORB_CELL_H := 62.0
 
 
 func absorb_option_rect(index: int) -> Rect2:
@@ -1420,7 +1421,7 @@ func absorb_option_rect(index: int) -> Rect2:
 	var gap := 6.0
 	var cell_w := (bounds.size.x - margin * 2.0 - gap * float(count - 1)) / float(count)
 	return Rect2(bounds.position.x + margin + float(index) * (cell_w + gap),
-			bounds.position.y + 34.0, cell_w, 62.0)
+			bounds.position.y + 34.0, cell_w, ABSORB_CELL_H)
 
 
 ## Puro (testável sem janela): qual opção está sob este ponto do HUD.
@@ -1482,6 +1483,8 @@ func _play_death() -> void:
 	hud.feedback = ""
 	_refresh_all()
 
+	for o in absorb_options:
+		o["detail"] = SurvivalAbsorb.option_detail(o, owned)
 	_survival_gameover = (left <= 0)
 	_show_continue_overlay(left)
 	continue_prompt_open = true
@@ -1607,6 +1610,11 @@ func _show_result() -> void:
 		_finish_flee()
 		return
 	var offer_ready := false
+	# O que a opção selecionada FAZ: uma faixa larga sob os cartões, fonte grande e branca.
+	var detail := String(absorb_options[clampi(absorb_index, 0, count - 1)].get("detail", ""))
+	if detail != "":
+		_absorb_panel.draw_multiline_string(hud.ui_font, Vector2(bounds.position.x + 16.0, bounds.position.y + 124.0),
+				detail, HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 32.0, 13, 3, Color.WHITE)
 	if state.player_victory() and not _result_recorded:
 		_result_recorded = true
 		var reward := 0

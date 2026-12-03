@@ -170,6 +170,56 @@ static func _add(stats: UnitStats, stat: StringName, amount: int) -> bool:
 	return true
 
 
+## O que cada atributo faz (nada de omissão: o painel de recompensa mostra isto).
+const STAT_INFO := {
+	&"atk": "ATK: physical damage.",
+	&"mak": "MAK: magic damage.",
+	&"defense": "DEF: reduces physical damage taken.",
+	&"mef": "MEF: reduces magic damage taken.",
+	&"agi": "AGI: turn order and rhythm timing window.",
+	&"max_hp": "Max HP, and heals the same now.",
+	&"max_en": "Max EN, and restores the same now.",
+}
+
+
+## Texto completo do que a opção faz, para o painel de recompensa. `owned` = magias que quem escolhe já tem.
+static func option_detail(option: Dictionary, owned: Array = []) -> String:
+	match String(option.get("kind", "")):
+		"stat":
+			var stat := StringName(option.get("stat", &""))
+			var n := int(option.get("amount", 0))
+			return "%s Permanent. SP +%d (SP is the sum of all stats)." % [STAT_INFO.get(stat, ""), n]
+		"stat2":
+			var parts: Array[String] = []
+			for s in option.get("stats", []):
+				parts.append(String(STAT_INFO.get(StringName(s), "")))
+			var n := int(option.get("amount", 0))
+			return "%s Permanent. SP +%d." % [" ".join(parts), n * 2]
+		"skill":
+			var skill := StringName(option.get("skill", &""))
+			var d := SkillBook.def(skill)
+			var info := String(d.get("info", ""))
+			if info == "" and PrayerBook.is_prayer(skill):
+				info = String(PrayerBook.spell(skill).get("info", ""))
+			var repeats := owned.has(skill) or owned.has(String(skill))
+			if not repeats:
+				return info
+			var tier := String(option.get("upgrade_rarity", option.get("rarity", "COMMON")))
+			var cur: Dictionary = SurvivalState.skill_upgrades().get(String(skill), {})
+			var up := _upgrade_text(skill, tier, cur)
+			return "%s\n%s" % [up, info] if info != "" else up
+	return ""
+
+
+## Descreve o upgrade antes de escolher. EPIC sorteia ACT ou EN só ao confirmar, então mostra as duas.
+static func _upgrade_text(skill: StringName, tier: String, current: Dictionary) -> String:
+	if tier == "EPIC":
+		var a := SurvivalDuat.format_upgrade_delta(SurvivalState.skill_upgrade_delta(skill, "EPIC", current, null, 1))
+		var e := SurvivalDuat.format_upgrade_delta(SurvivalState.skill_upgrade_delta(skill, "EPIC", current, null, 0))
+		return "Upgrade (random): %s or %s." % [a, e] if a != e else "Upgrade: %s." % a
+	return "Upgrade: %s." % SurvivalDuat.format_upgrade_delta(SurvivalState.skill_upgrade_delta(skill, tier, current))
+
+
 ## Aplicação pura (testável sem cena): altera status/ganhos/habilidades da run.
 static func apply_option(stats: UnitStats, gains: Dictionary, skills: Array[StringName],
 		option: Dictionary) -> void:

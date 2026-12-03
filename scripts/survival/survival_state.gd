@@ -1224,7 +1224,8 @@ static func skill_upgrade_delta(skill: StringName, rarity: String, current: Dict
 		"RARE":
 			delta.en = mini(8, room_en)
 		"EPIC":
-			var take_act := rng != null and rng.randi_range(0, 1) == 0
+			# force_act (0/1) só serve para PREVER as duas saídas no painel; o sorteio real usa o rng.
+			var take_act := (force_act == 1) if force_act >= 0 else (rng != null and rng.randi_range(0, 1) == 0)
 			if take_act and room_act > 0:
 				delta.act = mini(1, room_act)
 			elif room_en > 0:
@@ -1237,7 +1238,7 @@ static func skill_upgrade_delta(skill: StringName, rarity: String, current: Dict
 
 ## Grava o upgrade no estado da run e ativa os valores efetivos na batalha atual.
 static func commit_skill_upgrade(skill: StringName, rarity: String,
-		rng: RandomNumberGenerator = null) -> Dictionary:
+		rng: RandomNumberGenerator = null, force_act: int = -1) -> Dictionary:
 	var id := String(skill)
 	var all := skill_upgrades().duplicate(true)
 	var record: Dictionary = all.get(id, {"power": 0, "en": 0, "act": 0}).duplicate()

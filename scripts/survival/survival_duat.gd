@@ -429,7 +429,7 @@ func hetem(unit: BattleUnit, index: int) -> void:
 	var ctx: Dictionary = battle.absorb_context().duplicate()
 	ctx["owned"] = unit.skills
 	var options := reward(battle.run_rng, soul, share, ctx)
-	var pick: int = await battle._wait_absorb_choice(options, "HETEM SEK  ·  %s" % String(soul.name).to_upper())
+	var pick: int = await battle._wait_absorb_choice(options, "HETEM SEK  ·  %s" % String(soul.name).to_upper(), unit.skills)
 	if not battle.is_inside_tree(): return
 	var chosen: Dictionary = options[clampi(pick, 0, options.size() - 1)]
 	var uid: String = battle.member_uid_of(unit)
