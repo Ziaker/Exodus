@@ -147,6 +147,10 @@ func _run() -> void:
 	for _i in 2:
 		if battle.hud.mode in ["plan", "command"] and battle.hud.command_options.has("REACT"):
 			battle.submit_command(battle.hud.command_options.find("REACT"))
+	for _w in 180:  # o corte de linhas do fim do turno (provisorio) atrasa o anuncio inimigo por ~20 quadros
+		if battle.hud.mode == "react":
+			break
+		await process_frame
 	check(battle.hud.mode == "react", "An enemy announcement opens the reaction prompt")
 	battle.select_reactor(0)
 	battle.answer_reaction(true)

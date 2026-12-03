@@ -15,6 +15,7 @@ const COUNTER_KEYS: Array[String] = [
 	"counter_slow_mo",
 	"counter_ai_waits",
 	"counter_sp_tiebreak",
+	"turn_end_cut",  # corte de linhas da faixa de turnos no fim do turno de cada combatente (provisório)
 ]
 
 ## Tests point this to a temp file so user://exodus_settings.json is never clobbered.
@@ -50,6 +51,7 @@ static func defaults() -> Dictionary:
 		"counter_slow_mo": true,
 		"counter_ai_waits": true,
 		"counter_sp_tiebreak": true,
+		"turn_end_cut": true,
 	}
 
 
@@ -133,3 +135,11 @@ static func set_counter_option(key: String, enabled: bool) -> bool:
 	var data := load_settings()
 	data[key] = enabled
 	return save_settings(data)
+
+
+## Testes de mecanica que contam quadros entre turnos rodam sem o corte de linhas do fim do turno (efeito visual
+## provisorio): usam um arquivo temporario de configuracoes e nunca tocam o do jogador.
+static func disable_turn_cut_for_tests() -> void:
+	save_path_override = "user://test_no_turn_cut_settings.json"
+	clear_cache()
+	set_counter_option("turn_end_cut", false)

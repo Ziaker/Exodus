@@ -25,6 +25,7 @@ var checks := 0
 const R := BattleMath.RhythmResult
 
 func _initialize() -> void:
+	GameSettings.disable_turn_cut_for_tests()
 	SANDBOX.begin()
 	call_deferred("_run")
 

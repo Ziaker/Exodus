@@ -822,7 +822,12 @@ func run_battle() -> void:
 			prayer.turn_end(unit)
 			_refresh_all()
 			if state.is_over(): break
+			var finished := unit
 			unit = _next_live_actor()
+			if unit != null and finished.is_alive() and GameSettings.counter_option("turn_end_cut"):
+				hud.mode = "busy"  # o menu do turno que acabou nao fica clicavel durante o corte
+				await round_end_fx.play_turn_cut(finished)
+				if not is_inside_tree(): return
 		# D-058: between rounds nobody owns the turn (the HUD turn strip shows no one).
 		turn_owner = null
 		if state.is_over(): break

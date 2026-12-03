@@ -10,6 +10,7 @@ extends Control
 signal relit
 
 const DURATION := 2.6
+const TURN_DURATION := 0.34  # corte de fim de turno (so o golpe, sem batida nem renascer)
 const STRIKE_FIRST := 0.06
 const STRIKE_LAST := 0.30
 const SLAM_T := 0.42
@@ -27,6 +28,7 @@ var playing := false
 var round_number := 1
 var _relit_sent := false
 var _shaken := {}
+var _turn_unit: BattleUnit = null  # != null: modo corte de turno (so esta unidade)
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func is_busy() -> bool:
 func play(n: int) -> void:
 	round_number = n
 	age = 0.0
+	_turn_unit = null
 	playing = true
 	_relit_sent = false
 	_shaken.clear()
@@ -49,8 +52,40 @@ func play(n: int) -> void:
 	queue_redraw()
 
 
+## Corte de linhas no fim do turno de UM combatente (ideia provisoria; liga/desliga nas configuracoes).
+## Retorna quando o golpe termina.
+func play_turn_cut(unit: BattleUnit) -> void:
+	_turn_unit = unit
+	age = 0.0
+	playing = true
+	_relit_sent = false
+	_shaken.clear()
+	set_process(true)
+	queue_redraw()
+	while playing and is_inside_tree():
+		await get_tree().process_frame
+
+
+func _turn_index() -> int:
+	var entries: Array = hud.turn_strip_entries()
+	for i in entries.size():
+		if entries[i].unit == _turn_unit:
+			return i
+	return -1
+
+
 func _process(delta: float) -> void:
 	age += delta
+	if _turn_unit != null:
+		if age >= TURN_DURATION or _turn_index() < 0:
+			playing = false
+			_turn_unit = null
+			set_process(false)
+		elif not _shaken.has("turn") and age / TURN_DURATION >= 0.1:
+			_shaken["turn"] = true
+			_camera_shake(2.0, 0.07)
+		queue_redraw()
+		return
 	var t := age / DURATION
 	var rects: Array = hud.turn_strip_rects()
 	for i in rects.size():
@@ -109,6 +144,9 @@ func _txt(s: String, center: Vector2, px: int, col: Color) -> void:
 
 func _draw() -> void:
 	if not playing or hud == null:
+		return
+	if _turn_unit != null:
+		_draw_turn_cut()
 		return
 	var t := age / DURATION
 	var rects: Array = hud.turn_strip_rects()
@@ -173,3 +211,34 @@ func _draw() -> void:
 	var cflash := _pulse(t, RELIGHT_T + 0.03, 0.06)
 	if cflash > 0.0:
 		draw_rect(COUNTER.grow(1), Color(OCRE, 0.5 * cflash))
+
+
+## Mesmo golpe rubro do fim de round (clarao, risco, faiscas), so na faixa do combatente que acabou de agir.
+func _draw_turn_cut() -> void:
+	var idx := _turn_index()
+	if idx < 0:
+		return
+	var rects: Array = hud.turn_strip_rects()
+	if idx >= rects.size():
+		return
+	var r: Rect2 = rects[idx]
+	var t := age / TURN_DURATION
+	var st := 0.1
+	var k := _ease((t - st) / 0.25)
+	if k <= 0.0:
+		return
+	var flash := _pulse(t, st + 0.08, 0.2)
+	if flash > 0.0:
+		draw_rect(r.grow(2), Color(CREME, 0.85 * flash))
+	var y := r.position.y + r.size.y * 0.5
+	var a := Vector2(r.position.x - 4, y + 3)
+	var b := Vector2(r.end.x + 4, y - 3)
+	draw_line(a, a.lerp(b, k), RUBRO, 3.0)
+	draw_line(a + Vector2(0, -1), a.lerp(b, k) + Vector2(0, -1), Color(CREME, 0.5 * flash), 1.0)
+	var sp := _ease((t - st) / 0.6)
+	if sp > 0.0 and sp < 1.0:
+		for j in 8:
+			var ang := -PI * 0.5 + (j - 3.5) * 0.45 + idx
+			var d := (6.0 + 16.0 * sp) * 1.2
+			var p := r.get_center() + Vector2(cos(ang), sin(ang) * 0.6) * d + Vector2(0, 6.0 * sp * sp)
+			draw_rect(Rect2(p.round(), Vector2(2, 2) if j % 2 == 0 else Vector2(1, 1)), Color(OCRE.lightened(0.3), 1.0 - sp))

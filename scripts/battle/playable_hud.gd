@@ -55,7 +55,8 @@ const COMMAND_ROW := 11.0
 const COMMAND_PX := 9
 ## Cursor "›" at the cell's left edge, the label right after it (ABSORB bold fits).
 const MENU_TEXT_X := 4.5
-const SP_TRACK := Rect2(151, 6, 242, 7)
+## Centrada na tela (544/2 = 272); mais estreita para os nomes caberem sem encolher.
+const SP_TRACK := Rect2(177, 6, 190, 7)
 const HEADER_BASELINE := 13.0
 const HP_FILL := Color("d9584f")
 const EN_FILL := Color("5f8fd6")
@@ -512,6 +513,7 @@ func tick_focus(delta: float) -> void:
 func _process(delta: float) -> void:
 	time += delta
 	tick_focus(delta)
+	_tick_down_sink(delta)
 	announcement_age += delta
 	_log_age += delta
 	_menu_age += delta
@@ -1080,7 +1082,8 @@ func _svg_poly(spec: String, color: Color) -> void:
 
 func _header() -> void:
 	# Option 13: the round at the left of the single top line, no rule under it.
-	_str(_round_caption(), 20.0 / 3.0, HEADER_BASELINE, Color("e8e0dc"), 9, true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.85))
+	# Centralizado logo abaixo da barra de SP (mesmo centro dela).
+	_str(_round_caption(), SP_TRACK.get_center().x, SP_TRACK.end.y + 14.0, Color("e8e0dc"), 9, true, HORIZONTAL_ALIGNMENT_CENTER, Color(0, 0, 0, 0.85))
 
 
 ## D-058 (creator 2026-11-25): the round's turn order (BattleState.turn_order, fastest
@@ -1171,8 +1174,9 @@ func _sp_window() -> void:
 	# Texto nunca invade a barra: cada lado tem seu espaço reservado antes dela.
 	var own_limit := SP_TRACK.position.x - 64.0 - 6.0
 	var foe_limit := (SCREEN.x - 20.0 / 3.0) - SP_TRACK.end.x - 6.0
-	var own_px := _fit_px(own_text, 10, own_limit, true)
-	var foe_px := _fit_px(foe_text, 10, foe_limit, true)
+	# Os dois nomes sempre no MESMO tamanho (o maior que cabe nos dois lados).
+	var own_px := mini(_fit_px(own_text, 10, own_limit, true), _fit_px(foe_text, 10, foe_limit, true))
+	var foe_px := own_px
 	_str(own_text, 64, HEADER_BASELINE, GREEN_TEXT, own_px,
 			true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.85))
 	_str(foe_text, SCREEN.x - 20.0 / 3.0, HEADER_BASELINE, RED_TEXT, foe_px, true,
@@ -1916,7 +1920,35 @@ func status_rect(i: int) -> Rect2:
 			r.size.x + FOCUS_CARD_SIDE * 2.0 * lift, r.size.y + FOCUS_CARD_TALLER * lift)
 
 
+## Aliado caído (nao o principal): o cartao AFUNDA para fora da tela e so a linha do nome com [DOWN] fica visivel.
+const DOWN_CARD_VISIBLE := 22.0
+const DOWN_SINK_SECONDS := 0.4
+## id do herói -> 0 (cartao no lugar) .. 1 (afundado); anima ao cair e ao ser revivido.
+var _down_sink := {}
+
+
+func down_sink(unit: BattleUnit) -> float:
+	return clampf(float(_down_sink.get(unit.id, 0.0)), 0.0, 1.0) if unit != null else 0.0
+
+
+func _tick_down_sink(delta: float) -> void:
+	for u in players:
+		var goal := 1.0 if (not u.is_alive() and not u.is_fallen) else 0.0
+		var cur := float(_down_sink.get(u.id, goal))  # primeira vez: ja no estado certo, sem animar
+		_down_sink[u.id] = move_toward(cur, goal, delta / DOWN_SINK_SECONDS)
+
+
 func _status_base_rect(i: int) -> Rect2:
+	var full := _status_base_rect_full(i)
+	if i >= 0 and i < players.size():
+		var k := down_sink(players[i])
+		if k > 0.0:
+			var e := k * k * (3.0 - 2.0 * k)
+			return Rect2(full.position.x, lerpf(full.position.y, SCREEN.y - DOWN_CARD_VISIBLE, e), full.size.x, full.size.y)
+	return full
+
+
+func _status_base_rect_full(i: int) -> Rect2:
 	if players.size() >= 3:
 		var first: Rect2 = STATUS_RECTS[0]
 		var second: Rect2 = STATUS_RECTS[1]
@@ -2086,6 +2118,15 @@ func _character(who: int, r: Rect2) -> void:
 		var sp_alpha: float = _keyframes(seen.sp_age, 0.65, [0.0, 0.25, 0.5, 0.7, 1.0], [1.0, 0.55, 1.0, 0.55, 1.0], 4)
 		_str(sp_text, act_right - (0.0 if narrow else _width(act_text, 9) + SP_ACT_GAP), top_line,
 				Color(GREEN_TEXT, sp_alpha), 9, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	if down and not unit.is_fallen and down_sink(unit) >= 1.0:
+		draw_set_transform(Vector2.ZERO)
+		# cartao baixo: so o nome e [DOWN]; continua clicavel (ex.: item/magia de reviver)
+		if mode == "target" and battle.target_side in ["player", "any"]:
+			var d_idx: int = (opponents.size() + who) if battle.target_side == "any" else who
+			hitboxes.append({"rect": r, "key": "player-target:" + str(d_idx)})
+		elif mode == "react":
+			hitboxes.append({"rect": r, "key": "reactor:" + str(who)})
+		return
 	var vitals_alpha := 0.58 if defending else 1.0
 	var bottom_line := r.position.y + 35
 	var sec_label := "PP" if unit.prays else "EN"  # EN is the magic resource (the creator's "MP").

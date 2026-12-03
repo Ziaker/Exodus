@@ -32,6 +32,7 @@ const COUNTER_TOGGLES := [
 	{"key": "counter_slow_mo", "label": "Câmera Lenta 0.55× no Encontro"},
 	{"key": "counter_ai_waits", "label": "IA Espera Encontro (85%)"},
 	{"key": "counter_sp_tiebreak", "label": "Desempate em POINT por SP/AGI"},
+	{"key": "turn_end_cut", "label": "Corte de linhas no fim do turno"},
 ]
 
 const TEST_MODES := [
@@ -419,21 +420,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		KEY_UP:
 			if _focus_index < 3:
-				_focus_index = posmod(_focus_index - 1, 11)
+				_focus_index = posmod(_focus_index - 1, 12)
 			else:
-				_focus_index = posmod(_focus_index - 1, 11)
+				_focus_index = posmod(_focus_index - 1, 12)
 			if _focus_index < 3:
 				select_style(STYLE_CARDS[_focus_index].id)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_DOWN:
-			_focus_index = posmod(_focus_index + 1, 11)
+			_focus_index = posmod(_focus_index + 1, 12)
 			if _focus_index < 3:
 				select_style(STYLE_CARDS[_focus_index].id)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_TAB:
-			_focus_index = posmod(_focus_index + 1, 11)
+			_focus_index = posmod(_focus_index + 1, 12)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_LEFT:
@@ -454,13 +455,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			press_test_hit()
 			get_viewport().set_input_as_handled()
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER:
-			if _focus_index >= 3 and _focus_index < 8:
+			if _focus_index >= 3 and _focus_index < 9:
 				toggle_counter_option(COUNTER_TOGGLES[_focus_index - 3].key)
-			elif _focus_index == 8:
-				apply_and_close()
 			elif _focus_index == 9:
-				restore_defaults()
+				apply_and_close()
 			elif _focus_index == 10:
+				restore_defaults()
+			elif _focus_index == 11:
 				cancel_and_close()
 			else:
 				press_test_hit()
@@ -554,16 +555,16 @@ func _draw() -> void:
 		})
 		_hitboxes.append({"rect": r, "action": "style", "arg": String(c.id)})
 
-	_str(ui_bold, "CONTRA-ATAQUE — ALAVANCAS DE INTERRUPÇÃO", 40, 322, 11, GOLD)
+	_str(ui_bold, "COMBATE — ALAVANCAS E EFEITOS", 40, 322, 11, GOLD)
 	for i in COUNTER_TOGGLES.size():
 		var t: Dictionary = COUNTER_TOGGLES[i]
-		var r := Rect2(40, 332 + i * 40, 326, 34)
+		var r := Rect2(40, 332 + i * 34, 326, 30)
 		var on := counter_enabled(String(t.key))
 		var foc := (_focus_index == 3 + i)
 		draw_rect(r, Color("1d1922e8") if on else Color("141016d0"))
 		draw_rect(r, GOLD if foc else (Color(GREEN, 0.55) if on else Color(1, 1, 1, 0.16)), false, 1.4 if foc else 1.0)
-		_str(ui_font, String(t.label), r.position.x + 10, r.position.y + 21, 11, INK if on else MUTED)
-		var pill := Rect2(r.end.x - 76, r.position.y + 6, 66, 22)
+		_str(ui_font, String(t.label), r.position.x + 10, r.position.y + 19, 11, INK if on else MUTED)
+		var pill := Rect2(r.end.x - 76, r.position.y + 4, 66, 22)
 		draw_rect(pill, Color(GREEN, 0.20) if on else Color(RED, 0.15))
 		draw_rect(pill, GREEN if on else RED, false, 1.0)
 		_str(ui_bold, "LIGADO" if on else "DESLIG.", pill.get_center().x, pill.position.y + 15, 10, GREEN if on else RED, HORIZONTAL_ALIGNMENT_CENTER)
@@ -613,9 +614,9 @@ func _draw() -> void:
 	_hitboxes.append({"rect": rst_btn, "action": "reset_arena", "arg": null})
 
 	# Footer action bar
-	_draw_footer_btn(Rect2(40, 550, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _focus_index == 8)
-	_draw_footer_btn(Rect2(282, 550, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _focus_index == 9)
-	_draw_footer_btn(Rect2(550, 550, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _focus_index == 10)
+	_draw_footer_btn(Rect2(40, 550, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _focus_index == 9)
+	_draw_footer_btn(Rect2(282, 550, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _focus_index == 10)
+	_draw_footer_btn(Rect2(550, 550, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _focus_index == 11)
 
 
 func _draw_arena_canvas(cur_style: StringName) -> void:

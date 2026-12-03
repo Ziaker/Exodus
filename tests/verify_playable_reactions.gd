@@ -29,6 +29,7 @@ class AutoHitBattle extends "res://scripts/battle/playable_controller.gd":
 var checks := 0
 
 func _initialize() -> void:
+	GameSettings.disable_turn_cut_for_tests()
 	SANDBOX.begin()
 	call_deferred("_run")
 
