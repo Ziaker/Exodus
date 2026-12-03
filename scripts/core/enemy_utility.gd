@@ -12,6 +12,8 @@ extends RefCounted
 ## num RNG PRÓPRIO (semeado por luta/rodada/unidade/contador): não consome o RNG mecânico do combate.
 
 static var enabled := false
+## Considerações desligadas (ablação do laboratório; vazio no jogo normal).
+static var disabled: Array[String] = []
 ## Decomposição da última escolha (lida pelo AITrace e pelos testes).
 static var last: Array[Dictionary] = []
 
@@ -107,7 +109,7 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 			"status_synergy": EnemyAwareness.status_synergy(ctx, def),
 		}
 		for key in extra:
-			if extra[key] != null:
+			if extra[key] != null and not (key in disabled):
 				c[key] = _clamp01(float(extra[key]))
 		var num := 0.0
 		var den := 0.0

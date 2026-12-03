@@ -86,6 +86,10 @@ func _run() -> void:
 		return
 	AITrace.enabled = not (args.size() > 7 and String(args[7]) == "notrace")  # "notrace": auditoria de que a telemetria só observa
 	utility_on = args.size() > 8 and String(args[8]) == "utility"
+	EnemyUtility.disabled.clear()
+	if args.size() > 9 and String(args[9]) != "" and String(args[9]) != "-":
+		for k in String(args[9]).split(","):
+			EnemyUtility.disabled.append(k)  # ablação: 10º argumento, lista separada por vírgula
 	EnemyUtility.enabled = utility_on  # Fase 2: escolha por utilidade (9º argumento)
 	var wall := Time.get_ticks_msec()
 	for i in range(start_index, start_index + battles):
@@ -256,7 +260,7 @@ func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int
 	var cmax := 0
 	for c in candidate_counts:
 		cmax = maxi(cmax, c)
-	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor, "utility": utility_on,
+	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor, "utility": utility_on, "off": ",".join(EnemyUtility.disabled),
 		"win_rate": snappedf(float(summary.wins) / maxf(1.0, float(summary.battles)), 0.001),
 		"summary": summary, "by_cell": by_cell, "decisions": decisions,
 		"rejected_by_reason": rejected_by, "violations": AITrace.violations.size(),

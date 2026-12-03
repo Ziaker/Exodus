@@ -50,5 +50,8 @@ Cobertura real das considerações (75.587 candidatos avaliados): ACT 38.221, ES
 - Pesos, janelas e limiares são todos meus.
 - Visual não tocado.
 
+## Ablação e decisão do criador (2026-12-02)
+Ablação com 1.000 lutas por execução (BALANCED/HIGH, semente 7, ruído ~1,3 ponto): Fase 3 inteira desligada 24,7% · sem ACT_ECONOMY 23,9% · sem ES_BREAKER 23,0% · tudo ligado 23,0% (0 timeouts, 0 violações). Nenhum módulo isolado se distingue do ruído; o efeito total da Fase 3 é de ~1,7 ponto aqui e ~3,1 na rodada de 3.000. **Decisão do criador: manter a dificuldade como está (sem recalibrar).** Ferramentas: 10º argumento do `ai_lab` / 8º do `ai_lab_parallel` desliga considerações; o paralelo usa 3 processos de baixa prioridade por padrão.
+
 ## Decisões que dependem do criador
 Se a dificuldade maior é desejada ou a utilidade deve ser calibrada para a baseline; pesos/limiares; se SP_CONTROL deve ser reformulada (janela maior ou outra regra); se 13.6 (PP) e 13.7 (matriz completa) entram agora; se a utilidade passa a ser o padrão; se a Fase 4 começa.
