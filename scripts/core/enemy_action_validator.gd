@@ -53,7 +53,7 @@ static func eligible(battle, unit: BattleUnit, skill: StringName, acts: int, che
 static func has_target(battle, unit: BattleUnit, skill: StringName) -> bool:
 	if unit.is_player:
 		return true
-	var needs_cond := not String(SkillFx.fx_of(skill).get("cond", "")).is_empty()
+	var needs_cond := not String(SkillFx.fx_of(skill).get("cond", "")).is_empty() or bool(SkillFx.fx_of(skill).get("req_venom", false))
 	for hero in battle._party_targets():
 		if hero.is_alive() and (not needs_cond or SkillFx.cond_met(skill, hero, false)):
 			return true

@@ -311,12 +311,14 @@ func _process(delta: float) -> void:
 
 ## D-188: o relógio corre só durante a exploração (menus, conversas, mapa e combate param).
 func _tick_spawn(delta: float) -> void:
-	if not enemies_enabled or enemies == null or encounter_pending or _is_modal_open():
+	# D-227 (criador 2026-12-02): o relógio NUNCA pausa (nem menus, conversas, mapa ou luta aberta).
+	if not enemies_enabled or enemies == null:
 		return
 	_spawn_clock += delta
 	if _spawn_clock >= SPAWN.interval(SurvivalFortune.moon_index(_moon_steps)):
 		_spawn_clock = 0.0
-		spawn_enemy()
+		for _i in SPAWN.batch(SurvivalFortune.moon_index(_moon_steps)):
+			spawn_enemy()
 		# D-189: na Necrópole um ghoul surge no mesmo ritmo.
 		if SurvivalState.stratum() == SurvivalData.GHOUL_STRATUM:
 			spawn_ghoul()
@@ -1015,8 +1017,6 @@ func post_ahead() -> Dictionary:
 	return POSTS.facing_post(cell, DIRS[facing])
 
 
-## Z de frente: 50% recompensa, 50% armadilha; cada posto só uma vez por run.
-func use_post(post: Dictionary) -> Dictionary:
 ## PROTÓTIPO 3D (criador 2026-12-02): animação e efeito 3D no vão do túmulo (luz, coluna de luz, partículas, tremor).
 func _post_fx(post: Dictionary, kind: String) -> void:
 	if camera == null or not is_instance_valid(camera):
@@ -1027,13 +1027,15 @@ func _post_fx(post: Dictionary, kind: String) -> void:
 		SurvivalPostFx.play(world, camera, Vector3(float(post.cell.x), 0.0, float(post.cell.y)), kind)
 
 
+## Z de frente: 50% recompensa, 50% armadilha; cada posto só uma vez por run.
+func use_post(post: Dictionary) -> Dictionary:
 	var s := SurvivalState.data()
 	var id := String(post.id)
 	var used: Array = (s.get("posts_used", []) as Array).duplicate()
 	if used.has(id):
+		_post_fx(post, "empty")
 		show_notice("THE TOMB is empty.")
 		return {}
-		_post_fx(post, "empty")
 	used.append(id)
 	SurvivalState.patch({"posts_used": used})
 	var seed := int(s.get("seed", 1))
@@ -1048,9 +1050,9 @@ func _post_fx(post: Dictionary, kind: String) -> void:
 			SurvivalState.grant_relic(drop[0])
 			SurvivalState.patch({"last_loot": drop[0]})
 			show_notice("THE TOMB: relic %s." % SurvivalRelics.name_of(drop[0]))
+	_post_fx(post, String(result.kind))
 	match String(result.kind):
 		"heal":
-	_post_fx(post, String(result.kind))
 			_post_heal()
 			show_notice("THE TOMB: the party recovers %d HP and %d EN." % [POSTS.HEAL, POSTS.HEAL])
 		"macca":
@@ -4329,6 +4331,16 @@ func hire_rows() -> Array[Dictionary]:
 			names.append(SkillBook.display_name(StringName(sk)))
 		rows.append({"id": id, "name": String(SurvivalData.demon_by_id(id).name), "stats": stats,
 			"price": SurvivalAllies.hire_price(stats), "skills": names})
+	# D-230: 30% de chance de um Animal por santuário, por 3x o preço de um recruta comum.
+	var common_prices: Array = rows.map(func(r: Dictionary) -> int: return int(r.price))
+	var animal := SurvivalAllies.hire_animal(int(s.get("seed", 1)), st)
+	if not animal.is_empty() and not taken.has(animal):
+		var profile := SurvivalAllies.hire_animal_profile(animal, int(s.get("seed", 1)), st)
+		var a_names: Array[String] = []
+		for sk in profile.skills:
+			a_names.append(SkillBook.display_name(StringName(sk)))
+		rows.append({"id": animal, "name": String(SurvivalData.demon_by_id(animal).name), "stats": profile.stats,
+			"price": SurvivalAllies.hire_animal_price(common_prices), "skills": a_names, "animal": true})
 	return rows
 
 
@@ -4759,18 +4771,19 @@ func _draw_menu() -> void:
 
 func _draw_hire() -> void:
 	var s := SurvivalState.data()
-	var b := Rect2(158, 110, 500, 250)
+	var rows := hire_rows()
+	# D-230: a linha do Animal tem kit de até 10 magias (duas linhas) e o painel cresce com ela.
+	var b := Rect2(158, 96, 500, 250 + (80 if rows.size() > 2 else 0))
 	_panel(b, GOLD_INK)
 	_text(bold_font(), "HIRE AN ALLY", b.get_center().x, b.position.y + 22, 14, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(bold_font(), "MACCA %dM   PARTY %d/%d   RESERVE %d/%d" % [int(s.get("macca", 0)), SurvivalState.party().size(), SurvivalAllies.PARTY_MAX,
 			SurvivalState.reserve().size(), SurvivalAllies.RESERVE_MAX], b.end.x - 14, b.position.y + 44, 11, GOLD_INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	var rows := hire_rows()
 	for i in rows.size():
 		var row: Dictionary = rows[i]
 		var y := b.position.y + 64 + i * 64
 		var selected := i == hire_index
 		if selected:
-			_overlay.draw_rect(Rect2(b.position.x + 10, y - 4, b.size.x - 20, 58), Color(1, 1, 1, 0.16))
+			_overlay.draw_rect(Rect2(b.position.x + 10, y - 4, b.size.x - 20, 70 if bool(row.get("animal", false)) else 58), Color(1, 1, 1, 0.16))
 		_text(bold_font(), ("> " if selected else "  ") + String(row.name), b.position.x + 16, y + 10, 12, Color.WHITE if selected else INK)
 		_text(bold_font(), "%dM" % int(row.price), b.end.x - 16, y + 10, 12,
 				GREEN_INK if int(s.get("macca", 0)) >= int(row.price) else ENEMY_INK, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -4779,7 +4792,10 @@ func _draw_hire() -> void:
 				int(st.max_hp), int(st.max_en), int(st.atk), int(st.mak), int(st.defense), int(st.mef), int(st.agi)],
 				b.position.x + 30, y + 28, 10, INK)
 		# D-183: as magias/habilidades de cada candidato.
-		_text(ui_font, "SKILLS: " + ", ".join(row.get("skills", [])), b.position.x + 30, y + 43, 10, BLUE_INK)
+		var kit: Array = row.get("skills", [])
+		_text(ui_font, "SKILLS: " + ", ".join(kit.slice(0, 5)), b.position.x + 30, y + 43, 10, BLUE_INK)
+		if kit.size() > 5:
+			_text(ui_font, ", ".join(kit.slice(5)), b.position.x + 30, y + 55, 10, BLUE_INK)
 	if rows.is_empty():
 		_text(ui_font, "Nobody left to hire.", b.get_center().x, b.position.y + 100, 12, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(ui_font, hire_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -5929,7 +5945,6 @@ func _draw_pause() -> void:
 
 const FIELD_HEAL_DEFS := {
 	"mend": {"name": "MEND", "cost": 4, "res": "en", "amount": 20, "info": "+20 HP (4 EN)"},
-	"renew": {"name": "RENEW", "cost": 6, "res": "en", "amount": 30, "info": "+30 HP (6 EN)"},
 	"refuah": {"name": "REFUAH", "cost": 1, "res": "pp", "amount": 25, "info": "+25 HP (1 PP)"},
 }
 
@@ -6088,7 +6103,7 @@ func _draw_menu_field_heal(b: Rect2) -> void:
 	var hrows := field_heal_rows()
 	var y := b.position.y + 56
 	if hrows.is_empty():
-		_text(ui_font, "No healing skills (MEND, RENEW) or prayers (REFUAH) in the party yet.", b.get_center().x, y + 40, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(ui_font, "No healing skills (MEND) or prayers (REFUAH) in the party yet.", b.get_center().x, y + 40, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		for i in hrows.size():
 			var hr: Dictionary = hrows[i]

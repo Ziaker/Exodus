@@ -120,11 +120,11 @@ func _verify_sprite_and_data() -> void:
 
 	# 3. As 5 novas magias de buff com custos exatos D-129
 	var expected_costs := {
-		&"verdant_might": [1, 8],
-		&"verdant_shell": [1, 8],
-		&"keen_gaze": [1, 6],
-		&"ether_link": [2, 10],
-		&"aegis_iris": [1, 8],
+		&"verdant_might": [1, 5],
+		&"verdant_shell": [1, 5],
+		&"keen_gaze": [1, 3],
+		&"ether_link": [2, 6],
+		&"aegis_iris": [1, 5],
 	}
 	for sk in expected_costs.keys():
 		var sd := SkillBook.def(sk)
@@ -270,7 +270,7 @@ func _verify_human_example_battle() -> void:
 	var human: BattleUnit = foes[0]
 	var eye_a: BattleUnit = foes[1]
 	var eye_b: BattleUnit = foes[2]
-	check(human.race == &"human" and human.display_name == "HUMAN A", "Slot 0 is single HUMAN A (got %s / %s)" % [human.display_name, human.race])
+	check(human.race == &"human", "Slot 0 is the single human (got %s / %s)" % [human.display_name, human.race])
 	check(eye_a.race == &"floater_eye" and eye_a.display_name == "FLOATER EYE A", "Slot 1 is FLOATER EYE A (got %s)" % eye_a.display_name)
 	check(eye_b.race == &"floater_eye" and eye_b.display_name == "FLOATER EYE B", "Slot 2 is FLOATER EYE B (got %s)" % eye_b.display_name)
 	check(eye_a.stats.max_hp == 9 and eye_a.stats.max_en == 28 and eye_a.current_en == 28,
@@ -282,68 +282,68 @@ func _verify_human_example_battle() -> void:
 	check(b.get_node_or_null("IntentLayer") == null, "Unused IntentLayer node is removed")
 	for entry in b.hud.turn_strip_entries():
 		if not (entry.unit as BattleUnit).is_player:
-			check(String(entry.text) == "FOE", "Turn strip hides enemy name (got %s)" % String(entry.text))
+			check(String(entry.text) == NameCase.of((entry.unit as BattleUnit).display_name), "Turn strip shows the enemy name (got %s)" % String(entry.text))
 
 	# Intenção dos olhos mira o humano, nunca eles mesmos
 	for eye in [eye_a, eye_b]:
 		var it: Dictionary = b.intents.get(eye.id, {})
 		check(String(it.get("kind", "")) == "buff", "%s intent is buff (got %s)" % [eye.display_name, it.get("kind")])
 		check(it.get("target") == human, "%s intent targets HUMAN A" % eye.display_name)
-		check(b.intent_text(eye).contains("Human A"), "%s intent text names HUMAN A (%s)" % [eye.display_name, b.intent_text(eye)])
+		check(b.intent_text(eye).contains(String(human.display_name).capitalize()), "%s intent text names the human (%s)" % [eye.display_name, b.intent_text(eye)])
 
 	# Executa os 5 buffs e verifica alvo = HUMAN A, olhos NUNCA buffados, consumo exato de EN e efeito real
 	b.turn_owner = eye_a
 	var en0 := eye_a.current_en
 	await b._enemy_skill(eye_a, &"verdant_might")
-	check(eye_a.current_en == en0 - 8, "VERDANT MIGHT consumes 8 EN (%d -> %d)" % [en0, eye_a.current_en])
+	check(eye_a.current_en == en0 - int(SkillBook.def(&"verdant_might").en), "VERDANT MIGHT consumes its EN (%d -> %d)" % [en0, eye_a.current_en])
 	check(human.atk_stages.size() == 1 and human.mak_stages.size() == 1, "VERDANT MIGHT gives HUMAN A +1 ATK & +1 MAK stage")
 	check(eye_a.atk_stages.is_empty() and eye_b.atk_stages.is_empty() and eye_a.mak_stages.is_empty() and eye_b.mak_stages.is_empty(),
 			"Floater Eyes NEVER receive VERDANT MIGHT")
-	check(String(b.hud.events.back().text) == "Floater Eye A → Human A  ATK ↑  MAK ↑",
+	check(String(b.hud.events.back().text) == "Floater Eye A → %s  " % String(human.display_name).capitalize() + "ATK ↑  MAK ↑",
 			"D-110 telegraphic log for VERDANT MIGHT (got %s)" % String(b.hud.events.back().text))
 
 	var en1 := eye_a.current_en
 	await b._enemy_skill(eye_a, &"verdant_shell")
-	check(eye_a.current_en == en1 - 8, "VERDANT SHELL consumes 8 EN (%d -> %d)" % [en1, eye_a.current_en])
+	check(eye_a.current_en == en1 - int(SkillBook.def(&"verdant_shell").en), "VERDANT SHELL consumes its EN (%d -> %d)" % [en1, eye_a.current_en])
 	check(human.def_round_stages.size() == 1 and human.mef_stages.size() == 1, "VERDANT SHELL gives HUMAN A +1 DEF & +1 MEF stage")
 	check(human.effective_def() > human.stats.defense and human.effective_mef() > human.stats.mef,
 			"VERDANT SHELL raises HUMAN A effective DEF/MEF (%d>%d, %d>%d)" % [human.effective_def(), human.stats.defense, human.effective_mef(), human.stats.mef])
 	check(eye_a.def_round_stages.is_empty() and eye_b.def_round_stages.is_empty(), "Floater Eyes NEVER receive VERDANT SHELL")
-	check(String(b.hud.events.back().text) == "Floater Eye A → Human A  DEF ↑  MEF ↑",
+	check(String(b.hud.events.back().text) == "Floater Eye A → %s  " % String(human.display_name).capitalize() + "DEF ↑  MEF ↑",
 			"D-110 telegraphic log for VERDANT SHELL (got %s)" % String(b.hud.events.back().text))
 
 	var agi_before := human.stats.agi
 	var sp_base_before := human.sp_base()
 	var en2 := eye_a.current_en
 	await b._enemy_skill(eye_a, &"keen_gaze")
-	check(eye_a.current_en == en2 - 6, "KEEN GAZE consumes 6 EN (%d -> %d)" % [en2, eye_a.current_en])
+	check(eye_a.current_en == en2 - int(SkillBook.def(&"keen_gaze").en), "KEEN GAZE consumes its EN (%d -> %d)" % [en2, eye_a.current_en])
 	check(human.stats.agi == agi_before and human.sp_base() == sp_base_before,
 			"KEEN GAZE does NOT mutate base stats.agi or sp_base() (stats.agi=%d, sp_base=%d)" % [human.stats.agi, human.sp_base()])
 	check(human.effective_agi() == agi_before + 4 and human.next_attack_high_speed,
 			"KEEN GAZE raises effective_agi() by +4 (%d -> %d) and grants HIGH SPEED" % [agi_before, human.effective_agi()])
 	check(eye_a.agi_buffs.is_empty() and eye_b.agi_buffs.is_empty() and not eye_a.next_attack_high_speed,
 			"Floater Eyes NEVER receive KEEN GAZE")
-	check(String(b.hud.events.back().text) == "Floater Eye A → Human A  +4 AGI  HIGH SPEED",
+	check(String(b.hud.events.back().text) == "Floater Eye A → %s  " % String(human.display_name).capitalize() + "+4 AGI  HIGH SPEED",
 			"D-110 telegraphic log for KEEN GAZE (got %s)" % String(b.hud.events.back().text))
 
 	var sp_before := human.current_sp
 	var en_b0 := eye_b.current_en
 	b.turn_owner = eye_b
 	await b._enemy_skill(eye_b, &"ether_link")
-	check(eye_b.current_en == en_b0 - 10, "ETHER LINK consumes 10 EN (%d -> %d)" % [en_b0, eye_b.current_en])
+	check(eye_b.current_en == en_b0 - int(SkillBook.def(&"ether_link").en), "ETHER LINK consumes its EN (%d -> %d)" % [en_b0, eye_b.current_en])
 	check(human.current_sp == sp_before + 6 and human.sp_buffs.size() == 1, "ETHER LINK grants HUMAN A +6 temporary SP")
 	check(eye_a.sp_buffs.is_empty() and eye_b.sp_buffs.is_empty(), "Floater Eyes NEVER receive ETHER LINK")
-	check(String(b.hud.events.back().text) == "Floater Eye B → Human A  +6 SP",
+	check(String(b.hud.events.back().text) == "Floater Eye B → %s  " % String(human.display_name).capitalize() + "+6 SP",
 			"D-110 telegraphic log for ETHER LINK (got %s)" % String(b.hud.events.back().text))
 
 	# 5º buff: AEGIS IRIS (1 ACT / 8 EN, escudo de status não-reza por 1 rodada cheia)
 	var en_b1 := eye_b.current_en
 	await b._enemy_skill(eye_b, &"aegis_iris")
-	check(eye_b.current_en == en_b1 - 8, "AEGIS IRIS consumes 8 EN (%d -> %d)" % [en_b1, eye_b.current_en])
+	check(eye_b.current_en == en_b1 - int(SkillBook.def(&"aegis_iris").en), "AEGIS IRIS consumes its EN (%d -> %d)" % [en_b1, eye_b.current_en])
 	check(not human.haganah.is_empty() and bool(human.haganah.get("non_prayer", false)),
 			"AEGIS IRIS grants HUMAN A non-prayer status shield (haganah)")
 	check(eye_a.haganah.is_empty() and eye_b.haganah.is_empty(), "Floater Eyes NEVER receive AEGIS IRIS")
-	check(String(b.hud.events.back().text) == "Floater Eye B → Human A  STATUS SHIELD",
+	check(String(b.hud.events.back().text) == "Floater Eye B → %s  " % String(human.display_name).capitalize() + "STATUS SHIELD",
 			"D-110 telegraphic log for AEGIS IRIS (got %s)" % String(b.hud.events.back().text))
 	# Prova que o escudo bloqueia status (METUT IGUEP / BLEED)
 	human.current_hp = 999
@@ -396,12 +396,12 @@ func _verify_mazik_example_battle() -> void:
 	check(not b._enemy_counter_roll(eye_a), "Floater Eyes never counter-attack")
 
 	# Buffa o Mazik e drena EN até ficar abaixo do custo mínimo (6 EN) -> fallback REST (D-038: +2 EN)
-	eye_a.current_en = 4
+	eye_a.current_en = 2
 	eye_a.acts_available = 2
-	check(b.temperament_pick(eye_a, 2) == &"rest", "Floater Eye with 4 EN (< 6) chooses REST")
+	check(b.temperament_pick(eye_a, 2) == &"rest", "Floater Eye with 2 EN (< 3, its cheapest buff) chooses REST")
 	b._execute_rest(eye_a, false)
-	check(eye_a.current_en == 6 and eye_a.acts_available == 0 and eye_a.stored_acts == 2,
-			"Floater Eye REST recovers +2 EN flat (4 -> 6) and stores 2 acts")
+	check(eye_a.current_en == 4 and eye_a.acts_available == 0 and eye_a.stored_acts == 2,
+			"Floater Eye REST recovers +2 EN flat (2 -> 4) and stores 2 acts")
 
 	# Quando o Mazik principal morre, Floater Eyes NUNCA buffam a si mesmos e FOGEM automaticamente
 	mazik.current_hp = 0

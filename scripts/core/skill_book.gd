@@ -54,9 +54,12 @@ const DEFS := {
 	&"mend": {"name": "MEND", "acts": 1, "en": 4, "hp": 0, "grotesque": true, "pp": 0, "kind": "heal",
 		"heal": 8, "fx": {"cleanse": true},
 		"info": "MEND 1 ACT / 4 EN: restores 8 HP to the user and cleanses burns and bleeds."},
-	&"dark_siphon": {"name": "DARK BOON", "acts": 2, "en": 4, "hp": 0, "pp": 0, "kind": "heal",
-		"heal": 12, "fx": {"ally": true},
-		"info": "DARK BOON 2 ACT / 7 EN: restores 12 HP to one ally of your choice."},
+	# D-222 Lote 6B (criador 2026-12-01): foice de 6 olhos das sombras dos pes do alvo. Custo 25% do HP max + 10 EN
+	# (so lanca com HP acima do custo). Dano PHYS fixo 25 + ceil(DEF alvo / 2), sem somar ATK, mitigado pela DEF (flat_power).
+	&"umbral_syphon": {"name": "UMBRAL SYPHON", "acts": 2, "en": 10, "hp": 0, "hp_pct": 0.25, "grotesque": true, "pp": 0,
+		"kind": "strike", "cat": "MAGI", "dmg_type": "PHYS", "targets": "1T", "power": 25, "marks": [0.5],
+		"flat_power": true, "fx": {"power_def_half": true},
+		"info": "UMBRAL SYPHON 2 ACT / 25% max HP + 10 EN (MAGI, 1T): a many-eyed scythe cuts the foe in half for 25 + half the foe's DEF (rounded up) PHYS, never adding ATK; the foe's DEF still mitigates it. Needs HP above the cost."},
 	# 15 novos placeholders do Survival (35 demônios). KIND_SKILLS da campanha segue intacto.
 	# D-124 (criador 2026-11-27): 6 ataques canônicos + 2 evoluções ZAHAV. Cinco substituem skills antigas
 	# do Survival (SHADOW BITE, FANG FLURRY, SOUL PIERCE, FROST BREATH, VOID GAZE). "power" é o poder da
@@ -142,9 +145,17 @@ const DEFS := {
 		"cat": "MAGI", "dmg_type": "MAGI", "targets": "3T", "power": 20, "burn_chance": 50,
 		"zahav": true, "zahav_of": &"ignoma", "fx": {"detonate": true},
 		"info": "EMBER IGNOMA (ZAHAV) 2 ACT / 15 EN (MAGI, 3T): power 20 fire magic (+MAK), all foes, 50% BURN; foes already burning detonate immediately."},
-	&"renew": {"name": "RENEW", "acts": 2, "en": 6, "hp": 0, "pp": 0, "kind": "heal",
-		"heal": 0, "fx": {"regen": 6, "rounds": 3},
-		"info": "RENEW 2 ACT / 10 EN: restores 6 HP at the start of each of the next 3 rounds (REGEN)."},
+	# D-222 Lote 6B: VENOM BITE (Mazik) e Peseh Metut (Animal, egipcio 2D): mecanica 1:1. Mordida IMEDIATA em qualquer
+	# alvo (inclusive o proprio usuario) que tenha VENOM >= 1: 15 PHYS fixos (flat_power, mitigados pela DEF), tira os acumulos de VENOM do alvo,
+	# cura 10 HP por acumulo no usuario e so depois aplica 2 VENOM no usuario.
+	&"venom_bite": {"name": "VENOM BITE", "acts": 1, "en": 15, "hp": 0, "grotesque": true, "pp": 0, "kind": "strike",
+		"cat": "STAT", "dmg_type": "PHYS", "targets": "ANY", "immediate": true, "power": 15, "marks": [0.5],
+		"flat_power": true, "fx": {"direct": true, "req_venom": true, "venom_drain": true, "heal_per_stack": 10, "self_venom": 2},
+		"info": "VENOM BITE 1 ACT / 15 EN (STAT, ANY, IMMEDIATE): bites a target with VENOM (15 PHYS, no ATK), rips its VENOM stacks (+10 HP each to the user), then the user gains 2 VENOM."},
+	&"peseh_metut": {"name": "Peseh Metut", "acts": 1, "en": 15, "hp": 0, "egyptian": true, "pp": 0, "kind": "strike",
+		"cat": "STAT", "dmg_type": "PHYS", "targets": "ANY", "immediate": true, "power": 15, "marks": [0.5],
+		"flat_power": true, "fx": {"direct": true, "req_venom": true, "venom_drain": true, "heal_per_stack": 10, "self_venom": 2},
+		"info": "Peseh Metut 1 ACT / 15 EN (STAT, ANY, IMMEDIATE): twin Wadjet cobras bite a target with VENOM (15 PHYS, no ATK), rip its VENOM stacks (+10 HP each to the user), then the user gains 2 VENOM."},
 	&"blade_dance": {"name": "BLADE DANCE", "acts": 1, "all_acts": true, "extra_hit": 1, "en": 0, "hp": 0,
 		"grotesque": true, "pp": 0, "kind": "strike", "cat": "PHYS", "dmg_type": "PHYS", "targets": "interleaved",
 		"power": 15, "marks": [0.5], "no_counter": true, "cooldown_rounds": 2,
@@ -198,6 +209,7 @@ const LEGACY_IDS := {
 	&"life_drain": &"drain_claw", &"crushing_blow": &"energy_blow",
 	&"stone_grasp": &"rock_body",
 	&"pixie_dust": &"seshen", &"hellfire": &"shesasa", &"venom_cloud": &"metut_iguep",
+	&"dark_siphon": &"umbral_syphon", &"renew": &"venom_bite",
 	&"mind_blast": &"kha_heka", &"spirit_wave": &"soul_leech", &"ember_touch": &"ember_ignoma",
 }
 const REMOVED_IDS: Array[StringName] = [&"frost_lance", &"war_cry"]

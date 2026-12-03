@@ -346,7 +346,8 @@ func _world() -> void:
 	_check(w.enemies.entries.size() == expected_s2 and expected_s2 >= 12, "%d encounters on stratum 2 map (got %d)" % [expected_s2, w.enemies.entries.size()])
 	var warden: Dictionary = {}
 	for e in w.enemies.entries:
-		_check(SurvivalStrata.stratum_of(String(e.id)) == 2, "%s belongs to stratum 2" % e.id)
+		# D-230: os Animais elite sorteados nas patrulhas extras ficam fora da partição por estrato.
+		_check(SurvivalData.is_animal_id(String(e.id)) or SurvivalStrata.stratum_of(String(e.id)) == 2, "%s belongs to stratum 2" % e.id)
 		if bool(e.get("warden", false)):
 			warden = e
 	_check(String(warden.get("id", "")) == SurvivalStrata.warden_of(2), "Warden flagged on the map")

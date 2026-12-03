@@ -89,12 +89,12 @@ func _run() -> void:
 func _catalog() -> void:
 	var s := SkillBook.def(&"seger")
 	var m := SkillBook.def(&"mekhat")
-	check(int(s.acts) == 2 and int(s.en) == 10 and s.cat == "STAT" and s.targets == "1T" and s.kind == "strike" and s.marks == [0.5], "SEGER 2/10 STAT 1T with the WEAKEN bar")
+	check(int(s.acts) == 2 and int(s.en) == 6 and s.cat == "STAT" and s.targets == "1T" and s.kind == "strike" and s.marks == [0.5], "SEGER 2/6 STAT 1T with a single normal bar")
 	check(int(m.acts) == 3 and int(m.en) == 0 and m.cat == "STAT" and m.targets == "1T" and bool(m.fx.ally_only), "MEKHAT 3/0 STAT on one ally")
 	check(not s.has("grotesque") and not m.has("grotesque") and not s.has("affinity") and not m.has("affinity"), "Egyptian family, no affinity")
 	for id in [&"lunge", &"mazz_bite", &"fang_sting", &"vuln_pierce", &"stone_crush", &"drain_claw", &"twin_fang", &"blade_dance"]:
 		check(not SkillBook.blocked_by_silence(id), "%s stays usable under silence (physical)" % id)
-	for id in [&"heat_wave", &"ignoma", &"umbral_gaze", &"energy_blow", &"dark_breath", &"weaken", &"mark_of_sun", &"seger", &"mekhat", &"mend", &"dark_siphon", &"howl", &"rock_body", &"verdant_shell", PrayerBook.CHEREV]:
+	for id in [&"heat_wave", &"ignoma", &"umbral_gaze", &"energy_blow", &"dark_breath", &"weaken", &"mark_of_sun", &"seger", &"mekhat", &"mend", &"umbral_syphon", &"howl", &"rock_body", &"verdant_shell", PrayerBook.CHEREV]:
 		check(SkillBook.blocked_by_silence(id), "%s is blocked by silence" % id)
 	check(not SkillBook.blocked_by_silence(&""), "ATTACK is never blocked")
 	check(SurvivalData.ANUBIS_SKILLS == ["weaken", "seger", "mekhat", "ak"], "Anpu: WEAKEN, SEGER, MEKHAT, AK")
@@ -169,7 +169,7 @@ func _flow() -> void:
 	SkillFx.apply_status(hero, &"silence", 1)
 	hero.skills.assign([&"weaken", &"lunge"])
 	var done: bool = await b._execute_skill(hero, {"skill": &"weaken"}, false, foe)
-	check(done and hero.acts_available == 3 and hero.current_en == 30 and foe.weaken_mef_penalty == 0, "A queued spell of a silenced hero is lost with its cost")
+	check(done and hero.acts_available == 3 and hero.current_en == 40 - int(SkillBook.def(&"weaken").en) and foe.weaken_mef_penalty == 0, "A queued spell of a silenced hero is lost with its cost")
 	reset()
 	foe.skills.assign([&"heat_wave", &"lunge"])
 	SkillFx.apply_status(foe, &"silence", 1)

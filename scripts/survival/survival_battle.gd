@@ -159,6 +159,9 @@ func _install_necropole_stage() -> void:
 func _exit_tree() -> void:
 	BattleUnit.enemy_hp_floor = 0
 	SkillBook.clear_survival_upgrades()
+	# Without this the window kept the battle layout scale (544 x 416) after the fight and the
+	# world showed zoomed, cropped and pixelated.
+	super._exit_tree()
 
 
 func _create_units() -> void:
@@ -290,6 +293,8 @@ func _create_units() -> void:
 			continue
 		var is_eye := bool(def.get("floater_eye", false))
 		var is_ghoul := bool(def.get("ghoul", false))
+		var is_animal := bool(def.get("animal", false))
+		var animal := {}
 		var ds: Dictionary = def.stats
 		var enemy_stats := UnitStats.new()
 		enemy_stats.max_hp = int(ds.max_hp)
@@ -311,6 +316,14 @@ func _create_units() -> void:
 			floater_idx += 1
 		elif is_ghoul:
 			enemy_stats = SurvivalData.ghoul_battle_stats(_fallen.stats.sp_value(), omen_level)
+		elif is_animal:
+			# D-230: Animal elite: SP 130..180 + 15 por estrato e arquétipo sorteado; não segue o herói.
+			var hero_ref := SurvivalData.foe_reference_sp(_fallen.stats.sp_value(), SurvivalStrata.par_sp(maxi(1, cur_stratum)))
+			animal = SurvivalData.animal_profile(String(def.id), run_seed, encounter_instance, cur_stratum, hero_ref)
+			for key in animal.stats:
+				enemy_stats.set(key, int(animal.stats[key]))
+			power = SurvivalData.empower(enemy_stats, encounter_instance, run_seed, omen_level)
+			label = SurvivalData.battle_label(encounter_instance, run_seed, omen_level)
 		else:
 			# D-101: os inimigos acompanham o SP atual do Fallen (com o herói no esperado, nada muda).
 			var stats_stratum := cur_stratum if _sanctuary_twins else SurvivalStrata.stratum_of(String(def.id))
@@ -360,6 +373,8 @@ func _create_units() -> void:
 			enemy.set_meta("mimic", true)  # mímico (elegível ao MUT; alma RARE em D-218)
 		enemy.sprite_path = SurvivalData.MIMIC_PICTURE if (i == 0 and mimic_fight) else String(def.picture)
 		var enemy_skills: Array[StringName] = SurvivalData.roll_enemy_skills(def, run_seed, encounter_instance, i)
+		if is_animal:
+			enemy_skills.assign(animal.skills)
 		for sk in power.skills:
 			if not enemy_skills.has(sk):
 				enemy_skills.append(sk)
@@ -811,7 +826,8 @@ func _has_warden() -> bool:
 	if _sanctuary_twins:
 		return true
 	for eid in encounter_ids:
-		if SurvivalStrata.is_warden(eid):
+		# Stratum 1 swaps its warden for the Archangel (D-114): it is still the warden (no FLEE).
+		if SurvivalStrata.is_warden(eid) or eid == SurvivalData.NECROPOLE_WARDEN_ID:
 			return true
 	return false
 
@@ -845,7 +861,7 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 		return prayer.commands_for(unit, own)
 	var options := super._commands(unit, reacting)
 	if SurvivalDuat.is_anpu(unit) and not reacting:
-		options.append("DUAT")
+		options.insert(mini(1, options.size()), "DUAT")  # criador 2026-12-02: DUAT é o 2º item, logo após FIGHT
 	if SurvivalState.total_items() <= 0 and options.has("ITEM"):
 		options.erase("ITEM")
 	# D-111: a luta-teste não deixa absorver; o comando PARTY é só do turno do Fallen.
@@ -1625,7 +1641,8 @@ func _show_result() -> void:
 			reward += gain
 			# D-107: um grupo de humanos conta como uma derrota só, no id do grupo do mapa.
 			# D-129: Floater Eyes rendem Macca sem entrar em defeated/CODEX.
-			var record_id := "" if SurvivalData.is_floater_eye_id(id) else (SurvivalData.human_group_of(id) if SurvivalData.is_human_id(id) else id)
+			# D-230: Animais rendem Macca em dobro (elite) sem entrar em defeated/CODEX (só os 34 demônios).
+			var record_id := "" if (SurvivalData.is_floater_eye_id(id) or SurvivalData.is_animal_id(id)) else (SurvivalData.human_group_of(id) if SurvivalData.is_human_id(id) else id)
 			if _sanctuary_twins:
 				record_id = SurvivalData.SANCTUARY_TWINS
 			var inst_id := encounter_instance if i == 0 else record_id

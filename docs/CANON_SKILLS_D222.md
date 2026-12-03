@@ -1,6 +1,6 @@
 # Especificação Canônica D-222 — Lote 6 Final (Últimas Habilidades do Survival)
 
-**Decisão:** `D-222` (2026-12-01 — aprovação visual do criador após 3 rodadas; **Lote 6A implementado no Godot 4 · Lote 6B pendente**)  
+**Decisão:** `D-222` (2026-12-01 — aprovação visual do criador após 3 rodadas; **Lote 6A e Lote 6B implementados no Godot 4 (v.0010); validação visual do 6B pendente do criador**)  
 **Índice canônico:** [`docs/DECISIONS.md`](DECISIONS.md)  
 **Estética:** [`docs/NON_PRAYER_VFX_STYLE.md`](NON_PRAYER_VFX_STYLE.md) (Mazik `D-125` / `D-137` para as 5 skills base) · [`docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`](ANIMAL_EGYPTIAN_VFX_STYLE.md) (Animal Egípcia 2D **fluida** `D-140` + `D-221` para **`Peseh Metut`**)  
 **Referências HTML canônicas aprovadas:**
@@ -52,7 +52,7 @@
 
 ## 3. Regras Mecânicas Fechadas & Status para Implementação Godot 4
 
-- **Status visual (`D-222` 100% fechada):** todas as **6 habilidades visuais (`HOWL`, `PRIMAL ROAR [ZAHAV]`, `MEND`, `UMBRAL SYPHON`, `VENOM BITE` e `Peseh Metut`)** têm protótipo HTML canônico aprovado pelo criador e congelado em `docs/vfx_refs/d222/`, além da remoção confirmada de `WAR CRY`; **apenas a implementação nos scripts `.gd` do Godot 4 está pendente** (`skill_book.gd`, `skill_fx.gd`, `skill_grotesque_fx.gd`, `animal_egyptian_fx.gd`, `battle_effects.gd`, `survival_world.gd` e testes).
+- **Status visual (`D-222` 100% fechada):** todas as **6 habilidades visuais (`HOWL`, `PRIMAL ROAR [ZAHAV]`, `MEND`, `UMBRAL SYPHON`, `VENOM BITE` e `Peseh Metut`)** têm protótipo HTML canônico aprovado pelo criador e congelado em `docs/vfx_refs/d222/`, além da remoção confirmada de `WAR CRY`; **implementação Godot 4: Lote 6A (`HOWL`, `PRIMAL ROAR`, `MEND`) e Lote 6B (`UMBRAL SYPHON`, `VENOM BITE`, `Peseh Metut`) feitos** (`skill_book.gd`, `playable_controller.gd`, `battle_controller.gd`, `skill_grotesque_fx.gd`, `animal_egyptian_fx.gd`, shaders `target_split` / `card_split`, `survival_data.gd`, `survival_world.gd`, `ally_ai.gd` e `tests/verify_d222_part_b_rules.gd`). Dano **fixo** (`flat_power`, esclarecido pelo criador em 2026-12-02: "fixo" = nenhum modificador que aumenta, sem ATK/MAK; a DEF do alvo **ainda mitiga**): base = `poder − DEF` (mín. 0), com `UMBRAL SYPHON` = `(25 + ceil(DEF/2)) − DEF` e `VENOM BITE` / `Peseh Metut` = `15 − DEF`; ritmo, SP, variação e crítico seguem as regras do motor. Cura e `+2 VENOM` do usuário entram quando os orbes chegam (`1.12 s` / `1.02 s`), sempre depois de arrancar o VENOM do alvo.
 - **Regras mecânicas fechadas pelo criador (2026-12-01):**
   1. **Regra geral de escalonamento:** quando o texto da skill **não** menciona somar `ATK`/`MAK` do usuário, o valor base é fixo e **não soma `ATK`/`MAK`** (`UMBRAL SYPHON`: `25 + ceil(DEF_alvo / 2)` `PHYS` sem `ATK`; `VENOM BITE` / `Peseh Metut`: `15 PHYS` sem `ATK`).
   2. **`PRIMAL ROAR`:** **`+2 ATK`** stages para o usuário e todos os aliados + **`TAUNT`** no usuário (sem `BERSERK`).

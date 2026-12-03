@@ -494,7 +494,10 @@ func _apply_strike(attacker: BattleUnit, defender: BattleUnit, power: int,
 	if pierce > 0.0:
 		defence_stat = maxi(1, int(round(float(defence_stat) * (1.0 - pierce))))
 	var result: Dictionary
-	if bool(_hit_mods.get("prayer_base", false)):
+	if bool(_hit_mods.get("exact", false)):
+		# D-222 6B: dano PHYS fixo e exato (sem ATK, DEF, SP, variacao nem critico); ritmo e status ainda se aplicam.
+		result = {"amount": power, "base": float(power), "crit": false, "sp_roll": 0, "variation": 0.0}
+	elif bool(_hit_mods.get("prayer_base", false)):
 		# D-107 CHEREV (id &"cherav"): the prayer formula (10 + MAK - MEF), like Ra'am.
 		result = PrayerBook.raam_damage(0, int(round(attacker.effective_mak())), attacker.effective_agi(), defender.effective_mef(),
 			attacker.current_sp, defender.current_sp, defender.race, rng)

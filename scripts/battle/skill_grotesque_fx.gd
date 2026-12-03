@@ -22,6 +22,7 @@ const GOLD := Color("ffd84a")
 const FIRE_HEBREW: Array[Color] = [Color("ff7a1f"), Color("ffd84a"), Color("ffffff")]
 const MOIRE_SHADER := preload("res://assets/shaders/hypnotic_moire.gdshader")
 const WARP_SHADER := preload("res://assets/shaders/target_fever_warp.gdshader")
+const SPLIT_SHADER := preload("res://assets/shaders/target_split.gdshader")
 
 ## Paletas canônicas (docs/NON_PRAYER_VFX_STYLE.md §4). `deep` = preenchimento escuro.
 const PAL_BLOOD := {"accent": Color("a81c2e"), "hi": Color("efe6d5"), "hi_soft": Color("e8ddd0"), "deep": Color("24050a")}
@@ -43,6 +44,8 @@ const PAL_THUNDER := {"accent": Color("1f6cb8"), "hi": Color("d8f3ff"), "deep": 
 ## D-222 (Lote 6A): paletas canônicas (`#ffd84a` apenas em `PRIMAL ROAR`, ZAHAV inato de `HOWL`).
 const PAL_HOWL := {"accent": Color("8c3a5e"), "hi": Color("efe4d8"), "deep": Color("1e0814")}
 const PAL_PRIMAL_ROAR := {"accent": Color("c94816"), "hi": Color("ffd84a"), "deep": Color("240904")}
+const PAL_UMBRAL := {"accent": Color("5e2c8a"), "hi": Color("e8dff5"), "deep": Color("0d0418")}
+const PAL_VENOM := {"accent": Color("5ea824"), "hi": Color("e6f5b8"), "deep": Color("0e1f06")}
 const PAL_MEND := {"accent": Color("2f8a5b"), "hi": Color("e6f2e1"), "deep": Color("091f14")}
 ## Preenchimentos de corpo (negro abissal) usados pelos rabiscos.
 const FILL_BODY := Color("050208")
@@ -248,6 +251,8 @@ static func palette_for(family: StringName, is_zahav: bool) -> Dictionary:
 		&"thunder": return PAL_THUNDER.duplicate()
 		&"howl": return PAL_HOWL.duplicate()
 		&"mend": return PAL_MEND.duplicate()
+		&"umbral": return PAL_UMBRAL.duplicate()
+		&"venom": return PAL_VENOM.duplicate()
 		_: return PAL_ABYSS_DARK.duplicate()
 
 
@@ -496,6 +501,96 @@ func _stop_warp(unit_id: StringName) -> void:
 func _clear_warps() -> void:
 	for id in _warps.keys():
 		_stop_warp(id)
+	for id in _splits.keys():
+		_stop_split(id)
+
+
+# ------------------------------------------------------------------ D-222 6B: alvo cortado ao meio (UMBRAL SYPHON)
+
+## unit.id -> {"rect": ColorRect, "unit": BattleUnit, "foe": bool}.
+var _splits: Dictionary = {}
+
+
+## Corta o alvo ao meio no eixo horizontal: `split` px de design de deslocamento (0 = inteiro). Inimigo: a silhueta e
+## trocada por um overlay (com warp febril, inversao osso e tremor); heroi: o cartao que o HUD desenhou e partido.
+func drive_target_split(unit: BattleUnit, split: float, warp_amp: float = 0.0, invert_mix: float = 0.0, shake_x: float = 0.0) -> void:
+	if unit == null or hud == null:
+		return
+	var foe_index: int = hud.opponents.find(unit) if not unit.is_player else -1
+	if foe_index < 0:
+		# Cartão aliado: a leitura da tela não devolve o quadro composto neste renderizador, então o cartão não
+		# é partido em duas metades; ele desliza inteiro na direção da metade de cima (cisalhamento aproximado).
+		var sx := 0.55 * split / DESIGN_SCALE
+		var sy := 0.22 * absf(split) / DESIGN_SCALE
+		if split > 0.05:
+			hud.warp_card[unit.id] = Vector2(-sx, -sy)
+		return
+	var entry: Dictionary
+	if _splits.has(unit.id):
+		entry = _splits[unit.id]
+	else:
+		var rect := ColorRect.new()
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.color = Color.WHITE
+		var mat := ShaderMaterial.new()
+		mat.shader = SPLIT_SHADER
+		rect.material = mat
+		_warp_layer.add_child(rect)
+		entry = {"rect": rect, "unit": unit, "foe": foe_index >= 0}
+		_splits[unit.id] = entry
+		if foe_index >= 0:
+			hud.warp_hidden[unit.id] = true
+			var sil_tex: Texture2D = hud.silhouettes[foe_index % hud.silhouettes.size()]
+			(rect.material as ShaderMaterial).set_shader_parameter("sil", sil_tex)
+	var rect: ColorRect = entry.rect
+	var mat: ShaderMaterial = rect.material
+	if true:
+		if foe_index < 0:
+			_stop_split(unit.id)
+			return
+		var art: Rect2 = hud.enemy_sprite_rect(foe_index)
+		art.position += hud.shake_offset(unit)
+		var pad := Vector2(48.0, 28.0)
+		rect.position = art.position - pad
+		rect.size = art.size + pad * 2.0
+		mat.set_shader_parameter("rect_size", art.size)
+		mat.set_shader_parameter("pad", pad)
+		mat.set_shader_parameter("split", split)
+		mat.set_shader_parameter("warp_amp", warp_amp)
+		mat.set_shader_parameter("shake_x", shake_x)
+		mat.set_shader_parameter("time_val", time)
+		mat.set_shader_parameter("invert_mix", invert_mix)
+		mat.set_shader_parameter("px_scale", DESIGN_SCALE)
+	else:
+		var idx: int = hud.players.find(unit)
+		var card: Rect2 = hud.ally_rect(unit) if unit.is_soul else hud.status_rect(maxi(0, idx))
+		var pad_c := Vector2(24.0, 14.0)
+		rect.position = card.position - pad_c
+		rect.size = card.size + pad_c * 2.0
+		mat.set_shader_parameter("card", Vector4(card.position.x, card.position.y, card.size.x, card.size.y))
+		mat.set_shader_parameter("split", split)
+		mat.set_shader_parameter("invert_mix", invert_mix)
+		mat.set_shader_parameter("px_scale", DESIGN_SCALE)
+
+
+func release_target_split(unit: BattleUnit) -> void:
+	if unit != null:
+		_stop_split(unit.id)
+
+
+func _stop_split(unit_id: StringName) -> void:
+	if not _splits.has(unit_id):
+		return
+	var entry: Dictionary = _splits[unit_id]
+	(entry.rect as ColorRect).queue_free()
+	if hud != null:
+		hud.warp_hidden.erase(unit_id)
+	_splits.erase(unit_id)
+
+
+func split_count() -> int:
+	return _splits.size()
+
 
 
 func warp_count() -> int:
@@ -555,7 +650,7 @@ func effect_count() -> int:
 
 
 func is_busy() -> bool:
-	return not _effects.is_empty() or field_count() > 0 or not _warps.is_empty() or _darken > 0.01 or time < _shake_until
+	return not _effects.is_empty() or field_count() > 0 or not _warps.is_empty() or not _splits.is_empty() or _darken > 0.01 or time < _shake_until
 
 
 func clear_all() -> void:
@@ -762,7 +857,9 @@ const DURATIONS := {&"mazz_bite": 2.35, &"fang_sting": 2.35, &"fang_spine": 2.70
 	# D-220 (Lote 5: Thunder Call, Soul Leech, Ember Ignoma [ZAHAV]).
 	&"thunder_call": 2.10, &"soul_leech": 1.55, &"ember_ignoma": 2.25,
 	# D-222 (Lote 6A: HOWL, PRIMAL ROAR [ZAHAV], MEND).
-	&"howl": 2.35, &"primal_roar": 2.75, &"mend": 2.45}
+	&"howl": 2.35, &"primal_roar": 2.75, &"mend": 2.45,
+	# D-222 (Lote 6B: UMBRAL SYPHON, VENOM BITE).
+	&"umbral_syphon": 2.85, &"venom_bite": 2.55}
 const HIT_TWIN_FANG: Array[float] = [0.28, 0.86]
 const BLADE_DANCE_START := 0.34
 const BLADE_DANCE_STEP := 0.33
@@ -862,6 +959,7 @@ func _unlocal() -> void:
 func _release_all(units: Array) -> void:
 	for u in units:
 		release_target_warp(u)
+		release_target_split(u)
 	clear_fields()
 	set_darken(0.0)
 
@@ -3185,7 +3283,8 @@ func _draw_atk_chevron_on(canvas: CanvasItem, cx: float, cy: float, sc: float, f
 
 
 func _draw_grotesque_maw_on(canvas: CanvasItem, cx: float, cy: float, open_p: float, sc: float, f_idx: int,
-		pal: Dictionary, mode: StringName = &"howl", alpha: float = 1.0) -> void:
+		pal: Dictionary, mode: StringName = &"howl", alpha: float = 1.0, venom_drip: float = 0.0,
+		smear: float = 0.0, t_sec: float = 0.0) -> void:
 	if alpha <= 0.01:
 		return
 	var op := clampf(open_p, 0.06, 1.35)
@@ -3241,6 +3340,23 @@ func _draw_grotesque_maw_on(canvas: CanvasItem, cx: float, cy: float, open_p: fl
 		]), f_idx + 80 + ti * 5, 0.9 * sc)
 		_fill_poly_on(canvas, pts, hi_col)
 		canvas.draw_polyline(_closed(pts), ink_col, tooth_w, false)
+	# D-222 VENOM BITE: gotas de veneno nas pontas dos 2 caninos superiores.
+	if is_bite and venom_drip > 0.05:
+		for si in 2:
+			var sxp := -0.58 if si == 0 else 0.58
+			var tip_x := cx + hw * sxp
+			var tip_y := cy + hh * -0.74 + minf(hh * 1.45, 20.0 * fang_mul * sc)
+			var drop_y := tip_y + fmod(t_sec * 44.0 + float(si) * 9.0, 14.0) * sc * venom_drip
+			var dr := 4.0 * sc * venom_drip
+			var drop := PackedVector2Array([Vector2(tip_x, drop_y - dr * 1.3), Vector2(tip_x + dr * 0.85, drop_y),
+				Vector2(tip_x, drop_y + dr), Vector2(tip_x - dr * 0.85, drop_y)])
+			_draw_sketch_shape_on(canvas, drop, f_idx + 120 + si * 7, pal, 0.8 * sc, pal.accent, maxf(1.2, 1.4 * sc), alpha)
+	# Risco de impacto ao fechar a mordida.
+	if is_bite and smear > 0.05:
+		for si in 2:
+			var bx := cx + hw * (-0.58 if si == 0 else 0.58)
+			_draw_sketch_line_on(canvas, PackedVector2Array([Vector2(bx, cy - 32.0 * sc), Vector2(bx, cy + 32.0 * sc)]),
+				f_idx + 140 + si * 5, pal.hi, maxf(1.6, 2.8 * sc), 1.6 * sc, smear * alpha)
 
 
 func play_howl(target: BattleUnit) -> float:
@@ -3644,3 +3760,336 @@ func play_mend(target: BattleUnit) -> float:
 		clipped_shards,
 		full_card_draw,
 		card_r if ally else Rect2())
+
+
+# ---- D-222 Lote 6B: UMBRAL SYPHON e VENOM BITE ------------------------------------------------------------------
+# Referencia canonica: docs/vfx_refs/d222/batch6_skills_vfx_canon.html (renderUmbralSyphon / renderVenomBite).
+# O movimento usa o tempo continuo (como o HTML); so o rabisco (f_idx) treme a 12 FPS.
+const HIT_UMBRAL_SYPHON := 1.24          # o golpe fecha (hit-stop 1.24-1.35 s); o dano e aplicado aqui
+const HIT_VENOM_BITE := 0.36             # contato da mordida; o dano e o VENOM arrancado saem aqui
+const VENOM_ABSORB_AT := 1.12            # os orbes chegam ao conjurador: +HP e +2 VENOM
+
+
+static func _e_in_expo(u: float) -> float:
+	var c := clampf(u, 0.0, 1.0)
+	return 0.0 if c <= 0.0 else pow(2.0, 10.0 * c - 10.0)
+
+
+static func _e_out_expo(u: float) -> float:
+	var c := clampf(u, 0.0, 1.0)
+	return 1.0 if c >= 1.0 else 1.0 - pow(2.0, -10.0 * c)
+
+
+## drawGrotesqueEye: cavidade octogonal (aberta = `pal.hi`) e pupila em losango olhando para `look`.
+func _draw_grotesque_eye_on(canvas: CanvasItem, cx: float, cy: float, rx: float, ry: float, look: Vector2,
+		open_amt: float, f_idx: int, pal: Dictionary, k: float, alpha: float = 1.0) -> void:
+	var o := clampf(open_amt, 0.12, 1.0)
+	var ey := ry * o
+	var sock := PackedVector2Array([
+		Vector2(cx - rx, cy), Vector2(cx - rx * 0.5, cy - ey * 0.85), Vector2(cx, cy - ey),
+		Vector2(cx + rx * 0.5, cy - ey * 0.85), Vector2(cx + rx, cy), Vector2(cx + rx * 0.5, cy + ey * 0.85),
+		Vector2(cx, cy + ey), Vector2(cx - rx * 0.5, cy + ey * 0.85)])
+	var fill: Color = pal.hi if o > 0.25 else pal.deep
+	_draw_sketch_shape_on(canvas, sock, f_idx, pal, 1.3 * k, fill, maxf(1.2, 1.7 * k), alpha)
+	if o > 0.28:
+		var px := cx + look.x * rx * 0.36
+		var py := cy + look.y * ey * 0.34
+		var pr := maxf(2.2, rx * 0.30)
+		var phr := maxf(2.6, ey * 0.65)
+		var pupil := sketchy_pts(PackedVector2Array([Vector2(px, py - phr), Vector2(px + pr, py),
+			Vector2(px, py + phr), Vector2(px - pr, py)]), f_idx + 11, 0.7 * k)
+		_fill_poly_on(canvas, pupil, Color(FILL_BODY_DARK, alpha))
+		var accent: Color = pal.accent
+		canvas.draw_polyline(_closed(pupil), Color(accent, accent.a * alpha), maxf(1.0, 1.2 * k), false)
+
+
+## Foice de 6 olhos que sobe da poca de sombras nos pes de (tx, ty) e corta o alvo ao meio.
+func _draw_umbral_scythe_on(canvas: CanvasItem, tx: float, ty: float, feet_y: float, t: float, k: float, ally: bool,
+		pal: Dictionary, sparks: Array) -> void:
+	var f_idx := boil_index(t)
+	var post_cut := maxf(0.0, t - HIT_UMBRAL_SYPHON)
+	# 1) Poca sombria nos pes com squash & stretch (antecipacao -> retracao).
+	var pool_scale := 0.0
+	if t < 0.45:
+		pool_scale = _e_back(t / 0.45)
+	elif t < 2.15:
+		pool_scale = 1.0 + sin(t * 14.0) * 0.04
+	else:
+		pool_scale = maxf(0.0, 1.0 - _e_in((t - 2.15) / 0.65))
+	if pool_scale > 0.04:
+		var pw := 56.0 * pool_scale * k
+		var ph := (9.0 if ally else 13.0) * (1.25 - 0.25 * pool_scale) * pool_scale * k
+		var pool := PackedVector2Array([
+			Vector2(tx - pw, feet_y), Vector2(tx - pw * 0.72, feet_y - ph), Vector2(tx - pw * 0.2, feet_y - ph * 0.6),
+			Vector2(tx + pw * 0.25, feet_y - ph * 1.1), Vector2(tx + pw * 0.78, feet_y - ph * 0.85),
+			Vector2(tx + pw, feet_y + ph * 0.25), Vector2(tx + pw * 0.48, feet_y + ph), Vector2(tx - pw * 0.5, feet_y + ph * 0.9)])
+		_draw_sketch_shape_on(canvas, pool, f_idx + 2, pal, 2.0 * k, FILL_BODY, maxf(1.3, 1.9 * k))
+	# 2) Emergencia, wind-up, golpe em arco e recuo da foice.
+	if t > 0.28 and t < 2.45:
+		var vis := 1.0
+		if t < 0.88:
+			vis = _e_out_expo((t - 0.28) / 0.60)
+		elif t > 1.98:
+			vis = maxf(0.0, 1.0 - _e_in((t - 1.98) / 0.47))
+		var deg := 15.0
+		if t < 0.88:
+			deg = 15.0 + _e_io((t - 0.28) / 0.60) * 18.0
+		elif t < 1.12:
+			deg = 33.0 + _e_back((t - 0.88) / 0.24) * 40.0
+		elif t < 1.18:
+			deg = 73.0 + sin(t * 95.0) * 1.5
+		elif t < 1.28:
+			deg = 73.0 - _e_in_expo((t - 1.18) / 0.10) * 168.0
+		elif t < 1.36:
+			deg = -95.0
+		else:
+			var rt := clampf((t - 1.36) / 0.55, 0.0, 1.0)
+			deg = -95.0 + sin(rt * PI * 2.5) * exp(-rt * 3.5) * 26.0 + rt * 18.0
+		if vis > 0.05:
+			var rad := deg_to_rad(deg)
+			var total_len := (50.0 if ally else 108.0) * k * vis
+			var top_y := feet_y - cos(rad * 0.5) * total_len
+			var top_x := tx + sin(rad) * (44.0 if ally else 88.0) * k * vis
+			var segs := 5
+			var left_pts := PackedVector2Array()
+			var right_pts := PackedVector2Array()
+			for i in segs + 1:
+				var u := float(i) / float(segs)
+				var lag := sin(u * PI) * (rad * 22.0 * k) + sin(t * 14.0 - u * 2.8) * 5.0 * k
+				var px := tx + (top_x - tx) * u + lag * (1.0 - u * 0.4)
+				var py := feet_y + (top_y - feet_y) * u
+				var hw := (7.2 - u * 3.0) * k
+				left_pts.append(Vector2(px - hw, py))
+				right_pts.insert(0, Vector2(px + hw, py))
+			var a := minf(1.0, vis * 1.25)
+			_draw_sketch_shape_on(canvas, left_pts + right_pts, f_idx + 5, pal, 2.0 * k, FILL_BODY, maxf(1.4, 2.0 * k), a)
+			# Lamina curva acoplada ao angulo da haste (sem flip ao cruzar 0 graus).
+			var b_len := (46.0 if ally else 74.0) * k * vis
+			var b_ang := rad - 2.15
+			var b_dir := Vector2(sin(b_ang), -cos(b_ang))
+			var nrm := Vector2(-b_dir.y, b_dir.x)
+			var top := Vector2(top_x, top_y)
+			var blade_mid := top + b_dir * b_len * 0.52 + nrm * 14.0 * k * vis
+			var blade_tip := top + b_dir * b_len - nrm * 10.0 * k * vis
+			var blade := PackedVector2Array([
+				top + nrm * 6.0 * k, blade_mid, blade_tip,
+				blade_mid - nrm * 16.0 * k * vis, top - nrm * 10.0 * k])
+			_draw_sketch_shape_on(canvas, blade, f_idx + 13, pal, 2.2 * k, FILL_BODY, maxf(1.6, 2.3 * k), a)
+			# 6 olhos abrindo em cascata e olhando para o alvo.
+			var eye_specs: Array = [
+				[blade_mid - nrm * 4.0 * k * vis, 8.2 * k, 5.2 * k],
+				[blade_tip * 0.45 + blade_mid * 0.55, 6.8 * k, 4.4 * k],
+				[Vector2(top_x, top_y + 2.0 * k), 8.0 * k, 5.0 * k],
+				[Vector2(tx + (top_x - tx) * 0.65, feet_y + (top_y - feet_y) * 0.65), 6.8 * k, 4.4 * k],
+				[Vector2(tx + (top_x - tx) * 0.40, feet_y + (top_y - feet_y) * 0.40), 6.4 * k, 4.0 * k],
+				[Vector2(tx + (top_x - tx) * 0.18, feet_y + (top_y - feet_y) * 0.18), 5.8 * k, 3.6 * k]]
+			for ei in eye_specs.size():
+				var es: Array = eye_specs[ei]
+				var ep: Vector2 = es[0]
+				var open := clampf((t - (0.34 + float(ei) * 0.08)) / 0.16, 0.0, 1.0)
+				var look := Vector2(tx, ty) - ep
+				look = look / maxf(look.length(), 0.001)
+				_draw_grotesque_eye_on(canvas, ep.x, ep.y, float(es[1]), float(es[2]), look, open, f_idx + ei * 11, pal, k, a)
+	# 3) Smear em arco gigante durante o corte rapido.
+	if t >= 1.18 and t <= 1.42:
+		var sp := clampf((t - 1.18) / 0.24, 0.0, 1.0)
+		var span := (78.0 + sp * 34.0) * k
+		var smear := PackedVector2Array([
+			Vector2(tx + span, ty - 26.0 * k * (1.0 - sp * 0.5)), Vector2(tx + span * 0.2, ty - 10.0 * k),
+			Vector2(tx - span, ty - 2.0 * k), Vector2(tx - span * 0.9, ty + 14.0 * k),
+			Vector2(tx + span * 0.15, ty + 6.0 * k), Vector2(tx + span * 0.85, ty - 8.0 * k)])
+		_draw_sketch_shape_on(canvas, smear, f_idx + 31, pal, 2.5 * k, pal.hi, maxf(1.6, 2.5 * k), sin(sp * PI))
+	# 4) Linha de corte brilhante + faiscas tangenciais ao longo da bisseccao.
+	if post_cut > 0.0 and post_cut < 0.88:
+		var cp := post_cut / 0.88
+		var span2 := (64.0 + cp * 28.0) * k
+		var slash := PackedVector2Array([
+			Vector2(tx - span2, ty - 3.0 * k), Vector2(tx, ty - 7.0 * k * (1.0 - cp * 0.7)),
+			Vector2(tx + span2, ty + 2.0 * k), Vector2(tx, ty + 7.0 * k * (1.0 - cp * 0.7))])
+		var fade := maxf(0.0, 1.0 - cp)
+		_draw_sketch_shape_on(canvas, slash, f_idx + 41, pal, 2.4 * k, pal.hi, maxf(1.5, 2.2 * k), fade)
+		for si in sparks.size():
+			var sp_d: Dictionary = sparks[si]
+			var sx := tx + float(sp_d.vx) * post_cut * k
+			var sy := ty + float(sp_d.vy) * post_cut * k
+			var r := float(sp_d.r) * k
+			_draw_sketch_shape_on(canvas, PackedVector2Array([Vector2(sx - r, sy), Vector2(sx + r, sy - r * 0.7), Vector2(sx, sy + r)]),
+				f_idx + si * 7, pal, 1.4 * k, FILL_BODY, maxf(1.2, 1.5 * k), fade)
+
+
+func play_umbral_syphon(_caster: BattleUnit, target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	var g := unit_geom(target)
+	var ally := target.is_player
+	var k: float = g.k
+	var tx: float = g.c.x
+	var ty: float = g.c.y
+	var feet_y: float = ((g.card as Rect2).end.y - 2.0) if ally else (ty + float(g.h) * 0.52)
+	var pal := palette_for(&"umbral", false)
+	var sparks: Array = []
+	for i in 16:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		sparks.append({"vx": side * (95.0 + sketch_hash(float(i * 31)) * 135.0),
+			"vy": (sketch_hash(float(i * 13)) - 0.5) * 84.0, "r": 3.0 + sketch_hash(float(i * 7)) * 4.2})
+	var shake_of := func(t: float) -> float:
+		var post := maxf(0.0, t - HIT_UMBRAL_SYPHON)
+		return (1.0 - post / 0.32) * 10.0 * k * (1.0 if boil_index(t) % 2 == 0 else -1.0) if (post > 0.0 and post < 0.32) else 0.0
+	return add_effect(DURATIONS[&"umbral_syphon"], Callable(),
+		func(_fx: Node2D, t: float) -> void:
+			var post := maxf(0.0, t - HIT_UMBRAL_SYPHON)
+			var env := maxf(0.0, 1.0 - post / 1.35) if post > 0.0 else _e_out(t / 0.45) * 0.85
+			var inv := t >= HIT_UMBRAL_SYPHON and t <= 1.35
+			var warp_amp := maxf(0.0, 1.0 - post / 0.82) * 10.5 * k if post > 0.0 else 0.0
+			var split_shift := sin(clampf((post - 0.04) / 1.01, 0.0, 1.0) * PI) * 17.0 * k if (post > 0.04 and post < 1.05) else 0.0
+			var shake: float = shake_of.call(t)
+			set_darken(0.30 if (not ally and t < 2.35) else 0.0)
+			var log_bot := _log_bottom_d()
+			if env > 0.02:
+				var spec := {"mode": 0, "cx": tx + shake, "cy": ty + 10.0 * k, "rx": 102.0 * k, "ry": 74.0 * k, "env": env,
+					"pal": pal, "profile": &"v3", "dark_bias": true, "free": ally}
+				if ally:
+					spec["min_y"] = log_bot
+				set_field(&"umbral_f", spec)
+			else:
+				clear_field(&"umbral_f")
+			if ally:
+				drive_target_warp(target, warp_amp, 1.0 if inv else 0.0)
+				drive_target_split(target, split_shift, 0.0, 1.0 if inv else 0.0)
+			else:
+				drive_target_split(target, split_shift, warp_amp, 1.0 if inv else 0.0, shake)
+				if post > 0.0 and post < 0.12:
+					camera_shake(5.0, 0.08),
+		func(_fx: Node2D) -> void:
+			clear_field(&"umbral_f")
+			_release_all([target]),
+		Callable(),
+		func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var shake: float = shake_of.call(t)
+			_draw_umbral_scythe_on(canvas, tx + shake, ty, feet_y, t, k, ally, pal, sparks))
+
+
+func play_venom_bite(caster: BattleUnit, target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	var g := unit_geom(target)
+	var ally := target.is_player
+	var k: float = g.k
+	var tx: float = g.c.x
+	var ty: float = g.c.y
+	var cg := unit_geom(caster if caster != null else target)
+	var caster_is_hero := caster != null and caster.is_player
+	var ux: float = cg.c.x
+	var uy: float = ((cg.card as Rect2).position.y + (cg.card as Rect2).size.y * 0.48) if caster_is_hero else (float(cg.c.y) + 12.0)
+	if caster == target:
+		uy -= 26.0 * k
+	var pal := palette_for(&"venom", false)
+	var droplets: Array = []
+	for i in 10:
+		var a := -PI + (float(i) / 9.0) * PI * 1.9
+		var sp := 66.0 + sketch_hash(float(i * 17)) * 98.0
+		droplets.append({"vx": cos(a) * sp, "vy": sin(a) * sp - 20.0, "r": 3.2 + sketch_hash(float(i * 11)) * 3.8})
+	var orbs: Array = []
+	for i in 6:
+		orbs.append({"ox": (sketch_hash(float(i * 19)) - 0.5) * 34.0, "oy": (sketch_hash(float(i * 23)) - 0.5) * 28.0,
+			"arc": (-1.0 if i % 2 == 0 else 1.0) * (34.0 + sketch_hash(float(i * 29)) * 38.0),
+			"delay": 0.48 + (float(i) / 6.0) * 0.24, "life": 0.62})
+	var shake_of := func(t: float) -> float:
+		var post := maxf(0.0, t - HIT_VENOM_BITE)
+		return (1.0 - post / 0.24) * 8.0 * k * (1.0 if boil_index(t) % 2 == 0 else -1.0) if (post > 0.0 and post < 0.24) else 0.0
+	return add_effect(DURATIONS[&"venom_bite"], Callable(),
+		func(_fx: Node2D, t: float) -> void:
+			var post := maxf(0.0, t - HIT_VENOM_BITE)
+			var post_abs := maxf(0.0, t - VENOM_ABSORB_AT)
+			var env := maxf(0.0, 1.0 - post / 1.15) if post > 0.0 else _e_out(t / HIT_VENOM_BITE) * 0.85
+			var inv_target := t >= HIT_VENOM_BITE and post < 0.12
+			var warp_amp := maxf(0.0, 1.0 - post / 0.65) * 8.5 * k if post > 0.0 else 0.0
+			var shake: float = shake_of.call(t)
+			set_darken(0.20 if (not ally and t < 2.0) else 0.0)
+			var log_bot := _log_bottom_d()
+			if env > 0.02:
+				var spec := {"mode": 0, "cx": tx + shake, "cy": ty, "rx": 88.0 * k, "ry": 66.0 * k, "env": env,
+					"pal": pal, "profile": &"v4", "free": ally}
+				if ally:
+					spec["min_y"] = log_bot
+				set_field(&"venom_f", spec)
+			else:
+				clear_field(&"venom_f")
+			if post_abs > 0.0 and post_abs < 1.15:
+				var ap := post_abs / 1.15
+				var cspec := {"mode": 0, "cx": ux, "cy": uy, "rx": 56.0 * k, "ry": 42.0 * k, "env": (1.0 - ap) * 0.78,
+					"pal": pal, "profile": &"v4", "free": caster_is_hero}
+				if caster_is_hero:
+					cspec["min_y"] = log_bot
+				set_field(&"venom_self_f", cspec)
+			else:
+				clear_field(&"venom_self_f")
+			drive_target_warp(target, warp_amp, 1.0 if inv_target else 0.0)
+			if post > 0.0 and post < 0.10 and not ally:
+				camera_shake(4.0, 0.06),
+		func(_fx: Node2D) -> void:
+			clear_field(&"venom_f")
+			clear_field(&"venom_self_f")
+			_release_all([target]),
+		Callable(),
+		func(_fx: Node2D, t: float, canvas: CanvasItem) -> void:
+			var f_idx := boil_index(t)
+			var post := maxf(0.0, t - HIT_VENOM_BITE)
+			var post_abs := maxf(0.0, t - VENOM_ABSORB_AT)
+			var cx := tx + float(shake_of.call(t))
+			# Boca de vibora: abre larga gotejando -> fecha violenta com smear -> solta devagar.
+			var open_p := 1.05
+			var smear := 0.0
+			if t < 0.26:
+				open_p = 0.72 + _e_back(t / 0.26) * 0.45
+			elif t < HIT_VENOM_BITE:
+				open_p = 1.17 - _e_in_expo((t - 0.26) / (HIT_VENOM_BITE - 0.26)) * 1.08
+				smear = 1.0
+			elif t < 0.52:
+				open_p = 0.08
+				smear = 1.0 - (t - HIT_VENOM_BITE) / 0.16
+			else:
+				open_p = 0.08 + minf(0.45, (t - 0.52) / 0.55) * 0.8
+			if t < 1.18:
+				var ma := 1.0 - (t - 0.96) / 0.22 if t > 0.96 else 1.0
+				_draw_grotesque_maw_on(canvas, cx, ty, open_p, k * 0.94, f_idx, pal, &"bite", clampf(ma, 0.0, 1.0),
+					1.0 if t < 0.42 else 0.35, smear, t)
+			# Gotas toxicas ao contato.
+			if post > 0.0 and post < 0.72:
+				for di in droplets.size():
+					var d: Dictionary = droplets[di]
+					var dx := cx + float(d.vx) * post * k
+					var dy := ty + float(d.vy) * post * k + 145.0 * post * post * k
+					var r := float(d.r) * k
+					_draw_sketch_shape_on(canvas, PackedVector2Array([Vector2(dx - r, dy), Vector2(dx + r, dy - r * 0.7), Vector2(dx, dy + r)]),
+						f_idx + di * 3, pal, 1.4 * k, FILL_BODY, maxf(1.2, 1.5 * k))
+			# Acumulos de veneno arrancados ate o usuario (+10 HP por acumulo).
+			if post > 0.08:
+				for oi in orbs.size():
+					var st: Dictionary = orbs[oi]
+					var lt := t - float(st.delay)
+					if lt < 0.0 or lt > float(st.life):
+						continue
+					var u := lt / float(st.life)
+					var src := Vector2(cx + float(st.ox) * k, ty + float(st.oy) * k)
+					var line := PackedVector2Array()
+					for s in 6:
+						var ku := clampf(u - 0.22 + (float(s) / 5.0) * 0.28, 0.0, 1.0)
+						line.append(Vector2(src.x + (ux - src.x) * ku, src.y + (uy - src.y) * ku + sin(ku * PI) * float(st.arc) * k))
+					var fade := sin(u * PI)
+					_draw_sketch_line_on(canvas, line, f_idx + oi * 7, pal.hi, maxf(1.5, 2.2 * k), 1.6 * k, fade)
+					var head: Vector2 = line[line.size() - 1]
+					var hr := 5.2 * k
+					_draw_sketch_shape_on(canvas, PackedVector2Array([Vector2(head.x - hr, head.y), Vector2(head.x, head.y - hr),
+						Vector2(head.x + hr, head.y), Vector2(head.x, head.y + hr)]), f_idx + oi * 11, pal, 1.2 * k,
+						Color("0e1f06"), 1.4 * k, fade)
+			# Bolhas de autoveneno (+2 VENOM no usuario).
+			if post_abs > 0.0 and post_abs < 1.15:
+				var ap := post_abs / 1.15
+				var fade_b := sin(ap * PI)
+				for b in 4:
+					var bx := ux + (float(b) - 1.5) * 18.0 * k
+					var by := uy - 6.0 * k - ap * (20.0 + float(b) * 6.0) * k
+					var br := 4.8 * k
+					_draw_sketch_shape_on(canvas, PackedVector2Array([Vector2(bx, by - br), Vector2(bx + br, by),
+						Vector2(bx, by + br), Vector2(bx - br, by)]), f_idx + b * 13, pal, 1.3 * k, Color("0e1f06"), 1.4 * k, fade_b))

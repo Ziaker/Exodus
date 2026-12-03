@@ -92,8 +92,8 @@ func _test_waystone_travel() -> void:
 	for _i in 30:
 		await process_frame
 	_check(w._warp_rect.visible, "7: a second travel restarts the effect instead of being cut by the first")
-	for _i in 60:
-		await process_frame
+	# O efeito dura WARP_SECONDS em tempo real: espera por relógio, não por frames (headless varia).
+	await create_timer(w.WARP_SECONDS + 0.4).timeout
 	_check(not w._warp_rect.visible, "7: the warp effect ends by itself")
 	w.queue_free()
 	await process_frame

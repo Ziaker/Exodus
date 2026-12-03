@@ -3,8 +3,14 @@ extends RefCounted
 ## em um local aleatório do mundo". Só os inimigos próprios da dungeon (o guardião) já estão no
 ## estrato. Espécie e lugar saem da semente e da ordem do surgimento. O santuário fica de fora.
 
+const ANIMAL_SLOT := "@animal"
 const INTERVAL := 18.0
 const INTERVAL_FULL := 8.0
+
+
+## D-227 (criador 2026-12-02): cada surgimento traz 2 inimigos, 3 na lua cheia.
+static func batch(moon_index: int) -> int:
+	return 3 if moon_index == SurvivalFortune.MOON_FULL else 2
 
 
 static func interval(moon_index: int) -> float:
@@ -18,6 +24,8 @@ static func pool(stratum: int) -> Array[String]:
 		if id != SurvivalStrata.warden_of(stratum):
 			out.append(id)
 	out.append(SurvivalData.human_group_id(stratum))
+	# D-230: os 8 Animais elite entram como UMA vaga do sorteio (sorteada entre os 8 em `next`).
+	out.append(ANIMAL_SLOT)
 	return out
 
 
@@ -32,6 +40,9 @@ static func next(seed: int, stratum: int, authored_second: bool, index: int, use
 		return {}
 	var species := pool(stratum)
 	var sp: String = species[rng.randi_range(0, species.size() - 1)]
+	if sp == ANIMAL_SLOT:
+		var animals := SurvivalData.animal_ids()
+		sp = animals[rng.randi_range(0, animals.size() - 1)]
 	var at: Vector2i = free[rng.randi_range(0, free.size() - 1)]
 	var id := sp if not used.has(sp) else "%s#%d" % [sp, index + 2]
 	return {"id": id, "species": sp, "cell": [at.x, at.y]}

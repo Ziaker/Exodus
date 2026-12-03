@@ -448,7 +448,8 @@ func _world() -> void:
 	w.open_hire()
 	var row: Dictionary = w.hire_rows()[0]
 	_check(w.confirm_hire() and int(SurvivalState.data().macca) == macca_before - int(row.price), "HIRE: pays SP x2 and the ally joins")
-	_check(w.hire_rows().size() == 1, "HIRE: the hired demon leaves the stock")
+	# D-230: um Animal pode ocupar a 3a linha do santuário (30% por semente + estrato).
+	_check(w.hire_rows().size() == (2 if not SurvivalAllies.hire_animal(int(SurvivalState.data().seed), SurvivalState.stratum()).is_empty() else 1), "HIRE: the hired demon leaves the stock")
 	w.hire_open = false
 	# RESERVE: troca com o grupo cheio.
 	w.open_reserve()

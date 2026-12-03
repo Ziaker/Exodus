@@ -124,6 +124,9 @@ static func warden_of(stratum: int) -> String:
 
 static func is_warden(id: String) -> bool:
 	var sp := SurvivalData.species_of(id)
+	# D-114: stratum 1 fights the Archangel in place of its listed warden; it is the warden too.
+	if sp == SurvivalData.NECROPOLE_WARDEN_ID:
+		return true
 	var s := stratum_of(sp)
 	return s > 0 and warden_of(s) == sp
 
@@ -392,10 +395,20 @@ static func _compute_layout(seed: int, stratum: int, authored_second := false) -
 	for id in non_warden:
 		counts[id] = 1
 	counts[hgroup] = 1
+	var animal_rng := _rng(seed, stratum, 9)
 	for e_i in extra_count:
 		if m_i >= mob_cells.size():
 			break
 		var sp: String = hgroup if (stratum == 1 and e_i == extra_count - 1) else non_warden[e_i % non_warden.size()]
+		# D-230: cada patrulha extra sorteia entre os demônios do estrato e os 8 Animais elite (peso
+		# igual por espécie); o gerador próprio não mexe nas demais sementes do layout.
+		if sp != hgroup:
+			var animal_ids := SurvivalData.animal_ids()
+			# Balanceamento: os 8 Animais pesam juntos como UMA espécie (1 chance em n+1 por patrulha).
+			var pick := animal_rng.randi_range(0, non_warden.size())
+			var which := animal_rng.randi_range(0, animal_ids.size() - 1)
+			if pick == non_warden.size():
+				sp = animal_ids[which]
 		var n_inst := int(counts.get(sp, 1)) + 1
 		counts[sp] = n_inst
 		extra_demons.append({"id": "%s#%d" % [sp, n_inst], "species": sp, "cell": mob_cells[m_i]})

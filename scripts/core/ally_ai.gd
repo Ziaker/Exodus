@@ -67,7 +67,7 @@ const OFFENSIVE_PRAYERS: Array[StringName] = [
 	PrayerBook.RAAM, PrayerBook.CHEREV, PrayerBook.MISHPAT, PrayerBook.ESH,
 ]
 
-const SELF_HEAL_SKILLS: Array[StringName] = [&"mend", &"energy_eat", &"renew"]
+const SELF_HEAL_SKILLS: Array[StringName] = [&"mend", &"energy_eat"]
 const SELF_HEAL_PRAYERS: Array[StringName] = [PrayerBook.SERAF, PrayerBook.LIOR, PrayerBook.REFUAH, PrayerBook.NECHAMAH]
 
 ## D-225: reserva mínima preservada antes de gastar PP/EN extra em boosts.
@@ -599,8 +599,6 @@ static func _try_heal_ally(unit: BattleUnit, allies: Array, foes: Array, silence
 		return out
 	if injured.mends.is_empty() and spells.has(PrayerBook.NECHAMAH) and prayer_can_use(unit, PrayerBook.NECHAMAH, acts, foes, silenced):
 		return {"kind": "prayer", "pray": PrayerBook.NECHAMAH, "target": injured}
-	if unit.skills.has(&"dark_siphon") and skill_can_use(unit, &"dark_siphon", acts, foes, silenced):
-		return _skill_action(&"dark_siphon", foes, null, injured)
 	if hp_ratio(unit) < threshold:
 		var self_act := _try_self_heal(unit, foes, silenced)
 		if not self_act.is_empty():
@@ -611,8 +609,6 @@ static func _try_heal_ally(unit: BattleUnit, allies: Array, foes: Array, silence
 static func _try_self_heal(unit: BattleUnit, foes: Array, silenced: bool) -> Dictionary:
 	var acts := unit.acts_available
 	for sk in SELF_HEAL_SKILLS:
-		if sk == &"renew" and not unit.mends.is_empty():
-			continue
 		if unit.skills.has(sk) and skill_can_use(unit, sk, acts, foes, silenced):
 			var ex_en := _energy_eat_extra_en(unit) if sk == SkillBook.ENERGY_EAT else 0
 			return _skill_action(sk, foes, null, null, false, ex_en)
@@ -650,7 +646,7 @@ static func _has_any_heal_prayer(spells: Array[StringName]) -> bool:
 
 
 static func _has_any_heal_skill(skills: Array[StringName]) -> bool:
-	for sk in [&"dark_siphon", &"mend", &"energy_eat", &"renew"]:
+	for sk in [&"mend", &"energy_eat"]:
 		if skills.has(sk):
 			return true
 	return false

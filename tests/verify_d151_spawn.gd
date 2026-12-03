@@ -82,7 +82,7 @@ func _stratum_checks(st: int) -> void:
 		ids[e.id] = true
 		species[e.species] = true
 		cells[at] = true
-		_check(SPAWN.pool(st).has(String(e.species)) and not bool(e.warden), "stratum species, never the warden: " + tag)
+		_check((SPAWN.pool(st).has(String(e.species)) or (SPAWN.pool(st).has(SPAWN.ANIMAL_SLOT) and SurvivalData.is_animal_id(String(e.species)))) and not bool(e.warden), "stratum species, never the warden: " + tag)
 		_check(dist.has(at) and not safe.has_point(at) and not busy.has(at), "free reachable cell outside the sanctuary: " + tag)
 		_check(w.enemy_sprites.has(String(e.id)), "it has a figure in the corridor: " + tag)
 		_check(not SurvivalData.encounter_for(String(e.id), [], 11).is_empty(), "it opens a battle: " + tag)
@@ -113,25 +113,28 @@ func _clock_checks() -> void:
 	w._tick_spawn(17.9)
 	_check(_foes(w) == 1, "nothing before 18 s")
 	w._tick_spawn(0.2)
-	_check(_foes(w) == 2, "one enemy at 18 s")
+	_check(_foes(w) == 3, "two enemies at 18 s (D-227)")
 	w._tick_spawn(17.9)
-	_check(_foes(w) == 2, "the clock restarts")
+	_check(_foes(w) == 3, "the clock restarts")
 	w._moon_steps = SurvivalFortune.MOON_FULL * SurvivalFortune.MOON_STEPS
 	w._tick_spawn(0.0)
-	_check(_foes(w) == 3, "the full moon shortens a running clock")
+	_check(_foes(w) == 6, "the full moon shortens a running clock and brings 3 (D-227)")
 	w._tick_spawn(7.9)
-	_check(_foes(w) == 3, "nothing before 8 s on the full moon")
+	_check(_foes(w) == 6, "nothing before 8 s on the full moon")
 	w._tick_spawn(0.2)
-	_check(_foes(w) == 4, "one enemy at 8 s on the full moon")
+	_check(_foes(w) == 9, "three enemies at 8 s on the full moon (D-227)")
+	var expected := 9
 	for flag in ["map_open", "menu_open", "pause_open", "service_open", "event_open", "waystone_open"]:
 		w.set(flag, true)
 		w._tick_spawn(100.0)
 		w.set(flag, false)
-		_check(_foes(w) == 4, "the clock stops with " + flag)
+		expected += 3
+		_check(_foes(w) == expected, "the clock never stops with " + flag)
 	w.encounter_pending = true
 	w._tick_spawn(100.0)
 	w.encounter_pending = false
-	_check(_foes(w) == 4, "the clock stops while a battle opens")
+	expected += 3
+	_check(_foes(w) == expected, "the clock never stops while a battle opens")
 	await _close(w)
 
 

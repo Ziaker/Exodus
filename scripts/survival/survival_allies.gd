@@ -109,6 +109,10 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 				spells.append(p)
 			else:
 				skills.append(p)
+	elif bool(def.get("animal", false)):
+		# D-230: o kit do Animal contratado vem do mesmo perfil mostrado no HIRE.
+		for sk in hire_animal_profile(id, seed, SurvivalState.stratum()).skills:
+			skills.append(String(sk))
 	else:
 		for sk in def.get("skills", []):
 			var migrated := String(SkillBook.migrate_id(StringName(sk)))
@@ -121,7 +125,7 @@ static func new_member(uid: String, id: String, stats: Dictionary, seed: int = 0
 		"id": id,
 		"name": String(def.get("name", id)),
 		# D-195: o aliado humano de prece usa cultista; humanos de EN usam sua arte de battler.
-		"picture": SurvivalData.cultist_picture(seed, id) if (human and not uses_en) else String(def.get("picture", "")),
+		"picture": SurvivalData.cultist_picture(seed, id) if human else String(def.get("picture", "")),
 		"stats": stats.duplicate(),
 		"skills": skills,
 		"spells": spells,
@@ -300,6 +304,36 @@ static func hire_stock(seed: int, _stratum: int = 1) -> Array[String]:
 ## Contratar no santuário: SP × 2 Macca.
 static func hire_price(stats: Dictionary) -> int:
 	return sp_of(stats) * 2
+
+
+## D-230 (criador 2026-12-02): um Animal tem 30% de chance de aparecer no santuário de cada estrato
+## (sorteio por semente + estrato) e custa 3x o preço de um recruta comum.
+const ANIMAL_HIRE_CHANCE := 0.30
+const ANIMAL_HIRE_MULT := 3
+const ANIMAL_HIRE_INSTANCE := "hire"
+
+
+static func hire_animal(seed: int, stratum: int) -> String:
+	var r := _rng(seed, 15_485_863 + 400 + stratum)
+	if r.randf() >= ANIMAL_HIRE_CHANCE:
+		return ""
+	var ids := SurvivalData.animal_ids()
+	return ids[r.randi_range(0, ids.size() - 1)]
+
+
+## Ficha e kit do Animal contratado (os mesmos que a linha do HIRE mostra).
+static func hire_animal_profile(id: String, seed: int, stratum: int) -> Dictionary:
+	var par := SurvivalStrata.par_sp(maxi(1, stratum))
+	return SurvivalData.animal_profile(id, seed, ANIMAL_HIRE_INSTANCE, stratum,
+			SurvivalData.foe_reference_sp(SurvivalState.fallen_sp(), par))
+
+
+## 3x o preço de um recruta comum: a média dos preços dos recrutas comuns oferecidos no mesmo santuário.
+static func hire_animal_price(common_prices: Array) -> int:
+	var total := 0
+	for p in common_prices:
+		total += int(p)
+	return int(round(float(total) / float(maxi(1, common_prices.size())))) * ANIMAL_HIRE_MULT
 
 
 ## Quem pede dinheiro no mapa: SP × 1 Macca.

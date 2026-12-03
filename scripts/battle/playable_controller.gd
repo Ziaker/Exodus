@@ -42,6 +42,16 @@ var waiting_players: Dictionary = {}
 var _pass_streak: Dictionary = {}
 ## D-105: set when the turn being played ended with PASS.
 var _turn_passed := false
+## REGRA PROVISÓRIA D-231 (criador 2026-12-02), FÁCIL DE REVERTER: `false` volta ao PASS da D-105
+## (custo 0, sem salto de vez, PASS perdido não dá ato). Os testes de PASS (verify_playable_pass,
+## verify_d124_rules) esperam a regra D-231; com `false` eles voltam à versão da D-105 (git).
+const PASS_JUMP_PROVISIONAL := true
+## Regra provisória (criador 2026-12-02): PASS gasta 1 ACT e a vez vai já ao outro aliado, sem olhar a
+## AGI; o turno do aliado acaba e a ordem volta ao inimigo que vinha logo depois de quem passou.
+## `_pass_jump`: o turno que acabou foi um PASS de comando. `_jump_resume`: quem passou (a ordem
+## recomeça logo depois dele quando o aliado terminar).
+var _pass_jump := false
+var _jump_resume: BattleUnit = null
 var in_reaction := false
 ## D-022: set when the player actually executes any reaction command to an
 ## announced enemy attack; without it the enemy attack is an automatic hit.
@@ -547,8 +557,8 @@ func plan_row_disabled(index: int) -> bool:
 
 
 func _entry_cost(detail: Dictionary) -> int:
-	# D-105: PASS spends no act.
-	if detail.get("pass", false): return 0
+	# D-231 provisória: PASS gasta 1 ACT (cai no custo padrão 1 abaixo). D-105: gasta 0.
+	if not PASS_JUMP_PROVISIONAL and detail.get("pass", false): return 0
 	if detail.has("all_acts_spent"):
 		return int(detail.all_acts_spent)
 	if detail.has("pray"):
@@ -846,6 +856,8 @@ func _leave_after_death() -> void:
 func _next_live_actor() -> BattleUnit:
 	# D-105: a turn ended with PASS joins the streak; any other turn breaks it. Between
 	# rounds nobody owns the turn, so the streak starts empty each round.
+	var jumped_pass := _pass_jump
+	_pass_jump = false
 	if turn_owner == null:
 		_pass_streak.clear()
 	elif _turn_passed:
@@ -853,6 +865,20 @@ func _next_live_actor() -> BattleUnit:
 	else:
 		_pass_streak.clear()
 	_turn_passed = false
+	if turn_owner == null:
+		_jump_resume = null
+	elif _jump_resume != null:
+		# O aliado do salto acabou: a ordem recomeça logo depois de quem passou (o inimigo
+		# que foi pulado age agora).
+		var at := state.turn_order.find(_jump_resume)
+		_jump_resume = null
+		if at >= 0:
+			state.turn_index = at + 1
+	elif jumped_pass:
+		var ally := _pass_jump_ally(turn_owner)
+		if ally != null:
+			_jump_resume = turn_owner
+			return ally
 	# Reserving acts changes presentation scheduling, not the shared resource pool.
 	for i in state.turn_order.size():
 		var unit := state.next_actor()
@@ -864,6 +890,21 @@ func _next_live_actor() -> BattleUnit:
 		# turn passed too, so the round ends.
 		if _pass_streak.has(unit.id): return null
 		return unit
+	return null
+
+
+## Regra provisória (2026-12-02): o outro aliado que recebe a vez de quem passou (ignora a AGI);
+## o primeiro da ordem depois de quem passou. Null se ninguém puder agir.
+func _pass_jump_ally(passer: BattleUnit) -> BattleUnit:
+	var order := state.turn_order
+	var from := order.find(passer)
+	for k in range(1, order.size()):
+		var u: BattleUnit = order[(from + k) % order.size()]
+		if u == passer or not u.is_player or not u.is_alive() or u.acts_available <= 0:
+			continue
+		if waiting_players.has(u.id) or _pass_streak.has(u.id) or u.has_status(SkillFx.SLEEP_ID):
+			continue
+		return u
 	return null
 
 
@@ -998,6 +1039,42 @@ func _execute_absorb(unit: BattleUnit, target: BattleUnit, reacting: bool) -> bo
 ## D-057 (creator 2026-11-25): the target was chosen when the command was planned and is
 ## used without asking. Only when it fell meanwhile does the game ask for another one;
 ## X declines and the command's act is not spent (it goes back to the hero).
+## D-222: skills with `targets: "ANY"` (VENOM BITE / Peseh Metut) pick among foes AND allies (the user included),
+## and `req_venom` only accepts targets that carry VENOM.
+func _skill_side(skill: StringName) -> String:
+	return "any" if String(SkillBook.def(skill).get("targets", "")) == "ANY" else "enemy"
+
+
+func _wait_skill_target(detail: Dictionary) -> BattleUnit:
+	if detail.is_empty():
+		return await _wait_target()
+	var skill := StringName(detail.skill)
+	var side := _skill_side(skill)
+	var gated := bool(SkillFx.fx_of(skill).get("req_venom", false)) or not String(SkillFx.fx_of(skill).get("cond", "")).is_empty()
+	var chosen: BattleUnit = null
+	if gated:
+		chosen = await _wait_filtered_target(side, skill)
+	else:
+		chosen = await _wait_target(side)
+	target_side = "enemy"
+	return chosen
+
+
+func _planned_or_new_skill_target(planned: BattleUnit, skill: StringName) -> BattleUnit:
+	var side := _skill_side(skill)
+	if side == "enemy":
+		return await _planned_or_new_target(planned)
+	if planned != null and planned.is_alive():
+		return planned
+	if planned != null:
+		await _flush_log()
+		_clear_roles()
+		hud.announce("CHOOSE ANOTHER TARGET")
+	var chosen: BattleUnit = await _wait_filtered_target(side, skill)
+	target_side = "enemy"
+	return chosen
+
+
 func _planned_or_new_target(planned: BattleUnit, side: String = "enemy") -> BattleUnit:
 	if planned != null and planned.is_alive():
 		return planned
@@ -1044,14 +1121,18 @@ func _execute_rest(unit: BattleUnit, reacting: bool) -> bool:
 ## the acts left, takes later turns of the same round normally (acting or reacting) and
 ## whatever is still unused at the end of the round goes to the stock (D-005). No EN, no SP.
 func _execute_pass(unit: BattleUnit) -> bool:
+	# Regra provisória (criador 2026-12-02): PASS gasta 1 ACT e a vez vai já ao outro aliado.
+	if PASS_JUMP_PROVISIONAL and not unit.spend_act():
+		return false
 	unit.passive_stance = true
 	_turn_passed = true
+	_pass_jump = PASS_JUMP_PROVISIONAL
 	action_attacker = unit
 	action_defender = null
 	phase_text = "PASS"
 	_append_log("%s passes the turn: %d act(s) kept." % [unit.display_name, unit.acts_available])
 	_event("%s  PASS" % short_name(unit))
-	hud.feedback = "%s: 0 ACT spent, %d kept" % [unit.display_name, unit.acts_available]
+	hud.feedback = "%s: %d ACT spent, %d kept" % [unit.display_name, 1 if PASS_JUMP_PROVISIONAL else 0, unit.acts_available]
 	_refresh_all()
 	return true
 
@@ -1202,7 +1283,7 @@ func _player_turn(unit: BattleUnit) -> void:
 						detail["all_acts_spent"] = maxi(1, max_acts - _planned_cost())
 			var target: BattleUnit = null
 			if _needs_enemy_target(chosen, detail):
-				target = await _wait_target()
+				target = await _wait_skill_target(detail)
 				if target == null:
 					_auto_exec = false
 					continue
@@ -1299,7 +1380,7 @@ func _player_turn(unit: BattleUnit) -> void:
 				# D-057: told inside the same result, before its Z.
 				var lost_acts := 0
 				for j in range(i + 1, _planned.size()):
-					if options[_planned[j]] not in ["REST", "REACT", "PASS"]:
+					if options[_planned[j]] not in (["REST", "REACT"] if PASS_JUMP_PROVISIONAL else ["REST", "REACT", "PASS"]):
 						lost_acts += _entry_cost(_planned_skills[j])
 				_lose_queue(unit, _planned.slice(i + 1).map(func(c: int) -> String: return options[c]), _interrupt_gainer, lost_acts)
 				await _pause_result()
@@ -1915,12 +1996,13 @@ func _lose_queue(unit: BattleUnit, commands: Array, gainer: BattleUnit, acts_ove
 	if commands.is_empty():
 		return
 	var acts := 0
-	# D-105 (creator 2026-11-25): a lost PASS gives the interrupter no act.
+	# Regra provisória (2026-12-02): PASS gasta 1 ACT, então um PASS perdido conta como qualquer comando.
 	var gained := 0
 	for command in commands:
-		if String(command) not in ["REST", "REACT", "PASS"]:
+		if String(command) not in (["REST", "REACT"] if PASS_JUMP_PROVISIONAL else ["REST", "REACT", "PASS"]):
 			acts += 1
-		if String(command) != "PASS":
+		# D-105 (flag desligada): um PASS perdido não dá ato ao inimigo.
+		if PASS_JUMP_PROVISIONAL or String(command) != "PASS":
 			gained += 1
 	if acts_override >= 0:
 		acts = acts_override
@@ -2436,10 +2518,15 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 	if d.kind == "strike" and not is_interleaved:
 		phase_text = "SELECT %s TARGET" % NameCase.of(String(d.name))
 		# D-057: the target chosen in the plan (a reaction chooses it here).
-		target = await _planned_or_new_target(planned)
+		target = await _planned_or_new_skill_target(planned, skill)
 		if target == null: return false
-		# D-131 ENERGY BLOW `COND`: only on a vulnerable target or one at 1/4 HP or less.
+		# D-131 ENERGY BLOW `COND` / D-222 `req_venom`: the target must meet the skill's precondition.
 		if not SkillFx.cond_met(skill, target, false):
+			if bool(SkillFx.fx_of(skill).get("req_venom", false)):
+				_append_log("%s cannot use %s on %s (no VENOM)." % [unit.display_name, d.name, target.display_name])
+				_flash_feedback("NO VENOM")
+				_event("%s  NO VENOM" % short_name(target))
+				return false
 			_append_log("%s cannot use %s on %s (no vulnerable target, HP above 1/4)." % [unit.display_name, d.name, target.display_name])
 			_flash_feedback("NOT VULNERABLE")
 			_event("%s  NOT VULNERABLE" % short_name(target))
@@ -3066,6 +3153,8 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		_hit_mods["flat_power"] = true
 	if bool(SkillBook.def(skill).get("undodgeable", false)):
 		_hit_mods["undodgeable"] = true
+	if bool(fxd.get("exact", false)):
+		_hit_mods["exact"] = true
 	if fxd.has("drowsy"):
 		_hit_mods["keep_drowsy"] = true
 	var was_burning := not defender.burns.is_empty()
@@ -3162,10 +3251,23 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 					var told := "%s is silenced." % short_name(defender) if st_id == &"silence" else "%s: %s." % [defender.display_name, String(fxd.status).to_upper()]
 					_append_log(told)
 					_event(told if st_id == &"silence" else "%s  %s" % [short_name(defender), String(fxd.status).to_upper()])
-	var applied := _skill_hit(attacker, defender, SkillFx.hit_power(skill, index, attacker), reacting, attack, defense, magic)
+	var hit_power := SkillFx.hit_power(skill, index, attacker)
+	# D-222 UMBRAL SYPHON: 25 + ceil(DEF do alvo / 2), exato, sem somar ATK.
+	if bool(fxd.get("power_def_half", false)):
+		hit_power += int(ceil(float(defender.effective_def()) / 2.0))
+	var venom_before := defender.venom_stacks
+	var applied := _skill_hit(attacker, defender, hit_power, reacting, attack, defense, magic)
 	_hit_mods = {}
 	if applied < 0:
 		return applied
+	# D-222 VENOM BITE / Peseh Metut: the target's VENOM is ripped at the bite; the heal (+10 HP per stack) and the
+	# user's own 2 VENOM land when the orbs reach the user (`_finish_venom_drain`), always in that order.
+	if bool(fxd.get("venom_drain", false)):
+		var ripped := venom_before
+		defender.venom_stacks = 0
+		_venom_pending = {"attacker": attacker, "ripped": ripped, "fx": fxd}
+		_append_log("%s rips %d VENOM from %s." % [attacker.display_name, ripped, defender.display_name])
+		_event("%s → %s  -%d VENOM" % [short_name(attacker), short_name(defender), ripped])
 	if fxd.has("steal_sp"):
 		var stolen := mini(int(fxd.steal_sp), defender.current_sp)
 		defender.add_sp(-stolen)
@@ -3225,6 +3327,31 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	return applied
 
 
+## D-222: the rest of a VENOM BITE / Peseh Metut, waiting for the orbs to reach the user.
+var _venom_pending: Dictionary = {}
+
+
+func _finish_venom_drain() -> void:
+	if _venom_pending.is_empty():
+		return
+	var pending := _venom_pending
+	_venom_pending = {}
+	var attacker: BattleUnit = pending.attacker
+	var fxd: Dictionary = pending.fx
+	if attacker == null or not attacker.is_alive():
+		return
+	var ripped := int(pending.ripped)
+	var healed := attacker.heal(ripped * int(fxd.get("heal_per_stack", 10)))
+	_append_log("%s drinks the venom (+%d HP)." % [attacker.display_name, healed])
+	_event("%s  +%d HP" % [short_name(attacker), healed])
+	var own := int(fxd.get("self_venom", 0))
+	if own > 0:
+		attacker.venom_stacks += own
+		_append_log("%s gains %d VENOM (x%d)." % [attacker.display_name, own, attacker.venom_stacks])
+		_event("%s  +%d VENOM" % [short_name(attacker), own])
+	_refresh_all()
+
+
 ## Overridable by tests: 25% burn roll of Heat wave (true = burn).
 func _burn_roll(chance: int) -> bool:
 	return rng.randf() * 100.0 < float(chance)
@@ -3243,7 +3370,7 @@ func _enemy_en_extra(maximum: int) -> int:
 ## D-131 `COND`: the hero an enemy may hit with `skill` (the one with most SP among those that qualify); the
 ## usual target when the skill has no COND; null when nobody qualifies.
 func _cond_target_for_enemy(skill: StringName) -> BattleUnit:
-	if String(SkillFx.fx_of(skill).get("cond", "")).is_empty():
+	if String(SkillFx.fx_of(skill).get("cond", "")).is_empty() and not bool(SkillFx.fx_of(skill).get("req_venom", false)):
 		return _player_with_most_sp()
 	var best: BattleUnit = null
 	for hero in _party_targets():
@@ -3427,6 +3554,8 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 			return egyptian_fx.play_metut_iguep(victims)
 		if skill == &"kha_heka":
 			return egyptian_fx.play_kha_heka(attacker, aim)
+		if skill == &"peseh_metut":
+			return egyptian_fx.play_peseh_metut(attacker, aim)
 		var lost := &""
 		if aim == _announcing_unit and SkillBook.blocked_by_silence(_announced_skill):
 			lost = _announced_skill
@@ -3461,6 +3590,9 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 		&"howl": return grotesque_fx.play_howl(first)
 		&"primal_roar": return grotesque_fx.play_primal_roar(attacker, victims)
 		&"mend": return grotesque_fx.play_mend(first)
+		# D-222 (Lote 6B)
+		&"umbral_syphon": return grotesque_fx.play_umbral_syphon(attacker, first)
+		&"venom_bite": return grotesque_fx.play_venom_bite(attacker, first)
 	return -1.0
 
 
@@ -3469,7 +3601,9 @@ func _gfx_wait(start: float, skill: StringName, index: int) -> void:
 	if start < 0.0:
 		return
 	if bool(SkillBook.def(skill).get("egyptian", false)):
-		await egyptian_fx.wait_age(start, egyptian_fx.hit_age(skill))
+		# D-222 Peseh Metut: o índice 1 espera a chegada dos orbes ao conjurador (+HP / +2 VENOM).
+		var e_age: float = egyptian_fx.PESEH_ABSORB_AT if (skill == &"peseh_metut" and index >= 1) else egyptian_fx.hit_age(skill)
+		await egyptian_fx.wait_age(start, e_age)
 		return
 	var age := 0.0
 	match skill:
@@ -3495,6 +3629,8 @@ func _gfx_wait(start: float, skill: StringName, index: int) -> void:
 		&"howl": age = grotesque_fx.HIT_HOWL
 		&"primal_roar": age = grotesque_fx.HIT_PRIMAL_ROAR
 		&"mend": age = grotesque_fx.HIT_MEND
+		&"umbral_syphon": age = grotesque_fx.HIT_UMBRAL_SYPHON
+		&"venom_bite": age = grotesque_fx.VENOM_ABSORB_AT if index >= 1 else grotesque_fx.HIT_VENOM_BITE
 	await grotesque_fx.wait_age(start, age)
 
 
@@ -3671,6 +3807,10 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 			await _gfx_wait(astart, skill, 1)
 			if dsecond.is_alive():
 				_skill_hit_fx(attacker, dsecond, skill, 1, reacting, BattleMath.RhythmResult.POINT, BattleMath.RhythmResult.MISS, magic, dprev)
+		# D-222 VENOM BITE / Peseh Metut: heal and self VENOM when the ripped venom reaches the user.
+		if not _venom_pending.is_empty():
+			await _gfx_wait(astart, skill, 1)
+			_finish_venom_drain()
 		return
 	# Creator 2026-11-23 / D-142: an attacked enemy may counter-attack a hero's strike (unless drowsy or Shesasa-bound).
 	if attacker.is_player and not reacting and not bool(d.get("no_counter", false)) \

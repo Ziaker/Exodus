@@ -39,6 +39,16 @@ const METUT_SETTLE_END := 1.75
 const KHA_HEKA_DUR := 1.48
 const HIT_KHA_HEKA := 0.42
 
+## D-222 Lote 6B: Peseh Metut (Gêmeas Wadjet) — fluido (D-221), 2D chapado (D-140), zero #ffd84a fora de ZAHAV.
+const PESEH_DUR := 1.60
+const HIT_PESEH := 0.44          # as mandíbulas fecham: -15 PHYS e o VENOM do alvo é arrancado
+const PESEH_ABSORB_AT := 1.02    # os orbes chegam ao conjurador: +HP e +2 VENOM
+const PAL_PESEH := {
+	"dark": Color("0f2e1e"), "main": Color("2c7a48"), "bright": Color("78c850"),
+	"accent": Color("b86b35"), "light": Color("e6f5c8"), "stone": Color("0d1b14"),
+	"grain": Color(0.90, 0.96, 0.78, 0.06),
+}
+
 const PAL_KHA_HEKA := {
 	"dark": Color("0d2b45"), "main": Color("1b6ca8"), "bright": Color("5ec8f2"),
 	"accent": Color("5ec8f2"), "light": Color("d8f4ff"), "stone": Color("09131e"),
@@ -148,6 +158,12 @@ func play_kha_heka(caster: BattleUnit, target: BattleUnit) -> float:
 	return _add({"kind": "kha_heka", "caster": caster, "unit": target, "dur": KHA_HEKA_DUR})
 
 
+func play_peseh_metut(caster: BattleUnit, target: BattleUnit) -> float:
+	if target == null:
+		return -1.0
+	return _add({"kind": "peseh_metut", "caster": caster, "unit": target, "dur": PESEH_DUR})
+
+
 func trigger_metut_rain(unit: BattleUnit) -> void:
 	if unit != null:
 		_metut_rain_at[unit.id] = time
@@ -171,6 +187,7 @@ func hit_age(skill: StringName) -> float:
 		&"shesasa": return HIT_SHESASA
 		&"metut_iguep": return HIT_METUT
 		&"kha_heka": return HIT_KHA_HEKA
+		&"peseh_metut": return HIT_PESEH
 	return HIT_SEGER
 
 
@@ -324,6 +341,7 @@ func _compose() -> void:
 			"shesasa": _compose_shesasa(ops, e, age)
 			"metut_iguep": _compose_metut_iguep(ops, e, age)
 			"kha_heka": _compose_kha_heka(ops, e, age)
+			"peseh_metut": _compose_peseh_metut(ops, e, age)
 	# D-142: camadas persistentes em inimigos (Shesasa unificada) e cartões aliados com recorte estrito por cartão.
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
@@ -502,6 +520,7 @@ func draw_back(canvas: CanvasItem) -> void:
 			"shesasa": _draw_shesasa_foe_back(e, t)
 			"metut_iguep": _draw_metut_foe_back(e, t)
 			"kha_heka": _draw_kha_heka_foe_back(e, t)
+			"peseh_metut": _draw_peseh_foe_back(e, t)
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
 		for foe: BattleUnit in hud.opponents:
@@ -1973,3 +1992,199 @@ static func _kh_bez(p0: Vector2, p1: Vector2, p2: Vector2, u: float) -> Vector2:
 	return p0 * (m * m) + p1 * (2.0 * m * u) + p2 * (u * u)
 
 
+
+
+# ------------------------------------------------------------------ D-222 Lote 6B: PESEH METUT (Gêmeas Wadjet)
+# Referência canônica: docs/vfx_refs/d222/peseh_metut_vfx_canon.html (Opção 2). 100% fluido (D-221) e 2D chapado
+# (D-140, zero gradiente, zero ctx.arc/círculo, zero hebraico, #ffd84a só em ZAHAV).
+
+func _pm_unfold(t: float) -> float:
+	if t < 0.14:
+		return _kh_ease_out(_kh_seg(t, 0.0, 0.14))
+	if t > 1.24:
+		return 1.0 - _kh_ease_io(_kh_seg(t, 1.24, 1.54))
+	return 1.0
+
+
+func _pm_target_center(target: BattleUnit) -> Vector2:
+	return _scale_rect(_unit_rect(target)).get_center()
+
+
+## Cabeça esguia de naja de perfil. `dir` = +1 entra pela direita olhando para a esquerda; -1 o contrário.
+func _pm_cobra_head(hx: float, hy: float, sc: float, dir: float, open_amt: float, a: float) -> void:
+	var jaw := clampf(open_amt, 0.04, 1.0) * 0.42
+	var pt := func(lx: float, ly: float) -> Vector2:
+		return Vector2(hx + lx * dir * sc, hy + ly * sc)
+	var px := hx + 12.0 * dir * sc
+	var py := hy
+	var rot := func(lx: float, ly: float, ang: float) -> Vector2:
+		var ca := cos(ang)
+		var sa := sin(ang)
+		return Vector2(px + (lx * ca - ly * sa) * dir * sc, py + (lx * sa + ly * ca) * sc)
+	var ink := Color(INK, a)
+	var dark := Color(PAL_PESEH.dark, a)
+	var main := Color(PAL_PESEH.main, a)
+	var bright := Color(PAL_PESEH.bright, a)
+	var light := Color(PAL_PESEH.light, a)
+	var accent := Color(PAL_PESEH.accent, a)
+	_poly(PackedVector2Array([pt.call(10, -14), pt.call(56, -11), pt.call(64, 0), pt.call(54, 11), pt.call(10, 12)]), dark, ink, 1.8)
+	_poly(PackedVector2Array([pt.call(18, -7), pt.call(52, -6), pt.call(54, 5), pt.call(18, 6)]), accent, ink, 1.3)
+	_poly(PackedVector2Array([pt.call(14, -3), pt.call(46, -2), pt.call(46, 2), pt.call(14, 2)]), bright, ink, 1.0)
+	_poly(PackedVector2Array([Vector2(px, py - 4.0 * sc), rot.call(-38, -3, jaw), rot.call(-34, 3, -jaw), Vector2(px, py + 4.0 * sc)]), Color(INK, a), ink, 1.1)
+	_poly(PackedVector2Array([rot.call(4, -12, jaw), rot.call(-40, -9, jaw), rot.call(-44, -2, jaw), rot.call(-6, -2, jaw)]), main, ink, 1.8)
+	_poly(PackedVector2Array([rot.call(4, 2, -jaw), rot.call(-36, 2, -jaw), rot.call(-32, 9, -jaw), rot.call(4, 8, -jaw)]), dark, ink, 1.8)
+	_poly(PackedVector2Array([rot.call(-37, -2, jaw), rot.call(-30, -2, jaw), rot.call(-34, 13, jaw)]), light, ink, 1.5)
+	_poly(PackedVector2Array([rot.call(-31, 2, -jaw), rot.call(-25, 2, -jaw), rot.call(-29, -9, -jaw)]), light, ink, 1.4)
+	var ec: Vector2 = rot.call(-14, -7, jaw)
+	_poly(PackedVector2Array([Vector2(ec.x - 5.0 * dir * sc, ec.y), Vector2(ec.x, ec.y - 2.8 * sc),
+		Vector2(ec.x + 5.0 * dir * sc, ec.y), Vector2(ec.x, ec.y + 2.8 * sc)]), light, ink, 1.2)
+
+
+## Pinça simétrica: duas najas entram pelos lados, arremetem e fecham sobre (cx, cy) em HIT_PESEH.
+func _pm_twin_wadjet(cx: float, cy: float, ally: bool, t: float) -> void:
+	if t > 0.84:
+		return
+	_use(Transform2D.IDENTITY)
+	var alpha := _kh_ease_out(_kh_seg(t, 0.0, 0.08)) if t < 0.08 else ((1.0 - _kh_seg(t, 0.68, 0.84)) if t > 0.68 else 1.0)
+	var slide_in := _kh_ease_out(_kh_seg(t, 0.28 - 0.28, 0.28)) if t < 0.28 else 1.0
+	var lunge := 0.0
+	if t >= 0.28 and t < HIT_PESEH:
+		lunge = _kh_ease_in(_kh_seg(t, 0.28, HIT_PESEH))
+	elif t >= HIT_PESEH:
+		lunge = 1.0
+	var retract := _kh_ease_io(_kh_seg(t, 0.56, 0.84)) if t >= 0.56 else 0.0
+	var start_off := 96.0 if ally else 84.0
+	var ready_off := 34.0 if ally else 38.0
+	var clamp_off := 18.0 if ally else 22.0
+	var offset := (lerpf(start_off, ready_off, slide_in) if t < 0.28 else lerpf(ready_off, clamp_off, lunge)) + retract * 40.0
+	var open_amt := 0.95 if t < 0.30 else (lerpf(0.95, 0.05, _kh_ease_in(_kh_seg(t, 0.30, HIT_PESEH))) if t < HIT_PESEH else 0.05)
+	var sc := (0.66 if ally else 0.96) * 1.4   # +40% (criador 2026-12-02)
+	_pm_cobra_head(cx - offset, cy, sc, -1.0, open_amt, clampf(alpha, 0.0, 1.0))
+	_pm_cobra_head(cx + offset, cy, sc, 1.0, open_amt, clampf(alpha, 0.0, 1.0))
+
+
+func _pm_burst(cx: float, cy: float, k: float, radius: float) -> void:
+	if k <= 0.0 or k >= 1.0:
+		return
+	_use(Transform2D.IDENTITY)
+	var s := _kh_ease_out(k / 0.3) if k < 0.3 else 1.0 - _kh_ease_in((k - 0.3) / 0.7)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in 16:
+		var a := (float(i) / 16.0) * TAU - PI * 0.5
+		var rr := (0.38 if i % 2 == 1 else 1.0) * radius * s
+		outer.append(Vector2(cx + cos(a) * rr, cy + sin(a) * rr))
+		inner.append(Vector2(cx + cos(a) * rr * 0.54, cy + sin(a) * rr * 0.54))
+	_poly(outer, PAL_PESEH.light, INK, 1.5)
+	_poly(inner, PAL_PESEH.bright, INK, 1.0)
+
+
+func _pm_mandala(cx: float, cy: float, r: float, spin: float, a: float = 1.0) -> void:
+	if r <= 1.2:
+		return
+	_use(Transform2D.IDENTITY)
+	_poly(_kh_ngon(cx, cy, r, 12, spin * 0.25), Color(PAL_PESEH.main, a), Color(INK, a), maxf(1.3, r * 0.12))
+	_poly(_kh_ngon(cx, cy, r * 0.66, 8, -spin * 0.35), Color(PAL_PESEH.bright, a), Color(INK, a), 1.1)
+	_poly(_kh_ngon(cx, cy, r * 0.32, 4, spin * 0.5), Color(PAL_PESEH.dark, a), Color(PAL_PESEH.light, a), 1.0)
+
+
+func _pm_arrival_ring(cx: float, cy: float, k: float, max_r: float) -> void:
+	if k <= 0.0 or k >= 1.0:
+		return
+	_use(Transform2D.IDENTITY)
+	var ring := _kh_ngon(cx, cy, 4.0 + max_r * _kh_ease_out(k), 12, k * 0.4)
+	var closed := ring.duplicate()
+	closed.append(ring[0])
+	_line(closed, Color(PAL_PESEH.light, 1.0 - _kh_ease_in(k)), 2.0)
+
+
+## Três orbes mandala de veneno em arco (do ponto da mordida ao conjurador) + chegada (anel, estrela, losangos +2 VENOM).
+func _pm_flight_and_arrival(bite: Vector2, dest: Vector2, ally: bool, box: Rect2, t: float) -> void:
+	_use(Transform2D.IDENTITY)
+	var fly_a := 0.56
+	if t >= fly_a and t < 1.10:
+		for i in 3:
+			var dly := float(i) * 0.06
+			var k := _kh_seg(t, fly_a + dly, fly_a + dly + 0.34)
+			if k <= 0.0 or k >= 1.0:
+				continue
+			var ctrl := Vector2(box.get_center().x + 10.0 + float(i) * 20.0, 232.0 * 1.0) if ally \
+				else Vector2(bite.x - 96.0 - float(i) * 38.0, bite.y + 8.0 + float(i) * 18.0)
+			var rad := (9.0 - float(i) * 0.7) if ally else (10.0 - float(i))
+			var at := _kh_bez(bite, ctrl, dest, _kh_ease_io(k))
+			for j in range(4, 0, -1):
+				var kk := k - float(j) * 0.055
+				if kk <= 0.0:
+					continue
+				var ap := _kh_bez(bite, ctrl, dest, _kh_ease_io(kk))
+				var aa := 0.55 * (1.0 - float(j) / 5.0)
+				var gcol: Color = PAL_PESEH.bright if j % 2 == 1 else PAL_PESEH.main
+				gcol.a = aa
+				_poly(_kh_ngon(ap.x, ap.y, rad * (1.0 - float(j) * 0.14), 8, float(j) * 0.3), gcol, Color(INK, aa), 1.0)
+			_pm_mandala(at.x, at.y, rad, t * 11.0 + float(i))
+	if t >= PESEH_ABSORB_AT:
+		_pm_arrival_ring(dest.x, dest.y, _kh_seg(t, PESEH_ABSORB_AT, PESEH_ABSORB_AT + 0.36), 34.0 if ally else 30.0)
+		_pm_burst(dest.x, dest.y, _kh_seg(t, PESEH_ABSORB_AT, PESEH_ABSORB_AT + 0.22), 22.0 if ally else 20.0)
+		var vp := _kh_seg(t, PESEH_ABSORB_AT + 0.08, PESEH_ABSORB_AT + 0.50)
+		if vp > 0.0 and vp < 1.0:
+			var va := sin(vp * PI)
+			for vi in 2:
+				var ox := (-28.0 if vi == 0 else 28.0) if ally else (-22.0 if vi == 0 else 22.0)
+				var vx := dest.x + ox
+				var vy := (dest.y - 10.0 - vp * (16.0 + float(vi) * 5.0)) if ally else (dest.y - 6.0 - vp * (12.0 + float(vi) * 4.0))
+				var hw := 6.0 if ally else 5.0
+				var hh := 8.0 if ally else 7.0
+				_poly(PackedVector2Array([Vector2(vx, vy - hh), Vector2(vx + hw, vy), Vector2(vx, vy + hh), Vector2(vx - hw, vy)]),
+					Color(PAL_PESEH.bright, va), Color(INK, va), 1.5)
+
+
+func _draw_peseh_foe_back(e: Dictionary, t: float) -> void:
+	var target: BattleUnit = e.unit
+	var box := _kha_heka_foe_box(target)
+	if box.size == Vector2.ZERO:
+		return
+	_cartouche(box, _pm_unfold(t), PAL_PESEH, false, 0.02)
+
+
+func _draw_peseh_foe_front(target: BattleUnit, t: float) -> void:
+	var c := _pm_target_center(target) + Vector2(0.0, -4.0)
+	_pm_twin_wadjet(c.x, c.y, false, t)
+	_pm_burst(c.x, c.y, _kh_seg(t, HIT_PESEH - 0.01, HIT_PESEH + 0.24), 26.0)
+	# Flash papiro (hit-stop 0.08 s) sobre a figura.
+	if t >= HIT_PESEH and t < HIT_PESEH + 0.08 and hud != null and not hud.silhouettes.is_empty():
+		var idx: int = hud.opponents.find(target)
+		if idx >= 0:
+			var tex: Texture2D = hud.silhouettes[idx % hud.silhouettes.size()]
+			_draw_kha_heka_silhouette_echo(tex, _scale_rect(hud.enemy_sprite_rect(idx)), PAPYRUS, false)
+
+
+func _draw_peseh_card(box: Rect2, t: float) -> void:
+	_cartouche(box, _pm_unfold(t), PAL_PESEH, true, 0.02)
+	var c := box.get_center()
+	_pm_twin_wadjet(c.x, c.y, true, t)
+	_pm_burst(c.x, c.y, _kh_seg(t, HIT_PESEH - 0.01, HIT_PESEH + 0.24), 20.0)
+
+
+func _compose_peseh_metut(ops: Array, e: Dictionary, t: float) -> void:
+	var target: BattleUnit = e.unit
+	var caster: BattleUnit = e.get("caster")
+	var ally := target.is_player
+	var box := _card_shake_box(target) if ally else _kha_heka_foe_box(target)
+	if box.size == Vector2.ZERO:
+		return
+	var bite := box.get_center() if ally else (_pm_target_center(target) + Vector2(0.0, -4.0))
+	var dest := _kha_heka_dest(caster, ally)
+	if caster == target:
+		dest = bite + Vector2(0.0, -34.0)
+	var log_top: float = hud.BATTLE_LOG_RECT.position.y * DESIGN_SCALE if hud != null else 450.0
+	var log_bot: float = hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE if hud != null else 504.0
+	var top_strip := Rect2(0.0, 0.0, 544.0 * DESIGN_SCALE, log_top)
+	var bot_strip := Rect2(0.0, log_bot, 544.0 * DESIGN_SCALE, 416.0 * DESIGN_SCALE - log_bot)
+	if ally:
+		# Cartão aliado: tudo estritamente recortado ao cartão (0 px sobre o Battle Log).
+		ops.append([box, _draw_peseh_card.bind(box, t)])
+	else:
+		ops.append([top_strip, _draw_peseh_foe_front.bind(target, t)])
+	# Voo + chegada estritamente FORA do Battle Log.
+	ops.append([top_strip, _pm_flight_and_arrival.bind(bite, dest, ally, box, t)])
+	ops.append([bot_strip, _pm_flight_and_arrival.bind(bite, dest, ally, box, t)])

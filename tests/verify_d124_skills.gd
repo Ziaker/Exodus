@@ -99,9 +99,9 @@ func _run() -> void:
 # --------------------------------------------------------------------------- catálogo e migração
 func _catalog() -> void:
 	var expect := {
-		&"mazz_bite": [1, 0, "strike"], &"fang_sting": [2, 6, "strike"], &"fang_spine": [3, 10, "strike"],
-		&"vuln_pierce": [1, 8, "strike"], &"dark_breath": [3, 15, "magic"], &"umbral_gaze": [3, 15, "strike"],
-		&"ignoma": [2, 8, "strike"], &"ignoma_esh": [3, 12, "strike"]}
+		&"mazz_bite": [1, 0, "strike"], &"fang_sting": [2, 3, "strike"], &"fang_spine": [3, 6, "strike"],
+		&"vuln_pierce": [1, 5, "strike"], &"dark_breath": [3, 9, "magic"], &"umbral_gaze": [3, 9, "strike"],
+		&"ignoma": [2, 5, "strike"], &"ignoma_esh": [3, 7, "strike"]}
 	for id in NEW_IDS:
 		var d := SkillBook.def(id)
 		check(not d.is_empty() and int(d.acts) == expect[id][0] and int(d.en) == expect[id][1] and String(d.kind) == expect[id][2],
@@ -117,7 +117,7 @@ func _catalog() -> void:
 	for id in [&"fang_spine", &"ignoma_esh"]:
 		check(bool(SkillBook.def(id).zahav) and not SurvivalData.SURVIVAL_SKILLS.has(id), "%s is a ZAHAV evolution, not a pool skill" % id)
 	check(SkillBook.def(&"fang_spine").zahav_of == &"fang_sting" and SkillBook.def(&"ignoma_esh").zahav_of == &"ignoma", "ZAHAV evolutions point at their base skill")
-	check(SurvivalData.SURVIVAL_SKILLS.size() == 27, "the pool has 27 skills (D-139 removed frost_lance)")
+	check(SurvivalData.SURVIVAL_SKILLS.size() == 27, "the pool has 27 skills (D-139 removed frost_lance, D-222 removed war_cry, D-222 6B added Peseh Metut)")
 	for id in [&"lunge", &"bleedbuff", &"heat_wave", &"energy_eat"]:
 		check(not SkillBook.def(id).is_empty() and not SkillBook.def(id).has("zahav"), "%s (Prologue) is untouched" % id)
 	check(SkillBook.is_high_speed(&"mazz_bite") and not SkillBook.is_high_speed(&"fang_sting"), "only MAZZ BITE is HIGH SPEED")

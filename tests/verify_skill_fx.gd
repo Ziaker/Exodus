@@ -94,7 +94,7 @@ func _run() -> void:
 	# ---- the 27 skills all carry an effect and a description; the 4 main-game skills are untouched
 	var ids: Array[StringName] = []
 	ids.assign(SurvivalData.SURVIVAL_SKILLS)
-	check(ids.size() == 26, "26 Survival skills (D-222 removed war_cry)")
+	check(ids.size() == 27, "27 Survival skills (D-222 removed war_cry, 6B added Peseh Metut)")
 	for id in ids:
 		var d := SkillBook.def(id)
 		if d.has("cat") and not d.has("fx"):
@@ -107,12 +107,14 @@ func _run() -> void:
 	for id in ids:
 		if SkillBook.def(id).has("cat") and not SkillBook.def(id).has("fx"):
 			continue
+		if id == &"peseh_metut":
+			continue  # D-222 6B: the Animal twin of VENOM BITE, the same mechanic 1:1 by decision
 		var sig := JSON.stringify(SkillBook.def(id).get("fx", {})) + str(SkillBook.def(id).get("powers", []))
 		check(not seen.has(sig), "%s has an effect no other skill has" % id)
 		seen[sig] = true
 	# renamed because the old name no longer fit the effect (updated for D-220)
 	for pair in [[&"soul_leech", "SOUL LEECH"], [&"ember_ignoma", "EMBER IGNOMA"],
-			[&"kha_heka", "Kha Heka"], [&"dark_siphon", "DARK BOON"]]:
+			[&"kha_heka", "Kha Heka"], [&"umbral_syphon", "UMBRAL SYPHON"], [&"venom_bite", "VENOM BITE"], [&"peseh_metut", "Peseh Metut"]]:
 		check(SkillBook.display_name(pair[0]) == pair[1], "%s is now %s" % [pair[0], pair[1]])
 
 	# ---- physical (D-139: BLADE DANCE is now fixed 15 PHYS, FROST LANCE removed, STONE GRASP -> ROCK BODY;
@@ -221,19 +223,10 @@ func _run() -> void:
 	reset(); hero.burns.append(2); hero.bleeds.append(2); hero.current_hp = 500
 	b._self_skill(hero, &"mend", 0, false)
 	check(hero.current_hp == 506 and hero.burns.is_empty() and hero.bleeds.is_empty(), "MEND heals 8 (cut to 6 by the BLEED it then cleanses, D-124) and cleanses burns and bleeds")
-	reset(); ally.current_hp = 500; hero.current_hp = 500
-	b._self_skill(hero, &"dark_siphon", 0, false, ally)
-	check(ally.current_hp == 512 and hero.current_hp == 500, "DARK BOON heals the chosen ally, not the user")
 	reset(); hero.current_hp = 500; ally.current_hp = 900
 	check(b._weakest_ally(hero) == hero, "The AI heals its weakest ally")
-	reset(); hero.current_hp = 500
-	b._self_skill(hero, &"renew", 0, false)
-	check(hero.current_hp == 500 and hero.regen_rounds == 3, "RENEW heals nothing at once")
-	for _r in 3:
-		await b._status_tick()
-	check(hero.current_hp == 518 and hero.regen_rounds == 0, "RENEW restores 6 HP in each of 3 rounds (%d)" % hero.current_hp)
-	await b._status_tick()
-	check(hero.current_hp == 518, "...and then stops")
+	check(not SkillBook.REMOVED_IDS.has(&"umbral_syphon") and SkillBook.migrate_id(&"dark_siphon") == &"umbral_syphon" and SkillBook.migrate_id(&"renew") == &"venom_bite",
+		"D-222 6B: old DARK BOON / RENEW saves migrate to UMBRAL SYPHON / VENOM BITE")
 
 	# ---- buff
 	reset()

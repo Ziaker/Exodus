@@ -34,9 +34,9 @@ const ANGEL_RANDOM_PRAYERS: Array[StringName] = [
 ## Pool de habilidades roguelike do modo: qualquer uma pode cair como recompensa.
 const SURVIVAL_SKILLS: Array[StringName] = [
 	&"seshen", &"dark_breath", &"shesasa", &"mark_of_sun", &"weaken", &"mazz_bite",
-	&"fang_sting", &"stone_crush", &"howl", &"primal_roar", &"mend", &"dark_siphon",
+	&"fang_sting", &"stone_crush", &"howl", &"primal_roar", &"mend", &"umbral_syphon",
 	&"vuln_pierce", &"twin_fang", &"metut_iguep", &"kha_heka",
-	&"thunder_call", &"drain_claw", &"soul_leech", &"energy_blow", &"ember_ignoma", &"renew",
+	&"thunder_call", &"drain_claw", &"soul_leech", &"energy_blow", &"ember_ignoma", &"venom_bite", &"peseh_metut",
 	&"umbral_gaze", &"blade_dance", &"rock_body", &"ignoma",
 ]
 
@@ -45,11 +45,11 @@ const HEBREW_SKILLS := {
 	&"seshen": "שושן תכלת", &"dark_breath": "נשימת כפור", &"shesasa": "אגם אש",
 	&"mark_of_sun": "סימן רוח", &"weaken": "קרן קללה", &"mazz_bite": "נשיכת צל",
 	&"fang_sting": "סערת ניבים", &"stone_crush": "מעיכה כבדה", &"howl": "יללה",
-	&"primal_roar": "שאגה קדומה", &"mend": "תיקון", &"dark_siphon": "מתנה אפלה",
+	&"primal_roar": "שאגה קדומה", &"mend": "תיקון", &"umbral_syphon": "מתנה אפלה",
 	&"vuln_pierce": "חדירת נשמה", &"twin_fang": "ניב כפול",
 	&"metut_iguep": "ענן ארס", &"kha_heka": "שאיבת בה",
 	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"soul_leech": "עלוקת נשמה",
-	&"energy_blow": "מכת סיום", &"ember_ignoma": "אגנומה לוחשת", &"renew": "חידוש",
+	&"energy_blow": "מכת סיום", &"ember_ignoma": "אגנומה לוחשת", &"venom_bite": "נשיכת ארס", &"peseh_metut": "ניב ארסי",
 	&"umbral_gaze": "מבט הריק", &"ignoma": "כדור אש", &"blade_dance": "מחול להבים", &"rock_body": "גוף סלע", &"stone_body": "גוף אבנים",
 	# D-129 Floater Eye buffs (hebrew placeholder when unidentified after absorption).
 	&"verdant_might": "עוצמה ירוקה", &"verdant_shell": "שריון ירוק",
@@ -272,7 +272,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "succubus.png",
 		"cell": Vector2i(14, 5),
 		"stats": {"max_hp": 26, "max_en": 15, "atk": 5, "mak": 10, "defense": 5, "mef": 9, "agi": 9},
-		"skills": [&"seshen", &"dark_siphon"],
+		"skills": [&"seshen", &"umbral_syphon"],
 	},
 	{
 		"id": "ganesha", "name": "GANESHA", "tier": 3, "macca": 45,
@@ -304,7 +304,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "lich.png",
 		"cell": Vector2i(21, 10),
 		"stats": {"max_hp": 32, "max_en": 18, "atk": 5, "mak": 12, "defense": 6, "mef": 11, "agi": 6},
-		"skills": [&"weaken", &"dark_siphon"],
+		"skills": [&"weaken", &"umbral_syphon"],
 	},
 	{
 		"id": "matador", "name": "MATADOR", "tier": 3, "macca": 55,
@@ -344,7 +344,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "lakshmi.png",
 		"cell": Vector2i(1, 1),
 		"stats": {"max_hp": 38, "max_en": 20, "atk": 6, "mak": 12, "defense": 7, "mef": 11, "agi": 7},
-		"skills": [&"dark_siphon", &"mark_of_sun", &"seshen"],
+		"skills": [&"umbral_syphon", &"mark_of_sun", &"seshen"],
 	},
 	{
 		"id": "hel", "name": "HEL", "tier": 4, "macca": 75,
@@ -352,7 +352,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "hel.png",
 		"cell": Vector2i(23, 19),
 		"stats": {"max_hp": 54, "max_en": 18, "atk": 11, "mak": 13, "defense": 10, "mef": 10, "agi": 7},
-		"skills": [&"weaken", &"shesasa", &"dark_siphon"],
+		"skills": [&"weaken", &"shesasa", &"umbral_syphon"],
 	},
 	{
 		"id": "high_pixie", "name": "HIGH PIXIE", "tier": 3, "macca": 45,
@@ -360,7 +360,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "high_pixie.png",
 		"cell": Vector2i(3, 1),
 		"stats": {"max_hp": 30, "max_en": 16, "atk": 6, "mak": 10, "defense": 6, "mef": 8, "agi": 10},
-		"skills": [&"soul_leech", &"renew"],
+		"skills": [&"soul_leech", &"venom_bite"],
 	},
 	{
 		"id": "nekomata", "name": "NEKOMATA", "tier": 3, "macca": 50,
@@ -384,7 +384,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "phoenix.png",
 		"cell": Vector2i(19, 3),
 		"stats": {"max_hp": 40, "max_en": 18, "atk": 8, "mak": 12, "defense": 8, "mef": 11, "agi": 11},
-		"skills": [&"thunder_call", &"renew"],
+		"skills": [&"thunder_call", &"venom_bite"],
 	},
 	{
 		"id": "barong", "name": "BARONG", "tier": 3, "macca": 50,
@@ -408,7 +408,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "incubus.png",
 		"cell": Vector2i(9, 7),
 		"stats": {"max_hp": 32, "max_en": 16, "atk": 7, "mak": 11, "defense": 6, "mef": 9, "agi": 9},
-		"skills": [&"kha_heka", &"dark_siphon"],
+		"skills": [&"kha_heka", &"umbral_syphon"],
 	},
 	{
 		"id": "quetzalcoatl", "name": "QUETZALCOATL", "tier": 4, "macca": 65,
@@ -424,7 +424,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "leviathan.png",
 		"cell": Vector2i(3, 9),
 		"stats": {"max_hp": 56, "max_en": 18, "atk": 13, "mak": 10, "defense": 12, "mef": 9, "agi": 6},
-		"skills": [&"energy_blow", &"umbral_gaze", &"renew"],
+		"skills": [&"energy_blow", &"umbral_gaze", &"venom_bite"],
 	},
 	{
 		"id": "vampire", "name": "VAMPIRE", "tier": 4, "macca": 60,
@@ -448,7 +448,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "beelzebub.png",
 		"cell": Vector2i(19, 13),
 		"stats": {"max_hp": 60, "max_en": 20, "atk": 14, "mak": 14, "defense": 12, "mef": 11, "agi": 8},
-		"skills": [&"umbral_gaze", &"metut_iguep", &"renew"],
+		"skills": [&"umbral_gaze", &"metut_iguep", &"venom_bite"],
 	},
 	{
 		"id": "pazuzu", "name": "PAZUZU", "tier": 4, "macca": 65,
@@ -464,7 +464,7 @@ const DEMONS := [
 		"silhouette": SILHOUETTES_DIR + "isis.png",
 		"cell": Vector2i(21, 13),
 		"stats": {"max_hp": 42, "max_en": 20, "atk": 8, "mak": 13, "defense": 8, "mef": 12, "agi": 8},
-		"skills": [&"renew", &"kha_heka"],
+		"skills": [&"venom_bite", &"kha_heka"],
 	},
 	{
 		"id": "izanami", "name": "IZANAMI", "tier": 5, "macca": 90,
@@ -475,6 +475,124 @@ const DEMONS := [
 		"skills": [&"umbral_gaze", &"drain_claw", &"metut_iguep"],
 	},
 ]
+
+
+# ------------------------------------------------------------------ D-230 Animais elite
+
+## D-230 (criador 2026-12-02): 8 Animais entram como inimigos ELITE ALEATÓRIOS em todos os estratos,
+## sorteados com os demais (peso igual por espécie) nas patrulhas extras e no surgimento (D-188). Não
+## fazem parte dos 34 DEMONS (a partição 5x7 dos estratos e o CODEX não mudam). Os elementos do
+## universo Maesto são irrelevantes para o jogo. Ficha e kit saem de `animal_profile`.
+const ANIMALS := [
+	{"id": "neko_shogun", "name": "NEKO SHOGUN", "picture": BATTLERS_DIR + "Enigma Neko Shogun.png"},
+	{"id": "bastet", "name": "BASTET", "picture": BATTLERS_DIR + "Holy Bastet.png"},
+	{"id": "azumi", "name": "AZUMI", "picture": BATTLERS_DIR + "Brute Azumi.png"},
+	{"id": "sobek", "name": "SOBEK", "picture": BATTLERS_DIR + "Avatar Sobek.png"},
+	{"id": "hamsa", "name": "HAMSA", "picture": BATTLERS_DIR + "Avian Hamsa.png"},
+	{"id": "girimekhala", "name": "GIRIMEKHALA", "picture": BATTLERS_DIR + "Jaki Girimekhala.png"},
+	{"id": "camazotz", "name": "CAMAZOTZ", "picture": BATTLERS_DIR + "Raptor Camazotz.png"},
+	{"id": "flauros", "name": "FLAUROS", "picture": BATTLERS_DIR + "Fallen Flauros.png"},
+]
+## SP do Animal: 130..180 sorteado + 15 por estrato (D-230).
+const ANIMAL_SP_MIN := 130
+const ANIMAL_SP_MAX := 180
+const ANIMAL_SP_PER_STRATUM := 15
+const ANIMAL_MACCA := 60
+## Balanceamento automático (criador 2026-12-02: "um componente de balanceamento automático"): o SP
+## sorteado acima é o TETO; o Animal nunca passa de `ANIMAL_HERO_CAP` x o SP de referência do herói
+## (o mesmo que os demais inimigos seguem, D-101/D-208). Com o herói forte o bastante, vale o sorteio.
+const ANIMAL_HERO_CAP := 1.5
+## Pesos (soma 100) por arquétipo, na ordem max_hp, max_en, atk, mak, defense, mef, agi.
+const ANIMAL_ARCHETYPES := {
+	"attacker": [24, 6, 26, 4, 14, 8, 18],
+	"magician": [20, 20, 4, 28, 8, 14, 6],
+	"support": [24, 20, 6, 14, 12, 16, 8],
+	"other": [26, 10, 14, 14, 12, 12, 12],
+}
+## Magias Animal (arte egípcia 2D). O kit tem 2 principais daqui + 4..8 sorteadas entre Animal e Mazik.
+const ANIMAL_SKILLS: Array[StringName] = [
+	&"seshen", &"shesasa", &"metut_iguep", &"kha_heka", &"peseh_metut", &"seger", &"ak", &"mekhat",
+]
+const ANIMAL_MAIN_SKILLS := 2
+const ANIMAL_EXTRA_MIN := 4
+const ANIMAL_EXTRA_MAX := 8
+
+
+static func animal_ids() -> Array[String]:
+	var out: Array[String] = []
+	for a in ANIMALS:
+		out.append(String(a.id))
+	return out
+
+
+static func is_animal_id(id: String) -> bool:
+	var sp := species_of(id)
+	for a in ANIMALS:
+		if String(a.id) == sp:
+			return true
+	return false
+
+
+static func animal_def(species: String) -> Dictionary:
+	for a in ANIMALS:
+		if String(a.id) == species:
+			return {
+				"id": species, "name": String(a.name), "tier": 3, "macca": ANIMAL_MACCA,
+				"picture": String(a.picture), "silhouette": SILHOUETTES_DIR + species + ".png",
+				"stats": animal_stats("other", ANIMAL_SP_MIN), "skills": [], "animal": true,
+			}
+	return {}
+
+
+## Ficha de `sp` pontos repartida pelos pesos do arquétipo; o HP absorve o arredondamento.
+static func animal_stats(archetype: String, sp: int) -> Dictionary:
+	var weights: Array = ANIMAL_ARCHETYPES[archetype]
+	var keys := ["max_hp", "max_en", "atk", "mak", "defense", "mef", "agi"]
+	var out := {}
+	var total := 0
+	for i in keys.size():
+		var v := maxi(1, int(round(float(sp) * float(weights[i]) / 100.0)))
+		out[keys[i]] = v
+		total += v
+	out["max_hp"] = maxi(1, int(out["max_hp"]) + sp - total)
+	return out
+
+
+## Arquétipo, SP, ficha e kit do Animal numa instância, determinísticos por semente + instância +
+## estrato. Kit: 2 magias Animal principais + 4..8 sorteadas entre Animal e Mazik (6 a 10 no total).
+static func animal_profile(species: String, run_seed: int, instance_id: String, stratum: int, hero_ref_sp: int = 0) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (absi(run_seed) * 2111 + absi(instance_id.hash()) * 59 + maxi(1, stratum) * 7919 + 3187) % 2147483647
+	var archetypes := ANIMAL_ARCHETYPES.keys()
+	var archetype := String(archetypes[rng.randi_range(0, archetypes.size() - 1)])
+	var sp := rng.randi_range(ANIMAL_SP_MIN, ANIMAL_SP_MAX) + ANIMAL_SP_PER_STRATUM * maxi(1, stratum)
+	var rolled := sp
+	if hero_ref_sp > 0:
+		sp = mini(sp, int(round(float(hero_ref_sp) * ANIMAL_HERO_CAP)))
+	var animal_pool: Array[StringName] = ANIMAL_SKILLS.duplicate()
+	_shuffle_names(animal_pool, rng)
+	var kit: Array[StringName] = []
+	for i in ANIMAL_MAIN_SKILLS:
+		kit.append(animal_pool[i])
+	var rest: Array[StringName] = []
+	for sk in animal_pool.slice(ANIMAL_MAIN_SKILLS):
+		rest.append(sk)
+	for sk in SURVIVAL_SKILLS:
+		if not ANIMAL_SKILLS.has(sk) and not SkillBook.def(sk).is_empty():
+			rest.append(sk)
+	_shuffle_names(rest, rng)
+	for k in mini(rng.randi_range(ANIMAL_EXTRA_MIN, ANIMAL_EXTRA_MAX), rest.size()):
+		kit.append(rest[k])
+	return {"species": species, "archetype": archetype, "sp": sp, "rolled_sp": rolled,
+		"stats": animal_stats(archetype, sp), "skills": kit}
+
+
+static func _shuffle_names(list: Array[StringName], rng: RandomNumberGenerator) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: StringName = list[i]
+		list[i] = list[j]
+		list[j] = tmp
 
 
 ## Normaliza um instance_id do mapa ("pixie#2", "humans_s1#2") para o species_id ("pixie", "humans_s1").
@@ -511,6 +629,8 @@ static func demon_by_id(id: String) -> Dictionary:
 		return floater_eye_def()
 	if is_ghoul_id(sp):
 		return ghoul_def(sp)
+	if is_animal_id(sp):
+		return animal_def(sp)
 	for entry in DEMONS:
 		if String(entry.id) == sp:
 			return entry
@@ -625,7 +745,7 @@ static func floater_eye_count(seed: int, id: String, stratum: int = 0) -> int:
 	var st := stratum if stratum > 0 else SurvivalStrata.stratum_of(id)
 	if st != 2:
 		return 0
-	if seed < 0 or id.is_empty() or is_floater_eye_id(id) or SurvivalStrata.is_warden(id):
+	if seed < 0 or id.is_empty() or is_floater_eye_id(id) or SurvivalStrata.is_warden(id) or is_animal_id(id):
 		return 0
 	# D-143 (7): o demônio tesouro anda e luta sozinho.
 	if SurvivalFortune.is_treasure(seed, id):
@@ -698,7 +818,7 @@ const HUMAN_SPRITES := [
 	{"suffix": "monk", "name": "GAEAN MONK", "picture": BATTLERS_DIR + "Gaean Fallen Monk.png", "uses_en": true,
 		"skills": [&"stone_crush", &"twin_fang", &"rock_body", &"howl"]},
 	{"suffix": "priest", "name": "DARK PRIEST", "picture": BATTLERS_DIR + "Gaean Dark Priest.png", "uses_en": true,
-		"skills": [&"weaken", &"dark_breath", &"umbral_gaze", &"dark_siphon"]},
+		"skills": [&"weaken", &"dark_breath", &"umbral_gaze", &"umbral_syphon"]},
 	{"suffix": "occultist", "name": "OCCULTIST", "picture": BATTLERS_DIR + "Messian Magus.png", "uses_en": true,
 		"skills": [&"ignoma", &"thunder_call", &"kha_heka", &"mark_of_sun"]},
 ]
@@ -922,6 +1042,9 @@ static func daily_seed() -> int:
 static func is_elite(seed: int, id: String, omen: int = 0) -> bool:
 	if SurvivalStrata.is_warden(id) or is_human_id(id) or is_floater_eye_id(id) or is_ghoul_id(id):
 		return false
+	# D-230: o Animal é sempre elite (o sorteio acontece ao entrar no estrato).
+	if is_animal_id(id):
+		return true
 	# D-143: sarcófago e mímico lutam sempre como elite; o demônio tesouro nunca é elite.
 	var tag := SurvivalFortune.tag_of(id)
 	if tag == SurvivalFortune.ELITE_TAG or tag == SurvivalFortune.MIMIC_TAG:
@@ -993,6 +1116,9 @@ static func empower(stats: UnitStats, id: String, seed: int, omen: int) -> Dicti
 		if omen >= 5:
 			stats.atk += 3
 			stats.mak += 3
+	elif is_animal_id(id):
+		# D-230: ficha e kit vêm de `animal_profile`; sem afixo nem reforço de elite comum.
+		tag = "ANIMAL"
 	elif is_elite(seed, id, omen):
 		var affix := elite_affix(seed, id)
 		tag = "ELITE:" + affix
@@ -1076,7 +1202,7 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 			return h_out
 		return units.slice(0, mini(HUMAN_COUNT, units.size()))
 	# D-189: o ghoul luta sozinho (com o inimigo que ele estiver combatendo, somado na batalha).
-	if is_ghoul_id(sp):
+	if is_ghoul_id(sp) or is_animal_id(sp):
 		var alone: Array[String] = [sp]
 		return alone
 	var found := -1

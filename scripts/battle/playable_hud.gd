@@ -1078,7 +1078,7 @@ func turn_strip_entries() -> Array[Dictionary]:
 		if not unit.is_alive(): continue
 		result.append({
 			"unit": unit,
-			"text": NameCase.of(unit.display_name) if unit.is_player else "FOE",
+			"text": NameCase.of(unit.display_name),
 			"current": unit == owner,
 			"done": unit != owner and unit.acts_available <= 0,
 		})
@@ -1151,7 +1151,7 @@ func _sp_window() -> void:
 	var foe: BattleUnit = pair[1]
 	if own == null or foe == null: return
 	var own_text := "%s · %d SP" % [NameCase.of(own.display_name), own.current_sp]
-	var foe_text := "FOE · %d SP" % foe.current_sp
+	var foe_text := "%s · %d SP" % [NameCase.of(foe.display_name), foe.current_sp]
 	# Texto nunca invade a barra: cada lado tem seu espaço reservado antes dela.
 	var own_limit := SP_TRACK.position.x - 64.0 - 6.0
 	var foe_limit := (SCREEN.x - 20.0 / 3.0) - SP_TRACK.end.x - 6.0
@@ -1214,6 +1214,37 @@ func _foe_glow(texture: Texture2D, art: Rect2, region: Rect2, lifted: float, hid
 				Color(FOCUS_GLOW_INK, lifted))
 
 
+## Creator 2026-12-02: the enemy's available ACT as four squares ABOVE its art (filled = available).
+## A square that was just spent flashes red for 0.4 s.
+const FOE_ACT_SQUARE := 6.4
+const FOE_ACT_GAP := 2.4
+const FOE_ACT_FLASH := 0.4
+var _foe_acts_seen: Dictionary = {}
+
+
+func _foe_act_squares(unit: BattleUnit, art: Rect2) -> void:
+	var key := unit.id
+	if not _foe_acts_seen.has(key):
+		_foe_acts_seen[key] = {"acts": unit.acts_available, "from": unit.acts_available, "age": 99.0, "stamp": time}
+	var seen: Dictionary = _foe_acts_seen[key]
+	if unit.acts_available != seen.acts:
+		seen["from"] = seen.acts
+		seen["acts"] = unit.acts_available
+		seen["stamp"] = time
+	var age: float = time - float(seen.stamp)
+	var width := 4.0 * FOE_ACT_SQUARE + 3.0 * FOE_ACT_GAP
+	var top := maxf(art.position.y - FOE_ACT_SQUARE - 10.0, TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 2.0)
+	var left := art.get_center().x - width * 0.5
+	for i in 4:
+		var sq := Rect2(left + i * (FOE_ACT_SQUARE + FOE_ACT_GAP), top, FOE_ACT_SQUARE, FOE_ACT_SQUARE)
+		if i < unit.acts_available:
+			draw_rect(sq, Color("e7ddd4"))
+		elif age < FOE_ACT_FLASH and i >= unit.acts_available and i < int(seen["from"]):
+			draw_rect(sq, Color("ff2a2a"))
+		else:
+			draw_rect(Rect2(sq.position + Vector2(0.5, 0.5), sq.size - Vector2.ONE), Color(1, 1, 1, 0.66), false, 1)
+
+
 func _enemy(_x: float, index: int) -> void:
 	if index >= opponents.size(): return
 	var unit := opponents[index]
@@ -1232,6 +1263,7 @@ func _enemy(_x: float, index: int) -> void:
 		if lift != Vector2.ZERO or float(pose.squash) != 1.0:
 			art = DuatFX._posed(art, pose)
 		blink = bool(pose.flash)
+	_foe_act_squares(unit, art)
 	var texture := silhouettes[index % silhouettes.size()]
 	var region := Rect2(Vector2.ZERO, texture.get_size())
 	var box := Rect2(column.position + Vector2(maxf(0.0, (column.size.x - SPRITE_BOX.x) * 0.5), 0), SPRITE_BOX)
