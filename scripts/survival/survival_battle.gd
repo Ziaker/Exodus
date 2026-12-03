@@ -287,6 +287,7 @@ func _create_units() -> void:
 	var floater_idx := 0
 	var cur_stratum := SurvivalState.stratum()
 	var paths: Array[String] = []
+	var human_classes_used: Array[String] = []
 	for i in encounter_ids.size():
 		var def := SurvivalData.demon_by_id(encounter_ids[i])
 		if def.is_empty():
@@ -364,8 +365,17 @@ func _create_units() -> void:
 				label = "HOARDER " + label
 			elif gilded_role == &"thief":
 				label = "THIEF " + label
+		# Criador 2026-12-03: os humanos genéricos (HUMAN A/B/C) não se distinguem por letra: cada um
+		# ganha um nome de classe sorteado a partir do arquétipo de IA que usa (BRUTE, CASTER, ...).
+		var human_class := ""
+		if String(def.get("name", "")).begins_with("HUMAN ") and not _sanctuary_twins:
+			human_class = SurvivalData.human_class_pick(run_seed, String(encounter_ids[i]), i, human_classes_used)
+			human_classes_used.append(human_class)
+			label = String(SurvivalStrata.TEMPERAMENT_LABELS[human_class])
 		var enemy := BattleUnit.new(StringName("foe_%d" % i), label, enemy_stats, false)
 		enemy.kind = StringName(String(def.id))
+		if not human_class.is_empty():
+			enemy.set_meta("human_temperament", human_class)
 		if gilded_role != &"":
 			_gilded_roles[enemy.id] = gilded_role
 			enemy.set_meta("gilded_role", gilded_role)
@@ -1901,6 +1911,8 @@ func temperament_of(unit: BattleUnit) -> String:
 		return "support"
 	if unit != null and String(unit.get_meta("ally_kind", "")) == "fallen":
 		return SurvivalData.FALLEN_ALLY_TEMPERAMENT
+	if unit != null and unit.has_meta("human_temperament"):
+		return String(unit.get_meta("human_temperament"))
 	if unit != null and unit.has_meta("ally_id"):
 		return SurvivalStrata.temperament(String(unit.get_meta("ally_id")))
 	return SurvivalStrata.temperament(encounter_instance if _sanctuary_twins else String(unit.kind))

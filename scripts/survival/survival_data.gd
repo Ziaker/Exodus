@@ -1140,6 +1140,22 @@ static func empower(stats: UnitStats, id: String, seed: int, omen: int) -> Dicti
 	return {"skills": extra, "tag": tag}
 
 
+## Arquétipo de IA (e, com ele, o nome de classe) de um humano genérico: sorteado pela semente, sem
+## repetir os já usados na luta enquanto houver arquétipos livres.
+static func human_class_pick(run_seed: int, instance_id: String, slot: int, used: Array) -> String:
+	var all: Array[String] = []
+	for k in SurvivalStrata.TEMPERAMENT_LABELS.keys():
+		all.append(String(k))
+	var free: Array[String] = []
+	for k in all:
+		if not used.has(k):
+			free.append(k)
+	var pool: Array[String] = free if not free.is_empty() else all
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (absi(run_seed) * 1009 + absi(instance_id.hash()) * 37 + slot * 211 + 5003) % 2147483647
+	return pool[rng.randi_range(0, pool.size() - 1)]
+
+
 static func battle_label(id: String, seed: int, omen: int) -> String:
 	var def := demon_by_id(id)
 	var base := String(def.get("name", id))

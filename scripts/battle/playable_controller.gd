@@ -449,6 +449,61 @@ func _repeat_choices(detail: Dictionary) -> bool:
 	return true
 
 
+## Criador 2026-12-03: ao definir uma ação, o log mostra a ação já definida (a última da fila) e a
+## que está prestes a ser definida. Texto da ação já definida ("" se a fila está vazia).
+func queued_action_text() -> String:
+	if _planned.is_empty() or _planned.back() >= _plan_options.size():
+		return ""
+	var i := _planned.size() - 1
+	var command: String = _plan_options[_planned[i]]
+	var detail: Dictionary = _planned_skills[i] if i < _planned_skills.size() else {}
+	var label := command
+	if command == FIGHT:
+		var sk := StringName(detail.get("skill", &""))
+		label = "ATTACK" if sk == &"" else NameCase.of(SkillBook.display_name(sk))
+	var target: BattleUnit = _planned_targets[i] if i < _planned_targets.size() else null
+	if target != null:
+		label += " ▸ " + NameCase.of(target.display_name)
+	return label
+
+
+## Tipo da ação, para a cor no log: attack (ATTACK e magias físicas), magic, support (STAT/buff/cura),
+## pray, item, wait (REST/PASS/REACT) ou other (ABSORB, FLEE, PARTY, DUAT...).
+func action_kind(command: String, detail: Dictionary) -> String:
+	match command:
+		"FIGHT":
+			var sk := StringName(detail.get("skill", &""))
+			if sk == &"":
+				return "attack"
+			var def := SkillBook.def(sk)
+			if String(def.get("cat", "")) == "STAT" or String(def.get("kind", "")) in ["buff", "heal"]:
+				return "support"
+			return "magic" if String(def.get("cat", "")) == "MAGI" else "attack"
+		"PRAY": return "pray"
+		"ITEM": return "item"
+		"REST", "PASS", "REACT": return "wait"
+	return "other"
+
+
+func queued_action_kind() -> String:
+	if _planned.is_empty() or _planned.back() >= _plan_options.size():
+		return "other"
+	var i := _planned.size() - 1
+	return action_kind(_plan_options[_planned[i]], _planned_skills[i] if i < _planned_skills.size() else {})
+
+
+func highlighted_action_kind() -> String:
+	return action_kind(highlighted_action_text(), {})
+
+
+## A ação que o cursor do plano está prestes a definir ("" se o cursor está em EXEC/UNDO).
+func highlighted_action_text() -> String:
+	var index: int = hud.plan_index
+	if index < 0 or index >= _plan_options.size() or _plan_options[index] in ["EXEC", "UNDO"]:
+		return ""
+	return _plan_options[index]
+
+
 ## D-185: linha do log enquanto o cursor do plano está no ABSORB (a chance base é a diferença
 ## de SP; cada ponto de SP tirado no aperto soma 1%).
 func plan_info(index: int) -> String:

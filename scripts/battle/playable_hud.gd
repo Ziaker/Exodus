@@ -166,6 +166,15 @@ var events: Array[Dictionary] = []
 var events_read := 0
 const EVENT_CAP := 64
 const NO_INK := Color(0, 0, 0, 0)
+## Criador 2026-12-03: cor por tipo de ação nas linhas QUEUED / NEXT do log (a reza reaproveita o #f5f58c da D-048).
+const ACTION_INKS := {
+	"attack": Color("ff837a"), "magic": Color("c9a0ff"), "support": Color("8fe3a0"),
+	"pray": Color("f5f58c"), "item": Color("8fd0ff"), "wait": Color("b8b8c8"), "other": Color("ffc27a"),
+}
+
+
+static func action_ink(kind: String) -> Color:
+	return ACTION_INKS.get(kind, NO_INK)
 const TRANSIENT_LOG_MODES := ["skill", "pray", "en_extra", "absorb", "item"]
 ## D-057 / D-135 / D-136: enemy roles use plain bold text (ROLE_ARROW_INKS); hero roles
 ## live inside the hero card (options 2 + 3: left inner strip + subtle horizontal tint +
@@ -515,6 +524,10 @@ func _process(delta: float) -> void:
 		_shakes[sid] += delta
 		if _shakes[sid] >= SHAKE_SECONDS: _shakes.erase(sid)
 	_track_hp_shake()
+	for did in _death_age.keys():
+		_death_age[did] += delta
+		if _death_age[did] >= EnemyDeathFx.duration():
+			_death_age[did] = EnemyDeathFx.duration() + 1.0  # terminou: fica apagado (não recomeça)
 	es_hud.tick(delta, players + opponents)
 	for key in _unit_seen:
 		_unit_seen[key].sp_age += delta
@@ -627,6 +640,9 @@ func _track_hp_shake() -> void:
 ## D-125 (SkillGrotesqueFX): units whose enemy silhouette is replaced by the fever-warp overlay (the HUD
 ## skips the plain black silhouette) and the horizontal wobble of a hero card under the same warp.
 var warp_hidden: Dictionary = {}
+## Animação de morte dos inimigos (EnemyDeathFx): idade por inimigo e quem já foi visto vivo.
+var _death_age: Dictionary = {}
+var _foe_seen_alive: Dictionary = {}
 var warp_card: Dictionary = {}
 
 
@@ -1248,7 +1264,18 @@ func _foe_act_squares(unit: BattleUnit, art: Rect2) -> void:
 func _enemy(_x: float, index: int) -> void:
 	if index >= opponents.size(): return
 	var unit := opponents[index]
-	if not unit.is_alive() or broken_units.has(unit): return
+	if broken_units.has(unit): return
+	if not unit.is_alive():
+		# Protótipo 2026-12-03: o inimigo que acabou de cair morre com uma das 3 animações (EnemyDeathFx).
+		if _foe_seen_alive.has(unit.id) and not _death_age.has(unit.id):
+			_death_age[unit.id] = 0.0
+		if _death_age.has(unit.id) and not silhouettes.is_empty():
+			var dead_art := enemy_sprite_rect(index)
+			var dead_ink := FLOATER_EYE_GREEN if unit.race == &"floater_eye" else (GHOUL_BLUE if unit.race == &"ghoul" else Color.BLACK)
+			EnemyDeathFx.draw(self, silhouettes[index % silhouettes.size()], dead_art, float(_death_age[unit.id]), dead_ink, index + 1)
+		return
+	_foe_seen_alive[unit.id] = true
+	_death_age.erase(unit.id)
 	var column := enemy_column(index)
 	var art := enemy_sprite_rect(index)
 	art.position += shake_offset(unit)
@@ -1724,6 +1751,17 @@ func visible_log_entries() -> Array[Dictionary]:
 	var end := _events_end()
 	var shown: Array[Dictionary] = []
 	shown.assign(events.slice(maxi(0, end - LOG_LINES), end))
+	# Criador 2026-12-03: ao definir uma ação, o log mostra a ação já definida e a que está
+	# prestes a ser definida.
+	if battle != null and mode in ["plan", "target", "skill", "pray", "item", "en_extra"] \
+			and battle.has_method("queued_action_text"):
+		var queued: String = battle.queued_action_text()
+		if not queued.is_empty():
+			shown.append({"text": "QUEUED  " + queued, "ink": action_ink(battle.queued_action_kind()), "transient": true})
+		if mode == "plan":
+			var next_action: String = battle.highlighted_action_text()
+			if not next_action.is_empty():
+				shown.append({"text": "NEXT  " + next_action, "ink": action_ink(battle.highlighted_action_kind()), "transient": true})
 	var text := _log_text()
 	if not text.is_empty():
 		shown.append({"text": text, "ink": NO_INK, "transient": true})
