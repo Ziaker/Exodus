@@ -1560,6 +1560,7 @@ Fallen tem identidade definida pela D-126 (§15); THÉOS é Maesto, o criador, c
 
 - **Yoch** é o nome do aliado jogável a partir de 2026-11-22 (antes "Ally"/"aliado
   placeholder"). Raça: **humano**. Usa o sistema de Reza (§9.1).
+- **D-232 (identidade e nome):** Yoch é a contraparte de **João Batista** em EXODUS; seu nome deriva de **Yochanan**. A correspondência é canônica, mas os episódios, relações e destino da figura bíblica não são automaticamente incorporados à campanha.
 - **Fallen (Deviron/Samael)** é um Daema, o primeiro devilman (D-126).
 - A lista anterior D-048 (humanos, animais, monstros e demônios) não é exaustiva: **Daema** é outra raça, distinta da raça **demônio** (D-128). Animais ainda não estão presentes na época de EXODUS (D-126).
 - Todos os anjos de Maesto são Daemas (D-126/D-128; §15), criados para testes de criação de demônios. Deviron é o Daema do primeiro demônio. Essa classificação de lore não altera categorias mecânicas.
@@ -3658,3 +3659,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-229 · 2026-12-02 (escolha do criador entre protótipos em vídeo) — feedback visual de fim de round.**
   Ao fechar o round, a faixa de turnos conta o fim: cada nome leva um **corte rubro** com clarão creme, faíscas ocre e tremor curto; a faixa some e **`ROUND NN  END`** bate grande no lugar dela (risco de luz ocre atravessando a tela, tremor forte, arena escurecida); a faixa **renasce nome a nome com estouro ocre**, o contador do canto pisca e o round seguinte começa com o anúncio `ROUND NN+1` de sempre. Intensidade **forte** (protótipo A2: corte de 3 px, 8 faíscas por nome, tremor 2/4 px, arena a 55%). Duração ~2,6 s; o round seguinte começa aos ~2 s (o estouro termina por cima dele). Impacto: `scripts/battle/round_end_fx.gd`, `scripts/battle/playable_controller.gd` (fim do laço de rounds), `tools/capture_round_end.gd`.
+
+- **D-232 · 2026-12-02 (definição do criador) — Yoch, João Batista e origem do nome — CÂNONE NARRATIVO.**
+  Registro autoral: “Saiba q, João é Yoch, de yochanan”. **Yoch é a contraparte de João Batista em EXODUS, e seu nome deriva de Yochanan.** Esta decisão estabelece a correspondência autoral e a origem do nome; não estabelece por si só parentesco, biografia, cronologia, papel em relação ao falso Jesus ou destino narrativo, nem altera raça, habilidades, recursos ou regras de combate. Impacto: `docs/GDD.md` §13.1 e Apêndice A, `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md` §1.4. Registro exclusivamente documental.
