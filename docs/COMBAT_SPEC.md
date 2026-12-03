@@ -33,16 +33,19 @@
   `BattleUnit.recover_en_flat()`, com testes em `test_battle_combat.gd`.
   **D-105 (criador, 2026-11-25):** no turno o REST continua exatamente assim, mas ele
   **deixou de ser reação**.
-- **PASS — D-105 (criador, 2026-11-25; IMPLEMENTADO):** passa a vez **sem gastar ato** e sem
-  ganhar EN, SP ou PP. O herói **fica com os atos**, volta a agir nas vezes seguintes da mesma
-  rodada (agindo ou reagindo) e o que sobrar no fim da rodada vai ao estoque (D-005). Ex.: com
-  2 atos, ATTACK gasta 1; o outro pode ser usado mais tarde na rodada ou vira +1 ato na
-  próxima. Fica **logo antes do REST** no menu do turno (Fallen: FIGHT, ITEM, PASS, REST,
-  ABSORB; Yoch: FIGHT, PRAY, ITEM, PASS, REST), pode fechar uma fila (``ATTACK, PASS``) e
-  **não é reação**. Se a vez voltar a quem passou sem que ninguém tenha agido desde então
-  (todos que ainda têm vez passaram), **a rodada acaba**. PASS perdido numa interrupção
-  (D-049) **não dá ato** ao inimigo. Implementado em `PlayableController._execute_pass()` e
-  `_next_live_actor()`, com `tests/verify_playable_pass.gd`.
+- **PASS — D-231 (criador, 2026-12-02; PROVISÓRIO; IMPLEMENTADO; supera o custo e a ordem da D-105):** gasta
+  **1 ACT** e não dá EN, SP nem PP. A vez vai **na hora ao outro aliado** que ainda tem ato,
+  **ignorando a AGI**; o inimigo que vinha antes dele na ordem **ainda age depois dele** (a ordem
+  recomeça logo após quem passou). Se o aliado do salto também passar, a vez não salta de volta.
+  Sem aliado com ato, o PASS só encerra o turno. Os atos que sobram ficam para as vezes seguintes
+  da rodada e, no fim dela, vão ao estoque (D-005). Ex.: com 2 atos, PASS gasta 1 e fica 1.
+  Fica **logo antes do REST** (Fallen: FIGHT, ITEM, PASS, REST, ABSORB; Yoch: FIGHT, PRAY, ITEM,
+  PASS, REST), pode fechar uma fila (``ATTACK, PASS`` gasta 2 atos) e **não é reação**. Se a vez voltar
+  a quem passou sem que ninguém tenha agido desde então, **a rodada acaba**. PASS perdido numa
+  interrupção (D-049) conta como qualquer comando (o herói perde o ato, o inimigo ganha +1).
+  Origem: D-105 (2026-11-25, PASS sem custo). Implementado em `PlayableController._execute_pass()`,
+  `_next_live_actor()` e `_pass_jump_ally()`, com `tests/verify_playable_pass.gd`.
+  **EXPERIMENTO, PODE SER REVERTIDO A QUALQUER MOMENTO:** a chave `PASS_JUMP_PROVISIONAL` em `scripts/battle/playable_controller.gd` em `false` volta à D-105 (PASS sem custo, sem salto de vez); os testes de PASS acompanham.
 - Mapeamento dos `.rvdata`: `MaxHP→HP`, `MaxMP→EN`, `ATK→ATK`, `DEF→DEF`,
   `MAT→MAK`, `MDF→MEF`, `LUK→AGI`.
 
@@ -266,8 +269,8 @@
   2 atos e resolve na hora (D-104).
   Os atos restantes vão ao estoque e `acts_available` zera. Não equiparar PASS
   a REST. A regeneração automática no fim de rodada permanece distinta.
-  **D-105:** REST só no turno próprio (não é reação). Para passar a vez sem gastar atos e
-  voltar a agir na mesma rodada existe o **PASS** (acima).
+  **D-105:** REST só no turno próprio (não é reação). Para passar a vez e
+  voltar a agir na mesma rodada existe o **PASS** (acima; D-231: gasta 1 ACT).
 - **D-005 (2026-11-21): teto de 4 atos disponíveis no total por personagem**, somando
   atos novos da rodada, atos armazenados e bônus de SP/Press Turn. Vale igualmente
   para Fallen, aliados e inimigos. Substitui a interpretação de 4 armazenados
@@ -285,8 +288,8 @@
   Yoch > inimigo > Fallen`). Na sua vez, o combatente executa **a fila inteira** que
   planejou (dois ataques na fila gastam os dois atos naquela vez só) e passa a vez; se
   sobrar ato, ele planeja de novo quando o ciclo voltar. A fila da D-046 continua.
-  **D-105:** PASS passa a vez sem gastar ato e o ciclo continua; se a vez voltar a quem
-  passou sem ninguém ter agido desde então, a rodada acaba (atos que sobraram vão ao estoque).
+  **D-105 / D-231:** PASS gasta 1 ACT e a vez vai na hora ao outro aliado (ignora a AGI; o inimigo pulado
+  age depois dele); se a vez voltar a quem passou sem ninguém ter agido desde então, a rodada acaba (atos que sobraram vão ao estoque).
   - **Empate de AGI:** age antes quem tem **mais SP no início da rodada**. Empate de AGI
     **e** SP: **PENDENTE**.
   - Inimigo: a quantidade de ataques por vez fica como está (combo D-047 de até 2); o

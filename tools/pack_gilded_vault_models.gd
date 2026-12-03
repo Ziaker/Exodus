@@ -5,10 +5,11 @@ const ROOT := "res://assets/generated/survival/the_gilded_maw/landmarks/"
 
 
 func _initialize() -> void:
-	var models: Array[String] = ["sea_horizon"]
-	for zone in range(1, 6):
-		for variant in 3:
-			models.append("zone_%d_%d" % [zone, variant])
+	var models: Array[String] = ["sea_horizon", "sea_lookout"]
+	if "--only-sea" not in OS.get_cmdline_user_args():
+		for zone in range(1, 6):
+			for variant in 3:
+				models.append("zone_%d_%d" % [zone, variant])
 	for name: String in models:
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()

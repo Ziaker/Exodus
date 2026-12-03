@@ -553,7 +553,9 @@ func _test_repeat_and_skill_memory() -> void:
 		for _i in 4:
 			await process_frame
 		var kept: Array = b._planned.duplicate()
-		b._planned.assign([b._plan_options.find("ITEM")])
+		# ITEM became repeatable in D-223: use a command R can never replay (FLEE, else PARTY).
+		var not_repeatable: int = b._plan_options.find("FLEE") if b._plan_options.has("FLEE") else b._plan_options.find("PARTY")
+		b._planned.assign([not_repeatable])
 		var other := BattleUnit.new(&"other", "OTHER", hero.stats, true)
 		b._last_plans[other.id] = [{"command": b.FIGHT, "detail": {}, "target": null}]
 		var all: Array[String] = []

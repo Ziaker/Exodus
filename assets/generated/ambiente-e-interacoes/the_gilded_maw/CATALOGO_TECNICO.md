@@ -1,0 +1,215 @@
+# Boca Dourada · catálogo técnico e desempenho
+
+## Arquivos de origem e uso
+
+| Arquivo | Conteúdo e etapa |
+|---|---|
+| [The_Gilded_Maw_Estudos.blend](The_Gilded_Maw_Estudos.blend) | Quatro maquetes de pesquisa A–D, materiais procedurais, câmeras de estudo e Geometry Nodes para as moedas. Gerador `estudos.py`. |
+| [The_Gilded_Maw_3000.blend](malhas_3000/The_Gilded_Maw_3000.blend) | Quatro versões leves das maquetes. O gerador `malhas_3000.py` simplifica curvas e superfícies e contabiliza as moedas instanciadas. |
+| [The_Gilded_Maw_Monuments.blend](../../survival/the_gilded_maw/The_Gilded_Maw_Monuments.blend) | Fonte das 15 variantes de salas. O gerador `tools/model_gilded_landmarks.py` exporta as variantes e os módulos costeiros. |
+| [Sea_Of_Hoards.blend](oceano_estudo/Sea_Of_Hoards.blend) | Superfícies, cristas, torres, moedas e mirante. A corrente e os saltos entram no Godot. |
+| [Midas_e_Fechaduras.blend](interacoes_estudo/Midas_e_Fechaduras.blend) | Porta em seis estados e três fechaduras com os dois momentos de abertura. |
+| [Gravador_da_Catedral.blend](interacoes_estudo/Gravador_da_Catedral.blend) | Sulcos editáveis nas cinco placas do estudo da Catedral das Fechaduras. |
+| [Cofres_Encaixados.blend](interacoes_estudo/Cofres_Encaixados.blend) | Fechaduras concêntricas com um cofre dentro da folha externa e dobradiças independentes. |
+| [Abobadas_da_Boca_Dourada.blend](Abobadas_da_Boca_Dourada.blend) | Planta modular das 50 câmaras e 59 passagens, com escala e pontos de encaixe extraídos da cena do Survival. |
+| [Abobadas_da_Boca_Dourada_Tetos.blend](Abobadas_da_Boca_Dourada_Tetos.blend) | Planta modular da `v.0012` com coberturas, cortes de inspeção e os 100 focos dourados da cena. |
+| [Monolitos_da_Cunhagem.blend](Monolitos_da_Cunhagem.blend) | Operador da Casa da Cunhagem com três estudos e controles da malha no Blender. |
+| [Denticao_da_Mandibula.blend](Denticao_da_Mandibula.blend) | Arcada editável de `V-P3`, com os 17 dentes, seis selos e a estrutura da sala com teto. |
+| [Compressao_do_Tesouro.blend](Compressao_do_Tesouro.blend) | Crista, torre e moedas do Oceano dos Tesouros em peças de origem, compressão, fundição e miniatura. |
+| [Midas_Ponte_e_Fonte.blend](interacoes_estudo/Midas_Ponte_e_Fonte.blend) | Ponte e fonte em seis estados por objeto. |
+
+Os materiais dos arquivos artísticos guardam os nós editáveis. Os GLBs de sala usam imagens embutidas em materiais já preparados para exportação. `tools/pack_gilded_vault_models.gd` empacota os monumentos, o horizonte e o mirante em cenas nativas. O céu usa `gold_cloud_vault.scn` com textura emissiva e uma animação importada. O Godot acrescenta o filtro da exploração, a corrente e o brilho das moedas.
+
+## Abóbadas modulares na escala do Survival
+
+A cena **Boca Dourada · planta modular** reúne as câmaras e passagens do §12.8 nas posições de jogo. Os nomes dos módulos são os IDs da planta. Cada coleção pode ser inserida pelo Asset Browser. Para editar a malha de uma instância na planta, abra a coleção de origem ou transforme a instância em objetos reais no Blender. As cenas **Inspeção** mostram as cinco zonas, os dois parapeitos e o corte de uma passagem com o teto removido apenas na vista de inspeção. As cenas **Exploração** guardam a altura, o campo vertical e o recuo da câmera do Survival, com a cúpula dourada e as câmaras vizinhas montadas.
+
+O Godot emitiu 1.585 quads de piso, 1.562 quads de paredes e 335 quads de teto. O Blender reabriu o arquivo final e comparou a posição e a orientação dos 3.482 quads. Cada câmara tem 5 × 5 unidades. A câmera foi medida em 0,2105 unidade acima do piso, com campo vertical de 77,73°. Os vãos dos corredores e as bordas dos mirantes vieram da malha da cena. Nos dois mirantes, a barreira da grade continua em vigor mesmo onde o modelo abre a vista para fora. As coleções trazem os marcos existentes, entre eles reservatórios, plataformas, arcos de fechadura e os cofres em forma de dentes.
+
+Uma primeira exportação passou de 3.000 vértices na sala `IV-P1`. O gerador agora exporta os pisos retangulares das câmaras como um quad contínuo de mesmo contorno e área. A planta editável mantém a subdivisão por célula. `--check-glb` abriu 109 exportações e mediu um máximo de 2.992 vértices em `IV-P1`. No arquivo editável, o maior módulo foi `III-L2`, com 1.188 vértices. Um novo detalhe em `IV-P1` pode ultrapassar o teto de exportação. Os materiais procedurais e a iluminação da prévia precisam de tratamento próprio para uso como novos recursos no Godot. As portas articuladas, os gatilhos e a transformação de Midas pertencem às respectivas interações.
+
+Reprodução com o Godot 4.7.2 e o Blender 5.2 na base `5af701c0dba3156f256c31fac130f436d631d8e0` (main e `origin/main` em `0 0`):
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_vault_modules/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 480 -s res://tools/export_gilded_vault_grid.gd
+$d03Blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Vaults='assets/generated/ambiente-e-interacoes/the_gilded_maw/Abobadas_da_Boca_Dourada.blend'
+& $d03Blender -b --python-exit-code 4 --python tools/model_gilded_vault_modules.py
+& $d03Blender -b $d03Vaults --python-exit-code 4 --python tools/model_gilded_vault_modules.py -- --check-glb
+```
+
+`--glb-dir` preserva as exportações em uma pasta indicada dentro do projeto. As capturas usam `-- --render I-P3 II-P3 III-P3 III-L2 III-L3 IV-P3 V-P3 I-P1--I-P2 --pov V-P3`. O filtro do jogo foi aplicado no Godot à vista `V-P3_pov`. `verify_survival_gilded_maw.gd` e `verify_survival_gilded_maw_world.gd` registraram zero falhas. [Planta renderizada](../../../../captures/gilded_vault_modules/planta_raw.png) · [Prancha de módulos](../../../../captures/gilded_vault_modules/modulos.png) · [Relatório por módulo](../../../../captures/gilded_vault_modules/model.json).
+
+## Monólitos da Casa da Cunhagem
+
+O operador do §12.1 usa a planta e a câmera da sala `I-P3`. O arquivo traz uma base para comparação, um ensaio de fratura e erosão e um ensaio de suspensão e interseção. Numa fratura, o bloco é dividido em duas malhas fechadas com um vão entre elas. A erosão corta os cantos. A cor usa a projeção mineral do gerador original da Boca Dourada.
+
+Os 14 controles ficam em **Cena → Propriedades personalizadas**. `dimensoes` contém largura, profundidade e espessura. `escala`, deslocamentos horizontal e vertical, `rotacao` e `assimetria` afetam a composição. `intersecao` altera a separação vertical das camadas. `suspensao` eleva principalmente as superiores. `densidade` aproxima ou afasta as duas pilhas. `seed`, `blocos`, `proporcao_ouro`, `fraturamento` e `erosao` completam o conjunto. Após a edição, use o comando abaixo no console Python do Blender apontando para o seu checkout do projeto.
+
+```python
+import bpy, runpy
+runpy.run_path(r"C:/caminho/Exodus/tools/model_gilded_monoliths.py")["regenerate"](bpy.context.scene)
+```
+
+Para reproduzir, use `blender -b --python-exit-code 4 --python tools/model_gilded_monoliths.py`. Reabra o arquivo com `blender -b <Monolitos_da_Cunhagem.blend> --python-exit-code 4 --python tools/model_gilded_monoliths.py -- --render`. `--verify` faz as mesmas verificações geométricas sem renderizar. Para fornecer parâmetros via JSON, passe `-- --config dados.json --output novo.blend`. O Godot aplica o filtro com `--path . --quit-after 240 -s res://tools/filter_gilded_study_matrix.gd -- gilded_monoliths base_pov fratura_pov suspensao_pov`.
+
+Na base `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`, a reabertura identificou mudanças na malha ou no material para os 14 controles e reproduziu a mesma malha com a mesma seed. `blender -b <Monolitos_da_Cunhagem.blend> --python-exit-code 4 --python captures/gilded_monoliths/qa.py` verificou 48 combinações de corte, exportou as três variantes em GLB e lançou raios da câmera para as três aberturas de `I-P3`. O maior GLB de ensaio teve 1.050 vértices. Este teste mede as linhas centrais na altura da câmera. O espaço ocupado pelos blocos pode variar com ajustes futuros. [Comparação no Blender](../../../../captures/gilded_monoliths/comparacao.png) · [Resultados de geometria](../../../../captures/gilded_monoliths/monoliths.json) · [Auditoria das exportações](../../../../captures/gilded_monoliths/qa.log).
+
+O Godot abriu os três GLBs em memória na sala real de `I-P3` e registrou nove quadros com o piso, os núcleos e o filtro da exploração. A captura usa `--path . --quit-after 600 -s res://captures/gilded_monoliths/capture_in_survival.gd` com o perfil isolado `captures/gilded_monoliths/survival_profile`. As fendas oblíquas são legíveis na vista de inspeção. Do nível do jogador, parte delas se confunde com a sombra sob as pilhas. A escolha da composição e o ensaio em movimento seguem pendentes. [Três orientações por variante na cena do Survival](../../../../captures/gilded_monoliths/comparacao_survival.png) · [Log da cena real](../../../../captures/gilded_monoliths/survival_preview.log).
+
+## Dentição da Mandíbula
+
+O operador do §12.4 abre na cena **Mandíbula · corte e controles**, com a composição de `V-P3` como referência. **Cobertura** mostra a sala montada. **Exploração** mantém as paredes, o teto e as salas vizinhas no campo da câmera. As três cenas mostram a mesma coleção editável de dentes. Em **Cena → Propriedades personalizadas**, `quantidade` recebe o total superior e inferior. Os demais controles ajustam tamanho, espaçamento, curvatura, assimetria, sobreposição, desgaste, proporção metálica, deformação e espessura do suporte arquitetônico.
+
+`encaixes` aceita JSON por posição. As chaves `S01…` identificam os dentes superiores e `I01…` os inferiores. `posicao` e `rotacao_graus` posicionam o dente e o selo. `rachadura` recebe `ponto`, `normal` e `abertura` nas coordenadas do monumento antes da rotação da sala. `fundir_com` recebe `Stone footing -1` ou `Stone footing 1`. O dente tem de intersectar parcialmente o bloco. A união preserva a extensão do conjunto e mantém os materiais ao redor do contato. Após editar os controles, execute o comando abaixo no console Python do Blender a partir de um checkout do projeto.
+
+```python
+import bpy, runpy
+runpy.run_path(r"C:/caminho/Exodus/tools/model_gilded_dentition.py")["regenerate"](bpy.context.scene)
+```
+
+Na `main` em `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`, `blender -b --python-exit-code 4 --python tools/model_gilded_dentition.py` salvou o estudo. A reabertura com `-- --render` testou os dez controles individualmente e comparou a configuração neutra com a malha de origem. A sala exportou com **2.786 vértices**. Uma cópia gerada com `-- --config captures/gilded_dentition/qa_encaixes.json --output captures/gilded_dentition/qa_encaixes.blend` exportou com **2.862 vértices**. Nesse ensaio, uma rachadura produziu dois fragmentos fechados, uma fusão manteve volume e contorno, e a tentativa com um dente separado foi recusada preservando a geometria anterior. [Log da reabertura e renderização](../../../../captures/gilded_dentition/render.log) · [Validação dos encaixes](../../../../captures/gilded_dentition/assembly_verify.log).
+
+Os cortes de inspeção deixam ver selos e rachaduras que perdem leitura na sombra da câmera baixa. Os arranjos definitivos dos portais, colunas e grades e a operação dos mecanismos de retenção ainda dependem da composição aprovada. [Detalhes de geometria](../../../../captures/gilded_dentition/denticao.png) · [Primeira pessoa com filtro](../../../../captures/gilded_dentition/pov_filtered.png).
+
+## Compressão do tesouro
+
+O operador do §12.6 reaproveita a crista, os três níveis de uma torre e 12 moedas de ouro, cobre e prata de `III-P3`. O arquivo abre na fundição. As cenas de **compressão** e **fundição** têm `pressao` e `soterramento` em **Cena → Propriedades personalizadas**. A pressão reduz a espessura das moedas. O soterramento eleva uma crista junto à face interna da torre, voltada para a passagem. O ensaio em miniatura reduz os três níveis até a dimensão maior coincidir com o diâmetro da moeda ao lado.
+
+Para reconstruir a cena selecionada após editar os controles, use o console Python do Blender com o caminho do seu checkout.
+
+```python
+import bpy, runpy
+runpy.run_path(r"C:/caminho/Exodus/tools/model_gilded_hoards.py")["regenerate"](bpy.context.scene)
+```
+
+O comando que reproduz o ensaio é `blender -b --python-exit-code 4 --python tools/model_gilded_hoards.py -- --lado 1 --pressao 0.5 --soterramento 0.5`. A reabertura com `-- --render` verifica e grava as quatro vistas. A função `weld(scene, host, addition)` permite trabalhar com cópias de dois sólidos fechados escolhidas pelo artista. Ela valida contato, volume e contorno antes de incorporar a segunda malha à primeira. A incorporação de uma estátua específica depende da malha escolhida para o estudo.
+
+Na `main` em `804e51a2164682038c67d09d6ccdaf72f212d422`, a espessura medida das 12 moedas passou à metade. Nove se fundiram com os três níveis de pedra. As três soltas continuam visíveis. O GLB da fundição teve **1.302 vértices**. A margem oposta, em outra configuração de teste, soldou dez moedas e três blocos, com **1.400 vértices**. A reconstrução repetida produziu a mesma geometria. Um valor inválido preservou a última malha válida. [Prancha geométrica](../../../../captures/gilded_hoards/compressao.png) · [Contagens](../../../../captures/gilded_hoards/compression.json) · [Teste de reconstrução](../../../../captures/gilded_hoards/qa_reconstrucao_final.log) · [Margem oposta](../../../../captures/gilded_hoards/qa_margem_oposta.log).
+
+`Godot --path . -s res://captures/gilded_hoards/capture_hoard_in_survival.gd` abriu o GLB em memória e gravou oito imagens no perfil isolado. Na sala renderizada, a crista amplia o volume de ouro na lateral. A câmera baixa e o filtro escondem boa parte da junta com a pedra. Três raios do centro para os acessos ficaram livres à altura da câmera. A checagem cobre essas linhas de visão. A decisão sobre a ocupação final e o teste de caminhada com a arte escolhida seguem pendentes. [Antes e depois em primeira pessoa](../../../../captures/gilded_hoards/survival.png) · [Quatro direções](../../../../captures/gilded_hoards/quatro_vistas.png) · [Teste das linhas centrais](../../../../captures/gilded_hoards/approaches.log).
+
+## Modelos que o jogo carrega
+
+Cada linha foi comparada entre GLB e `.scn` nativa. Os vértices são exportados, incluindo divisões de UV e normais. As superfícies delimitam os grupos de material. O relatório JSON inclui os tamanhos em bytes, os limites locais, a quantidade de materiais e as texturas.
+
+| Modelo | Vértices | Triângulos | Superfícies |
+|---|---:|---:|---:|
+| `zone_1_0` | 648 | 340 | 15 |
+| `zone_1_1` | 624 | 328 | 14 |
+| `zone_1_2` | 648 | 340 | 15 |
+| `zone_2_0` | 2.152 | 1.176 | 28 |
+| `zone_2_1` | 2.248 | 1.232 | 30 |
+| `zone_2_2` | 2.492 | 1.348 | 30 |
+| `zone_3_0` | 2.728 | 1.524 | 39 |
+| `zone_3_1` | 2.728 | 1.524 | 39 |
+| `zone_3_2` | 2.728 | 1.524 | 39 |
+| `zone_4_0` | 2.940 | 1.492 | 34 |
+| `zone_4_1` | 2.280 | 1.160 | 32 |
+| `zone_4_2` | 2.280 | 1.160 | 32 |
+| `zone_5_0` | 2.638 | 1.410 | 31 |
+| `zone_5_1` | 2.638 | 1.410 | 31 |
+| `zone_5_2` | 2.638 | 1.410 | 31 |
+| `sea_horizon` | 2.546 | 2.184 | 50 |
+| `sea_lookout` | 1.104 | 616 | 22 |
+| `gold_cloud_vault` | 1.600 | 800 | 1 |
+
+Os monumentos têm UV e normais em todas as superfícies. As posições e os limites das cenas nativas foram extraídos com os transforms das hierarquias. Cada módulo de sala entra na origem do centro correspondente da grade. A navegação segue as células e a fronteira do mirante. As formas decorativas são instanciadas sobre essa estrutura. Os geradores atuais entregam a malha leve única de cada modelo. A duração do carregamento em máquinas diferentes e a necessidade de LODs por modelo ainda precisam de medição.
+
+[Manifesto GLB/Godot](../../../../captures/gilded_render_audit/assets.json)
+
+## Tetos, aberturas e focos dourados
+
+Na `v.0012`, o Survival cobre as salas e os corredores da Boca Dourada com malhas de pedra. O teto sobe onde o relevo dos modelos pede espaço. As células na borda dos mirantes `III-L2` e `III-L3` continuam abertas para o oceano animado. As paredes chegam ao teto nas bordas internas. Cada um dos 100 núcleos existentes ilumina uma faixa do piso com um foco dourado. A energia do foco compensa a distância até o piso.
+
+Em `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`, `Godot --headless --path . --fixed-fps 60 --quit-after 1800 -s res://tests/verify_survival_gilded_maw_world.gd` passou de `room roofs=0`, `gold spots=0` e `failures=2` para `room roofs=50`, `gold spots=100` e `failures=0`. A checagem também confirmou as duas saídas visuais para o mar, as 14 moedas que pousam nas bordas e o limite de vértices por malha. As regressões de mapa da Boca Dourada, Necrópole e Santuário do Outro tiveram zero falhas. [Falha original](../../../../captures/gilded_roof/red.log) · [Teste após a correção](../../../../captures/gilded_roof/green.log).
+
+O novo painel veio de `audit_gilded_maw_render.gd -- --room-atlas --atlas-label=teto` e `python tools/sheet_gilded_room_atlas.py --atlas-label teto`. A captura contém 202 quadros. `audit_gold_spots.gd` registrou 16 pares com os focos acesos e apagados. Na vista oeste de `V-P3`, o efeito se concentra no piso à direita do personagem. A curva do teto perde detalhe onde o filtro escurece as junções com as paredes. [Antes e depois](../../../../captures/gilded_render_audit/room_atlas_teto/teto_antes_e_depois.png) · [Atlas com teto](../../../../captures/gilded_render_audit/room_atlas_teto/panorama.png) · [Comparação dos focos](../../../../captures/gilded_roof/comparacao_focos.png) · [Log dos focos](../../../../captures/gilded_roof/spot_audit.log).
+
+### Planta Blender com as coberturas
+
+O arquivo atualizado abre na planta das 50 câmaras e 59 passagens. As cenas **Cobertura** mostram a forma exterior. As cenas **Inspeção** retiram o teto para deixar os monumentos visíveis. O Blender reabriu 4.722 quads do Godot, incluindo 1.575 de teto, e confirmou posição, direção e ângulo dos 100 focos. As dez células a céu aberto coincidem com as duas bordas dos mirantes. As 240 superfícies não planas seguem a diagonal de triangulação do Godot. [Planta superior](../../../../captures/gilded_vault_modules/tetos/planta_raw.png) · [Coberturas e cortes](../../../../captures/gilded_vault_modules/tetos/coberturas.png).
+
+Durante a exportação, a simplificação de faces coplanares preserva a área por plano. Nas duas salas da Catedral em que o módulo montado excede 3.000 vértices, a exportação grava o monumento e o casco na mesma origem. Monte `IV-P1.glb` com `IV-P1_casco.glb` e `IV-P4.glb` com `IV-P4_casco.glb`. A planta no Blender já traz as duas montagens. O Godot importou os **111 GLBs** com as mesmas contagens do manifesto e um máximo de **2.940 vértices por arquivo**. [Manifesto de montagem](../../../../captures/gilded_vault_modules/tetos/model.json) · [Log da importação no Godot](../../../../captures/gilded_vault_modules/tetos/import.log).
+
+Reprodução na `main` em `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`.
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_vault_modules/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 480 -s res://tools/export_gilded_vault_grid.gd -- --grid-label=tetos
+$d03Blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Tetos='assets/generated/ambiente-e-interacoes/the_gilded_maw/Abobadas_da_Boca_Dourada_Tetos.blend'
+& $d03Blender -b --python-exit-code 4 --python tools/model_gilded_vault_modules.py -- --grid-label tetos --output $d03Tetos
+& $d03Blender -b $d03Tetos --python-exit-code 4 --python tools/model_gilded_vault_modules.py -- --grid-label tetos --glb-dir captures/gilded_vault_modules/tetos/glb
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 480 -s res://captures/gilded_vault_modules/tetos/verify_glbs.gd
+```
+
+A iluminação em primeira pessoa no Blender perde detalhes que o shader de pedra e a iluminação do Survival revelam. A vista de exploração no Godot é a referência para julgar o acabamento. Na vista superior do Blender, os blocos salientes da Cunhagem e os dentes da Mandíbula deixam visível onde os monumentos avançam além da planta de pedra. [Visão do Survival](../../../../captures/gilded_render_audit/room_atlas_teto/panorama.png) · [Verificação do arquivo anterior](../../../../captures/gilded_vault_modules/tetos/arquivo_original.log).
+
+## Fontes de Midas em movimento
+
+Na `v.0013`, as moedas das Fontes de Midas sobem da bacia até a abertura do reservatório invertido, seguindo a curva modelada. Cada moeda conserva a orientação e a fase inicial do modelo. A volta do ciclo fica encoberta pelas peças das duas extremidades. Os reflexos sobem pelos jatos com a velocidade longitudinal reaproveitada da corrente do mar de ouro.
+
+Na `main` em `804e51a2164682038c67d09d6ccdaf72f212d422`, o teste em Godot acompanhou **52 jatos e 164 moedas nas dez salas**. As 164 moedas completaram um ciclo, com zero retornos visíveis. O mesmo teste confirmou o teto nos 50 centros de sala e os 100 focos dourados. Na captura com o filtro do Survival, o passo e o giro são comandos normais de exploração. As moedas finas ficam mais legíveis depois do giro, com a fonte mais próxima em `II-P3`.
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_fountains/profile_tests').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 1800 -s res://tests/verify_survival_gilded_maw_world.gd
+```
+
+[Vídeo no Survival](../../../../captures/gilded_fountains/fontes_de_midas.mp4) · [Quadros](../../../../captures/gilded_fountains/fontes_de_midas_quadros.png) · [Log do teste](../../../../captures/gilded_fountains/green.log).
+
+## Atlas visual das 50 salas
+
+Antes da revisão dos tetos, o Godot registrou 200 vistas do centro das salas, uma por direção, e mais duas na borda dos mirantes. São quadros de 804 × 490 da cena de exploração, com os modelos, a luz e o filtro do Survival. Para manter a comparação, a coleta pausa o céu no primeiro quadro e limpa o aviso de transição entre as zonas. As capturas incluem personagens e objetos que já ocupam as salas na seed usada pelo perfil de renderização.
+
+[Panorama das cinco zonas e dos dois mirantes](../../../../captures/gilded_render_audit/room_atlas/panorama.png) · [I · Cunhagem](../../../../captures/gilded_render_audit/room_atlas/zona_I.png) · [II · Fontes](../../../../captures/gilded_render_audit/room_atlas/zona_II.png) · [III · Oceano](../../../../captures/gilded_render_audit/room_atlas/zona_III.png) · [IV · Catedral](../../../../captures/gilded_render_audit/room_atlas/zona_IV.png) · [V · Mandíbula](../../../../captures/gilded_render_audit/room_atlas/zona_V.png).
+
+Os dois mirantes se distinguem das salas internas pelo parapeito e pela superfície monetária no horizonte. Nas zonas I, II, IV e V, seis das dez salas de cada zona usam o mesmo modelo principal. `V-P3` e `V-L3`, voltadas a leste, mostram a mesma arcada na mesma rotação. A diferença média de luminância foi de 1,9% no recorte central reamostrado. Essa medida localiza vistas parecidas para revisão. A recomendação é avaliar primeiro os pares em que a sala lateral perde a identidade em relação ao percurso principal. [Comparação de V-P3 e V-L3](../../../../captures/gilded_render_audit/room_atlas/mandibula_repeticao.png) · [Modelo e rotação por sala](../../../../captures/gilded_render_audit/room_atlas/rooms.json) · [Pares por zona](../../../../captures/gilded_render_audit/room_atlas/visual_review.json).
+
+Reprodução na `main` em `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`, com `git rev-list --left-right --count HEAD...origin/main` retornando `1 0`. A coleta usou os recursos locais de horizonte presentes no checkout.
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_render_audit/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --path . --quit-after 3600 -s res://tools/audit_gilded_maw_render.gd -- --room-atlas
+python tools/sheet_gilded_room_atlas.py
+```
+
+O primeiro comando registrou `GILDED ROOM ATLAS | 50 rooms, 200 center frames, 2 coast frames`. O segundo cruzou os 50 IDs e centros com a planta autoral, abriu todos os quadros e confirmou as dimensões. O modo padrão de `audit_gilded_maw_render.gd` também executou sete posições e uma sequência de passos e giros com `failures=0`. [Log do atlas](../../../../captures/gilded_render_audit/room_atlas/capture.log) · [Log das pranchas](../../../../captures/gilded_render_audit/room_atlas/sheet.log) · [Regressão do perfil padrão](../../../../captures/gilded_render_audit/room_atlas/deployment_regression.log).
+
+## Perfil na cena real
+
+Godot 4.7.2, Compatibility/OpenGL 3.3, GeForce RTX 2050. Janela 816 × 624 e viewport 3D 828 × 490. O perfil mede mundo e HUD com as patrulhas desativadas no save de ensaio, o filtro ativo e VSync desligado só para a medição. As sete vistas fixas tiveram 36 quadros de aquecimento e 120 quadros por coleta. A amostra móvel executou dois passos e dois giros usando os comandos da própria exploração. Os tempos são os intervalos entre quadros apresentados, incluindo trabalho de CPU e renderização. As chamadas e os triângulos vêm do contador de objetos visíveis do viewport 3D.
+
+Foram executadas três rodadas por condição. O teste agrupou as mesmas 1.350 pedras soltas por sala e material em 150 MultiMeshes temporários. Cada pedra conservou seu transform e material. A cena em produção usa 2.904 instâncias de malha, 583 recursos de malha e 95 materiais ativos. A cena de teste teve 1.554 instâncias de malha avulsas e os 150 grupos, com os mesmos totais de malhas e materiais compartilhados.
+
+| Vista | Pico de chamadas atual → teste | P95 atual → teste |
+|---|---:|---:|
+| Cunhagem | 930 → 534 | 6,12 → 5,70 ms |
+| Fontes | 1.076 → 696 | 8,46 → 7,70 ms |
+| Interior do Oceano | 1.015 → 635 | 7,52 → 7,31 ms |
+| Mirante leste | 25 → 25 | 4,90 → 5,15 ms |
+| Mirante oeste | 26 → 26 | 5,35 → 4,03 ms |
+| Catedral das Fechaduras | 842 → 513 | 5,64 → 5,90 ms |
+| Mandíbula | 59 → 42 | 5,56 → 4,21 ms |
+| Passos e giros na Zona III | 1.479 → 925 | 10,92 → 8,76 ms |
+
+O pico é o maior das três rodadas. O P95 da tabela é a mediana dos três P95. No trecho móvel, o pico de chamadas caiu 37,5%, enquanto os triângulos visíveis subiram de 62.520 para 62.976, compatível com o recorte do grupo inteiro por sala. As três rodadas da cena atual reportaram cerca de 90,2 MiB de memória estática de CPU, com 47,5–57,6 MiB de memória de vídeo reportada pelo motor. A versão agrupada reportou cerca de 86,6 MiB de memória estática de CPU. Os valores de memória incluem o processo e a cena de ensaio, e a memória de vídeo flutuou entre rodadas.
+
+A faixa de piso amostrada teve zero pixels acima do limiar de mudança em cada uma das sete vistas. Nas três comparações abertas lado a lado, o céu animado passou por fases diferentes. A primeira abertura da cena atual levou 7,59 s até o primeiro quadro. As duas aberturas seguintes levaram 0,91 s e 0,55 s. A oscilação merece medição específica com cache frio antes de atribuir a causa. O P95 piorou na Catedral apesar da redução de chamadas. Isso também pede uma coleta em outra GPU antes de converter as pedras em produção.
+
+[Comparação renderizada](../../../../captures/gilded_render_audit/comparacao_instancias.png) · [Medições por vista](../../../../captures/gilded_render_audit/comparison.json)
+
+## Reprodução
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_render_audit/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --path . --quit-after 6500 -s res://tools/audit_gilded_maw_render.gd
+.\Godot_v4.7.2-stable_win64_console.exe --path . --quit-after 6500 -s res://tools/audit_gilded_maw_render.gd -- --batch-loose-metal
+python tools/audit_gilded_maw_assets.py --native-report captures/gilded_render_audit/runtime.json
+```
+
+Base `5af701c0dba3156f256c31fac130f436d631d8e0`. O comparativo usa os seis JSONs `A1` a `B3` em `captures/gilded_render_audit/runs/`. O Godot retornou `failures=0` nas seis rodadas. O Python registrou `GILDED NATIVE PARITY 18 matching geometries`, com 513 superfícies, pico de 2.940 vértices e pico de 2.184 triângulos por modelo. O `git status --short` registra o catálogo e os dois auditores locais.
+
+Na mesma base, `--headless --path . --fixed-fps 60 -s res://tests/verify_survival_gilded_maw_world.gd` retornou `GILDED MAW WORLD | failures=0`. O mesmo comando com `verify_survival_gilded_maw.gd` retornou `rooms=50 floor=1585 failures=0`.

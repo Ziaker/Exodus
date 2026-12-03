@@ -4,9 +4,9 @@ Primeira rodada de produção artística da Dungeon III do Survival. As quatro c
 
 ## Planta autoral implementada
 
-O criador aprovou em 2026-11-30 a topologia **Espinha Deformada** (D-175): um percurso principal sempre atravessável liga as cinco zonas, enquanto circuitos laterais retornam ao eixo e concentram pagamentos, chaves, senhas e tesouros. A falta de Macca não pode bloquear obrigatoriamente o percurso principal. A decisão completa e seus limites estão em [`docs/plans/2026-11-30-the-gilded-maw-topologia.md`](../../../../docs/plans/2026-11-30-the-gilded-maw-topologia.md).
+O criador aprovou em 2026-11-30 a topologia **Espinha Deformada** (D-212): um percurso principal sempre atravessável liga as cinco zonas, enquanto circuitos laterais retornam ao eixo e concentram pagamentos, chaves, senhas e tesouros. A falta de Macca não pode bloquear obrigatoriamente o percurso principal. A decisão completa e seus limites estão em [`docs/plans/2026-11-30-the-gilded-maw-topologia.md`](../../../../docs/plans/2026-11-30-the-gilded-maw-topologia.md).
 
-Cada uma das cinco zonas tem **10 salas exploráveis**, totalizando **50 salas** (D-176). Em cada zona, são **6 salas no percurso principal e 4 laterais**, totalizando 30 + 20 na dungeon (D-177). As quatro laterais formam **dois circuitos de duas salas**, sempre saindo e retornando ao eixo por pontos diferentes (D-178). A implementação usa salas 5×5 na grade 41×197 e espelha alternadamente os circuitos P2–L1–L2–P3 e P4–L3–L4–P5.
+Cada uma das cinco zonas tem **10 salas exploráveis**, totalizando **50 salas** (D-213). Em cada zona, são **6 salas no percurso principal e 4 laterais**, totalizando 30 + 20 na dungeon (D-214). As quatro laterais formam **dois circuitos de duas salas**, sempre saindo e retornando ao eixo por pontos diferentes (D-215). A implementação usa salas 5×5 na grade 41×197 e espelha alternadamente os circuitos P2–L1–L2–P3 e P4–L3–L4–P5.
 
 Arquivos principais:
 
@@ -49,8 +49,31 @@ Os chanfros mais simples mantêm as formas principais. Os anéis, os jatos e as 
 - **Malhas.png** mostra a triangulação das quatro cenas. **Raio_instancias.png** compara dois tamanhos de moeda mantendo a câmera e as posições.
 - **Filtros_experimentais.png** compara o render direto com Gilded Decay, Metallic Fever e Black Gold na mesma câmera. São tratamentos de imagem offline. O shader do jogo usa LUT sRGB de 64³, grade 288 × 176, dithering Bayer e scanlines. Metallic Fever mostra um instante da distorção cromática.
 - **capturas/** contém os renders individuais e o estudo Midas. A porta de pedra continua identificável nos três exemplares. Veios e crescimento cúbico cobrem progressivamente o pivô. São estados cenográficos.
+- A rodada seguinte ampliou esse estudo para seis estados da mesma porta e três mecanismos de fechadura com abertura animada. Ver [Midas e fechaduras](interacoes_estudo/LEIA-ME.md).
+- A revisão do horizonte monetário e dos dois mirantes laterais está em [Oceano dos Tesouros](oceano_estudo/LEIA-ME.md).
+
+### Matriz de revisão do §28
+
+As pranchas `estudo_A.png` a `estudo_D.png` ficam em `captures/gilded_study_matrix/`. Cada prancha mostra a perspectiva de exploração com o filtro misto do Godot, a mesma imagem sem pós-processamento, a vista geral, o detalhe, o modelo sem materiais, o wireframe, os elementos procedurais isolados e duas amostras do parâmetro estudado. As imagens individuais ficam na mesma pasta.
+
+| Estudo | Comparação com câmera e luz fixas |
+| --- | --- |
+| A | Deslocamento lateral alternado entre camadas dos monólitos |
+| B | Raio das moedas instanciadas em pontos fixos |
+| C | Elevação dos dentes superiores e de seus selos |
+| D | Compressão vertical das massas suspensas |
+
+O Blender lê o arquivo em `malhas_3000`. As variações são feitas em memória e preservam os totais de **2.632**, **2.985**, **2.916** e **2.994** vértices avaliados, respectivamente. O Godot aplica o shader e a LUT usados na exploração aos quatro renders, com a altura de scanline da moldura do jogo. A escolha autoral do visual da dungeon continua em revisão.
+
+Para reproduzir a partir da raiz do projeto, abra o arquivo leve em Blender 5.2 com `--background --factory-startup <arquivo.blend> --python-exit-code 4 --python tools/render_gilded_study_matrix.py`. A seguir, rode `Godot_v4.7.2-stable_win64_console.exe --path . -s res://tools/filter_gilded_study_matrix.gd` e `python tools/sheet_gilded_study_matrix.py`.
+
+Na base `f0d8bf051f9bd4bf3a9df99e371770c60a4a36c5`, o Blender MCP iniciou os renders e retornou código 0 para a matriz e para os reenquadramentos. O Godot registrou quatro `FILTERED_STUDY` de 880 × 495. O Python confirmou 36 imagens e quatro pranchas. As comparações de parâmetros tiveram mudança detectável nas quatro cenas. O arquivo leve manteve o blob Git `09681edb4579c7555e0d9aa794fe621f377ff79e`. Os logs e a contagem avaliada estão na pasta das pranchas.
+
+A auditoria visual encontrou dois limites de leitura. Em B, o canal distante continua dominado pela textura do leito e as moedas separadas só se destacam no detalhe. Em C, a forma retangular dos dentes permanece visível mesmo com o reenquadramento. As pranchas comparam a arte da maquete. Caminhada, colisão e enquadramento de personagens pertencem às capturas separadas do Godot.
 
 ## Edição
+
+O [arquivo de materiais](materiais/LEIA-ME.md) reúne as fontes editáveis e as dez amostras da biblioteca do §13. Inclui pranchas dos renders Blender e do filtro do jogo.
 
 As cenas têm coleções separadas para solo, silhuetas, conjuntos procedurais, câmeras e luz. Cada cena tem uma seed reproduzível. Os blocos são malhas com chanfro não destrutivo. As moedas são discos instanciados em pontos por Geometry Nodes, com o raio exposto no modificador **Instanced currency**. Os materiais Stone, Gold, Bronze, Ivory, Slag e Glint compartilham controles de cor, rugosidade, metalicidade e relevo procedural nos nós.
 
@@ -69,6 +92,7 @@ Em **estudos.py**, os parâmetros dos conjuntos controlam contagem e altura das 
 
 ## Integração no jogo
 
+- O [catálogo técnico](CATALOGO_TECNICO.md) cruza fontes Blender, geometria GLB, cenas nativas e medições de renderização. Inclui o teste de agrupamento das pedras por sala e material.
 - Runs modernas carregam a Boca Dourada como Estrato 3. Saves legados sem o marcador autoral continuam usando o mapa gerado antigo.
 - Baús comuns têm **25%** de chance de Mimic somente nesta dungeon; os demais estratos preservam os **35%** globais.
 - Acumuladores recebem bônus por Macca do grupo nas faixas 0% / 10% / 20% / 30%, somente em ATK, MAK, DEF e MEF. Ladrões retiram 10% do saldo atual, com mínimo possível de 5 e teto de 40 por turno, devolvem o acumulado ao morrer e escapam definitivamente com ele após o terceiro turno.

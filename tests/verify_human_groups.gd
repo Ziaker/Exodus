@@ -29,10 +29,10 @@ func _wait_mode(b: Control, wanted: String, limit: int = 240) -> bool:
 	return false
 
 
-func _battle(encounter: String, stratum: int = 1) -> Control:
+func _battle(encounter: String, stratum: int = 1, run_seed: int = 1) -> Control:
 	SurvivalState.reset()
 	# D-111: o Yoch recrutado no grupo (a run começa só com o Fallen).
-	SurvivalState.patch({"seed": 1, "encounter_id": encounter, "stratum": stratum,
+	SurvivalState.patch({"seed": run_seed, "encounter_id": encounter, "stratum": stratum,
 		"party": [SurvivalAllies.yoch_member("test_yoch")],
 		"gains": {"max_hp": 0, "max_en": 0, "atk": 0, "mak": 0, "defense": 0, "mef": 0, "agi": 30}})
 	var b: Control = load(SurvivalData.BATTLE_SCENE).instantiate()
@@ -47,16 +47,16 @@ func _run() -> void:
 	ProgressStore.save_path_override = "user://test_human_groups_guard.json"
 	ProgressStore.clear()
 
-	# ---- data: 5 groups of 3, only humans
+	# ---- data: 5 groups, each fights 3 humans drawn from the stratum's 10 archetypes
 	for st in range(1, 6):
 		var units := SurvivalData.human_unit_ids(st)
-		check(units.size() == 3, "Stratum %d has 3 humans" % st)
-		check(SurvivalData.encounter_for(SurvivalData.human_group_id(st)) == units, "Touching the group of stratum %d fights its 3 humans" % st)
+		check(units.size() == 10, "Stratum %d has 10 human archetypes" % st)
+		var drawn := SurvivalData.encounter_for(SurvivalData.human_group_id(st))
+		check(drawn.size() == 3 and drawn.all(func(i: String) -> bool: return units.has(i)), "Touching the group of stratum %d fights 3 of its humans" % st)
 		check(SurvivalStrata.stratum_of(SurvivalData.human_group_id(st)) == st and SurvivalStrata.stratum_of(units[0]) == st, "Humans belong to stratum %d" % st)
 		for id in units:
 			var d := SurvivalData.demon_by_id(id)
-			check(bool(d.human) and int(d.stats.max_en) == 0, "%s is a human with no EN" % id)
-			check(d.skills == SurvivalData.HUMAN_SKILLS, "%s prays: %s" % [id, d.skills])
+			check(bool(d.human) and not (d.skills as Array).is_empty(), "%s is a human with a kit" % id)
 			check(not SurvivalData.is_elite(1, id, 5), "%s is never an elite" % id)
 		for demon in SurvivalStrata.ids_for(st):
 			check(not SurvivalData.encounter_for(demon).any(func(i: String) -> bool: return SurvivalData.is_human_id(i)), "Demon %s never fights next to a human" % demon)
@@ -82,12 +82,18 @@ func _run() -> void:
 	check(not SkillBook.affordable(&"cherav", 2, 0, 10, 2) and SkillBook.affordable(&"cherav", 2, 0, 10, 3), "CHEREV needs 3 PP")
 
 	# ---- a battle against the stratum 1 group
-	var b := await _battle(SurvivalData.human_group_id(1))
+	# A seed whose 3 humans all pray with PP (the EN classes cast skills instead of prayers).
+	var seed_pp := 1
+	for cand in range(1, 400):
+		var picks := SurvivalData.encounter_for(SurvivalData.human_group_id(1), [], cand)
+		if picks.all(func(i: String) -> bool: return int(SurvivalData.demon_by_id(i).stats.max_en) == 0):
+			seed_pp = cand
+			break
+	var b := await _battle(SurvivalData.human_group_id(1), 1, seed_pp)
 	var foes: Array = b.hud.opponents
 	check(foes.size() == 3, "The group has 3 humans (%d)" % foes.size())
 	for f in foes:
 		check(f.race == &"human" and f.prays and f.current_pp == 0 and f.stats.max_en == 0, "%s: human, prays, 0 PP, no EN" % f.display_name)
-		check(f.display_name.begins_with("HUMAN"), "Plain name (%s)" % f.display_name)
 	var hero: BattleUnit = b._fallen
 	var yoch: BattleUnit = b._ally
 	var h1: BattleUnit = foes[0]

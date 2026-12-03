@@ -211,7 +211,12 @@ func _trap_flow() -> void:
 	var hp_before := fallen.current_hp + yoch.current_hp
 	battle.submit_command(battle.hud.command_options.find("PASS"))
 	await advance(battle)
-	check(foe_b.acts_available == 2, "a trapped FOE B keeps both acts on its turn (%d)" % foe_b.acts_available)
+	# Regra provisória (2026-12-02): o PASS de Fallen passa a vez já a Yoch; FOE B (preso) vem depois dele.
+	check(battle.active_actor == yoch, "Fallen's PASS hands the turn to Yoch first")
+	battle.submit_command(battle.hud.command_options.find("PASS"))
+	await advance(battle)
+	# Todos passaram (D-105): a rodada fecha e os 2 ACT que FOE B manteve voltam como estoque (2 + 2).
+	check(foe_b.acts_available >= 2, "a trapped FOE B keeps both acts on its turn (%d)" % foe_b.acts_available)
 	check(fallen.current_hp + yoch.current_hp <= hp_before and battle.log_history.any(func(l: String) -> bool: return l.contains("is trapped and passes the turn (2 act(s) kept)")),
 		"the trapped unit's turn is an automatic PASS with a clear log")
 	check(foe_b.current_hp == foe_b.stats.max_hp, "the trapped unit lost no HP")

@@ -4,6 +4,7 @@ import json
 import random
 import runpy
 import struct
+import sys
 from pathlib import Path
 
 import bpy
@@ -180,19 +181,82 @@ def ocean(variant, m):
 
 def ocean_horizon(m):
     for side in (-1, 1):
-        for rank in range(3):
-            path = [(side * (22.6 + 4.8 * rank + 3 * math.sin(i * .53)), -26 + i * 5.8,
-                     -.15 + max(0, math.sin(i * .72 + rank)) * (1.1 + .39 * rank)) for i in range(10)]
-            tube(f"Far gold crest {side} {rank}", path, [1.19 + .32 * rank] * len(path),
-                 m["gold"] if rank == 1 else m["copper"], 6)
-        for tower in range(4):
-            x = side * (24 + 3.6 * (tower % 2))
-            y = -18 + 12 * tower
-            for tier in range(4 + tower % 3):
+        label = "east" if side > 0 else "west"
+        # Start underneath the stone lip and continue up to the distant sky dome.
+        distances = [17.5, 18.7, 20.1, 21.8, 23.0, 24.3, 26.0, 28.1, 30.6, 34.3,
+                     38.5, 43.8, 50.6, 60, 72]
+        heights = [-.26, -.20, -.14, -.12, .03, -.13, .15, -.18, .24, -.02, .33, .09, .43, .26, .36]
+        slices = 19
+        vertices, faces = [], []
+        for strip, (distance, height) in enumerate(zip(distances, heights)):
+            for j in range(slices):
+                y = -30 + j * 3.35
+                bending = math.sin(y * .24 + strip * .55)
+                x = distance + min(strip * .32, 1.7) * bending
+                z = height + (.05 + .18 * min(strip / 6, 1)) * math.sin(y * .41 - strip * .81)
+                vertices.append((side * x, y, z))
+                if strip and j:
+                    k = len(vertices) - 1
+                    face = (k - slices - 1, k - 1, k, k - slices)
+                    faces.append(face if side > 0 else tuple(reversed(face)))
+        field = mesh("Monetary sea field " + label, vertices, faces, m["gold"])
+        field.data.materials.append(m["copper"])
+        for polygon in field.data.polygons:
+            polygon.use_smooth = True
+            polygon.material_index = int((polygon.index // (slices - 1)) % 4 == 2)
+
+        # A frozen breaker coheres around the near tower, in front of the smaller relics.
+        for breaker in range(2):
+            points = []
+            faces = []
+            for j in range(15):
+                y = -16.0 + 1.02 * j + 24.0 * breaker
+                steep = math.sin(math.pi * j / 14.0) ** 1.4
+                root = 25.0 + breaker * 13 + 2.1 * math.sin(j * .29)
+                points.extend([
+                    (side * (root - 1.6), y, -.09),
+                    (side * (root - .76), y, .14 + 1.1 * steep),
+                    (side * (root + .09), y, .16 + 2.21 * steep),
+                    (side * (root - .49), y, .18 + 2.74 * steep),
+                    (side * (root + .8), y, -.08),
+                ])
+                if j:
+                    base = (j - 1) * 5
+                    for k in range(4):
+                        face = (base + k, base + k + 1, base + k + 6, base + k + 5)
+                        faces.append(face if side > 0 else tuple(reversed(face)))
+            crest = mesh(f"Far gold crest {side} {breaker}", points, faces, m["gold"])
+            for polygon in crest.data.polygons:
+                polygon.use_smooth = True
+        for tower, (distance, y, tiers) in enumerate(((28.5, -1.2, 6), (36.5, -13, 4), (47, 17, 4))):
+            x = side * distance
+            for tier in range(tiers):
                 slab(f"Drowned horizon tower {side} {tower} {tier}",
-                     (x + side * .47 * tier, y + .29 * tier, .66 + 1.08 * tier),
-                     (2.6 + tier * .20, 2.7, 1.2), tier * .22, m["black"] if tier % 3 else m["stone"],
+                     (x + side * .47 * tier, y + .29 * tier, .49 + 1.05 * tier),
+                     (2.45 + tier * .18, 2.65, 1.15), tier * .22, m["stone"] if tier % 3 else m["horizon_relic"],
                      70 + tower * 5 + tier)
+        for i in range(7):
+            x = side * (22.6 + (i % 3) * .55)
+            y = -9.6 + i * 2.55
+            pillar(f"Coin in the breaker {side} {i}", x, y,
+                   [(.79 + .08 * (i % 3), .21, 0, .16), (.84 + .08 * (i % 3), .20, .02, .16)],
+                   m["gold"] if i % 2 else m["silver"])
+
+
+def ocean_lookout(m):
+    # Local -Y faces open water; the corners frame the view from the walkable center.
+    for side in (-1, 1):
+        x = side * 2.08
+        fractured_light(f" coast {side}", x, -1.89, .54, m)
+        for i in range(3):
+            slab(f"Half drowned landing {side} {i}",
+                 (x + side * .08 * i, 1.51 + .12 * i, .12 + .22 * i),
+                 (.47 + .09 * i, .83, .23), side * (.12 + .21 * i), m["stone"], 34 + i)
+        for i in range(6):
+            y = -1.36 + i * .41
+            pillar(f"Coins against the coastal edge {side} {i}", x - side * .19, y,
+                   [(.024, .152, 0, .09), (.052, .149, .014, .16)],
+                   (m["gold"], m["copper"], m["silver"])[i % 3])
 
 
 def locks(variant, m):
@@ -261,7 +325,7 @@ def export_asset(name):
     print(f"{name}: {count} GLB vertices")
 
 
-def build():
+def build(only_sea=False):
     OUT.mkdir(parents=True, exist_ok=True)
     previous = bpy.context.window.scene
     m = {
@@ -271,12 +335,14 @@ def build():
         "copper": material("Maw buried copper", (.30, .103, .033), .29, .18),
         "silver": material("Maw weathered silver", (.36, .38, .32), .33, .18),
         "light": material("Maw mineral light", (.60, .31, .049), .12, .58),
+        "horizon_relic": material("Distant limestone under ochre light", (.19, .123, .058), .08, .29),
     }
     for mat in m.values():
         crust(mat)
     try:
         authored = set()
-        for index, author in enumerate((mint, fountains, ocean, locks, jaw)):
+        authors = () if only_sea else (mint, fountains, ocean, locks, jaw)
+        for index, author in enumerate(authors):
             for variant in range(3):
                 scene = bpy.data.scenes.new(f"D03 · {NAMES[index]} · {variant + 1}")
                 bpy.context.window.scene = scene
@@ -297,11 +363,21 @@ def build():
         assert sum(len(o.data.vertices) for o in sea.objects if o.type == "MESH") <= 3000
         export_asset("sea_horizon")
         presentation(sea)
-        bpy.data.libraries.write(str(OUT.parent / "The_Gilded_Maw_Monuments.blend"), authored,
+        lookout = bpy.data.scenes.new("D03 · Coastal lookout")
+        bpy.context.window.scene = lookout
+        authored.add(lookout)
+        ocean_lookout(m)
+        surface_uv(lookout)
+        export_asset("sea_lookout")
+        presentation(lookout)
+        source_dir = ROOT / "captures/gilded_sea_source" if only_sea else OUT.parent
+        source_dir.mkdir(parents=True, exist_ok=True)
+        source_name = "Sea_Of_Hoards_Library.blend" if only_sea else "The_Gilded_Maw_Monuments.blend"
+        bpy.data.libraries.write(str(source_dir / source_name), authored,
                                  fake_user=True, compress=True)
     finally:
         bpy.context.window.scene = previous
 
 
 if __name__ == "__main__":
-    build()
+    build(only_sea="--only-sea" in sys.argv)

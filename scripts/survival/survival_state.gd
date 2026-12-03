@@ -9,7 +9,11 @@ extends RefCounted
 
 const META_KEY := &"exodus_survival_state"
 ## D-207: 3 saves. O save 1 usa o arquivo de antes, então a run que já existia continua nele.
-const SAVE_PATH := "user://exodus_survival_run.json"
+## Headless runs (every test and tool) use their own files, so they can never overwrite the
+## player's real saves in user://, and one per process so parallel runs never share files.
+## The shipped game is never headless.
+static var SAVE_PREFIX: String = ("user://headless_%d_" % OS.get_process_id()) if DisplayServer.get_name() == "headless" else "user://"
+static var SAVE_PATH: String = SAVE_PREFIX + "exodus_survival_run.json"
 const SLOT_COUNT := 3
 const SLOT_META := &"exodus_survival_slot"
 const SAVE_VERSION := 4
@@ -196,7 +200,7 @@ static func set_slot(n: int) -> void:
 
 
 static func slot_path(n: int) -> String:
-	return SAVE_PATH if n <= 1 else "user://exodus_survival_run_%d.json" % n
+	return SAVE_PATH if n <= 1 else SAVE_PREFIX + "exodus_survival_run_%d.json" % n
 
 
 ## O que a tela de saves mostra de um save ({} = vazio ou ilegível). Não mexe em nada.

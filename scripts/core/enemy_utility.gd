@@ -30,11 +30,11 @@ const WEIGHTS := {
 const DEFAULT_WEIGHTS := {"prior": 1.0, "execution": 0.5, "triage": 0.5, "resource": 0.5}
 ## Fase 3 (EnemyAwareness): pesos por temperamento das considerações de mecânica nativa (EXPERIMENTAIS).
 const AWARE_WEIGHTS := {
-	"brute": {"sp_control": 0.6, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.2, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.4},
-	"caster": {"sp_control": 0.6, "absorb": 0.6, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 1.0, "act_economy": 0.6, "status_synergy": 0.8},
-	"support": {"sp_control": 0.5, "absorb": 0.6, "duat": 1.5, "es_breaker": 0.4, "es_preservation": 0.5, "act_economy": 0.3, "status_synergy": 0.3},
-	"hunter": {"sp_control": 1.0, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.5, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.8},
-	"trickster": {"sp_control": 0.6, "absorb": 0.5, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 0.5, "act_economy": 0.5, "status_synergy": 1.2},
+	"brute": {"sp_control": 0.6, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.2, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.4, "buff_overlap": 1.0, "heal_overlap": 1.0},
+	"caster": {"sp_control": 0.6, "absorb": 0.6, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 1.0, "act_economy": 0.6, "status_synergy": 0.8, "buff_overlap": 1.0, "heal_overlap": 1.0},
+	"support": {"sp_control": 0.5, "absorb": 0.6, "duat": 1.5, "es_breaker": 0.4, "es_preservation": 0.5, "act_economy": 0.3, "status_synergy": 0.3, "buff_overlap": 1.0, "heal_overlap": 1.0},
+	"hunter": {"sp_control": 1.0, "absorb": 0.4, "duat": 0.8, "es_breaker": 1.5, "es_preservation": 0.5, "act_economy": 0.8, "status_synergy": 0.8, "buff_overlap": 1.0, "heal_overlap": 1.0},
+	"trickster": {"sp_control": 0.6, "absorb": 0.5, "duat": 0.8, "es_breaker": 0.6, "es_preservation": 0.5, "act_economy": 0.5, "status_synergy": 1.2, "buff_overlap": 1.0, "heal_overlap": 1.0},
 }
 const DEFAULT_AWARE_WEIGHT := 0.5
 ## Quanto menor, mais a melhor opção domina (BRUTE/HUNTER/CASTER focados; TRICKSTER disperso).
@@ -63,6 +63,8 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 	var max_raw := 0.0  # PRIOR relativo: a opção preferida pelo temperamento vale 1 (não depende da escala da tabela)
 	for skill in choices:
 		max_raw = maxf(max_raw, battle.choice_weight(unit, skill))
+	var board := EnemyBlackboard.of(battle)
+	board.refresh(battle)  # invalida o que morreu/fugiu antes de planejar
 	var ctx := EnemyAwareness.context(battle, unit)
 	var best_per_act := EnemyAwareness.best_power_per_act(choices)
 	var aw: Dictionary = AWARE_WEIGHTS.get(t, {})
@@ -107,6 +109,8 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 			"es_preservation": EnemyAwareness.es_preservation(unit, def),
 			"act_economy": EnemyAwareness.act_economy(skill, def, kind, best_per_act),
 			"status_synergy": EnemyAwareness.status_synergy(ctx, def),
+			"buff_overlap": EnemyCoordination.buff_overlap(board, battle, unit, skill, def, kind),
+			"heal_overlap": EnemyCoordination.heal_overlap(board, battle, unit, kind),
 		}
 		for key in extra:
 			if extra[key] != null and not (key in disabled):

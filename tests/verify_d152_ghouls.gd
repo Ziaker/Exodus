@@ -107,7 +107,7 @@ func _data_checks() -> void:
 func _spawn_checks() -> void:
 	var w: Control = await _world()
 	w._tick_spawn(18.1)
-	_check(_ghouls(w).size() == 1 and w.enemies.entries.size() == 3, "one enemy and one ghoul at 18 s")
+	_check(_ghouls(w).size() == 1 and w.enemies.entries.size() == 4, "two enemies (D-227) and one ghoul at 18 s")
 	w._moon_steps = SurvivalFortune.MOON_FULL * SurvivalFortune.MOON_STEPS
 	w._tick_spawn(8.1)
 	_check(_ghouls(w).size() == 2, "8 s on the full moon")

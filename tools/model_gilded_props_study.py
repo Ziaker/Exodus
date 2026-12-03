@@ -6,11 +6,12 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "assets/generated/ambiente-e-interacoes/the_gilded_maw/interacoes_estudo"
 SOURCE = OUTPUT / "Midas_e_Fechaduras.blend"
+LIBRARY = ROOT / "captures/gilded_prop_studies/D03_Study_Library.blend"
 CAPTURES = ROOT / "captures/gilded_prop_studies"
 LIB = runpy.run_path(str(ROOT / "tools/model_gilded_landmarks.py"))
 material, slab, pillar, wheel = (LIB[name] for name in ("material", "slab", "pillar", "wheel"))
@@ -32,6 +33,30 @@ def area(scene, name, at, color, power, size):
     look_at(obj, (0, 0, 1.1))
 
 
+def weather(mat):
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    base = tuple(shader.inputs["Base Color"].default_value)
+    coords = nodes.new("ShaderNodeTexCoord")
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 8.0
+    noise.inputs["Detail"].default_value = 4.0
+    noise.inputs["Roughness"].default_value = .73
+    links.new(coords.outputs["Object"], noise.inputs["Vector"])
+    ramp = nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = .21
+    ramp.color_ramp.elements[0].color = tuple(c * .18 for c in base[:3]) + (1,)
+    ramp.color_ramp.elements[1].position = .78
+    ramp.color_ramp.elements[1].color = tuple(c * 1.19 for c in base[:3]) + (1,)
+    links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = .27
+    bump.inputs["Distance"].default_value = .055
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
 def stage(scene, mat):
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 640
@@ -40,7 +65,10 @@ def stage(scene, mat):
     scene.render.image_settings.file_format = "PNG"
     scene.view_settings.view_transform = "AgX"
     scene.world = bpy.data.worlds.new("D03 · Dark mineral environment")
-    scene.world.color = (.12, .09, .07)
+    scene.world.use_nodes = True
+    background = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
+    background.inputs["Color"].default_value = (.025, .019, .014, 1)
+    background.inputs["Strength"].default_value = .27
     slab("Neutral study base", (0, 0, -.13), (10.5, 8, .19), 0, mat["ground"], 55)
     data = bpy.data.cameras.new("Fixed comparison camera")
     camera = bpy.data.objects.new(data.name, data)
@@ -78,8 +106,11 @@ def midas(stage_index, mat):
         offset = (r * math.cos(a), -.115 - .035 * deform, 1.12 + r * math.sin(a) * 1.4)
         length = .17 + .059 * k
         if stage_index < 3 or k % 2 == 0:
-            slab("Exposed gold seam", offset, (length, .024, .018 + .009 * stage_index),
-                 a, mat["seam"], k)
+            seam = slab("Exposed gold seam", offset, (length, .024, .018 + .009 * stage_index),
+                        0, mat["seam"], k)
+            rotation = Matrix.Rotation(a, 3, "Y")
+            for vertex in seam.data.vertices:
+                vertex.co = Vector(offset) + rotation @ (vertex.co - Vector(offset))
         if stage_index >= 2:
             width = .08 + .036 * stage_index + .018 * (k % 3)
             slab("Mineral growth across the pivot", (offset[0], -.17 - .027 * k * deform, offset[2]),
@@ -111,20 +142,14 @@ def lock(kind, mat, scene):
     gate_frame(mat)
     hinge = bpy.data.objects.new("Gate movement study", None)
     scene.collection.objects.link(hinge)
-    ob = slab("Coffer gate", (0, -.075, 1.04), (1.61, .30, 1.82), -.025, mat["old_gold"], 103)
-    ob.parent = hinge
-    hinge.location.x = -.79
-    ob.location.x += .79
+    fixed = set(scene.objects)
+    slab("Coffer gate", (0, -.075, 1.04), (1.61, .30, 1.82), -.025, mat["old_gold"], 103)
     if kind == "inscricao":
         for i in range(3):
             glyph_plate(-.40 + i * .41, 1.12, i, mat)
-        glyph_plate(-1.19, .68, 1, mat)
-        glyph_plate(1.17, .84, 2, mat)
     elif kind == "chave":
         wheel("Socket for a tooth key", 0, -.28, 1.13, .29, .058, mat["bronze"], .01)
         slab("Key socket", (0, -.316, 1.08), (.092, .018, .27), .04, mat["ground"], 11)
-        pillar("Loose tooth-shaped key study", 1.46, -.7,
-               [(.12, .08, .04, .24), (.24, .14, 0, .17), (.46, .10, -.06, .58)], mat["ivory"])
     else:
         slab("Coin slot above the trough", (.04, -.31, 1.13), (.43, .077, .073), -.04, mat["ground"], 71)
         for side in (-1, 1):
@@ -133,6 +158,16 @@ def lock(kind, mat, scene):
         for i in range(4):
             pillar("Deposited coin study", .13 * math.cos(i * 2.4), -.8 + .11 * math.sin(i * 2.4),
                    [(.77 + .016 * i, .061, 0, .3), (.795 + .016 * i, .061, 0, .3)], mat["raw_gold"])
+    hinge.location.x = -.79
+    for obj in set(scene.objects) - fixed:
+        obj.parent = hinge
+        obj.location.x += .79
+    if kind == "inscricao":
+        glyph_plate(-1.19, .68, 1, mat)
+        glyph_plate(1.17, .84, 2, mat)
+    elif kind == "chave":
+        pillar("Loose tooth-shaped key study", 1.46, -.7,
+               [(.12, .08, .04, .24), (.24, .14, 0, .17), (.46, .10, -.06, .58)], mat["ivory"])
     # The presentation keyframes show the same leaf moving. They set no timing in-game.
     for frame, opening in ((1, 0), (18, 0), (58, -1.35)):
         hinge.rotation_euler.z = opening
@@ -153,6 +188,8 @@ def build():
         "seam": material("D03 Study | Exposed seam", (.64, .34, .058), .37, .22),
         "ivory": material("D03 Study | Mineralized tooth", (.51, .44, .31), .24),
     }
+    for mat in mats.values():
+        weather(mat)
     scenes = set()
     try:
         for i, name in enumerate(MIDAS):
@@ -171,20 +208,34 @@ def build():
             scenes.add(scene)
         counts = {s.name: sum(len(o.data.vertices) for o in s.objects if o.type == "MESH") for s in scenes}
         assert len(scenes) == 9 and max(counts.values()) <= 3000, counts
-        bpy.data.libraries.write(str(SOURCE), scenes, fake_user=True, compress=True)
-        print(f"Study scene count: {len(scenes)}. Max source vertices: {max(counts.values())}. {SOURCE}")
+        LIBRARY.parent.mkdir(parents=True, exist_ok=True)
+        bpy.data.libraries.write(str(LIBRARY), scenes, fake_user=True, compress=True)
+        print(f"Study scene count: {len(scenes)}. Max source vertices: {max(counts.values())}. {LIBRARY}")
     finally:
         bpy.context.window.scene = previous
 
 
 def render():
     CAPTURES.mkdir(parents=True, exist_ok=True)
-    for scene in bpy.data.scenes:
+    studies = [s for s in bpy.data.scenes if s.get("capture_id")]
+    assert len(studies) == 9
+    for scene in studies:
+        bpy.context.window.scene = scene
         capture_id = scene.get("capture_id")
         if capture_id:
             scene.frame_set(1)
             scene.render.filepath = str(CAPTURES / (capture_id + ".png"))
             bpy.ops.render.render(write_still=True, scene=scene.name)
+            if capture_id.startswith("lock_"):
+                hinge = next(o for o in scene.objects if o.name.startswith("Gate movement study"))
+                assert abs(hinge.rotation_euler.z) < .01, (capture_id, hinge.rotation_euler.z)
+                scene.frame_set(scene.frame_end)
+                assert abs(hinge.rotation_euler.z + 1.35) < .01, (capture_id, hinge.rotation_euler.z)
+                scene.render.filepath = str(CAPTURES / (capture_id + "_aberta.png"))
+                bpy.ops.render.render(write_still=True, scene=scene.name)
+                scene.frame_set(1)
+    bpy.context.window.scene = next(s for s in studies if s.get("capture_id") == "midas_1_original")
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE), copy=True)
 
 
 if __name__ == "__main__":

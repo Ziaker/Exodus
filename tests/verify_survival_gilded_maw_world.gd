@@ -16,6 +16,117 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 
+func _occludes(visual: Node3D, surface: String, from: Vector3, to: Vector3) -> bool:
+	for mesh: MeshInstance3D in visual.find_children(surface, "MeshInstance3D", false, false):
+		var faces := mesh.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			if Geometry3D.segment_intersects_triangle(
+					from, to, mesh.to_global(faces[i]), mesh.to_global(faces[i + 1]),
+					mesh.to_global(faces[i + 2])) != null:
+				return true
+	return false
+
+
+func _wall_occludes(visual: Node3D, from: Vector3, to: Vector3) -> bool:
+	return _occludes(visual, "EnclosingWalls*", from, to)
+
+
+func _verify_cave(visual: Node3D, world: Control) -> void:
+	var covered := 0
+	for room: Dictionary in MAP.rooms().values():
+		var eye := Vector3(float(room.center[0]), world.EYE_HEIGHT, float(room.center[1]))
+		if _occludes(visual, "EnclosingCeiling*", eye, eye + Vector3.UP * world.camera.far):
+			covered += 1
+	check(covered == 50, "%d of the 50 room centers have real stone overhead" % covered)
+	for id: String in ["III-L2", "III-L3"]:
+		var pair: Array = MAP.rooms()[id].center
+		var outer_x := 2 if id == "III-L2" else -2
+		var eye := Vector3(float(pair[0]) + outer_x, world.EYE_HEIGHT, float(pair[1]))
+		check(not _occludes(visual, "EnclosingCeiling*", eye, eye + Vector3.UP * world.camera.far),
+			"%s still opens up at the cave mouth" % id)
+	var spots := visual.find_children("GoldenSpot*", "SpotLight3D", true, false)
+	check(spots.size() == 100, "%d of the 100 gold cores light their room with a spot" % spots.size())
+	for lamp: SpotLight3D in spots:
+		var direction := -lamp.global_basis.z
+		check(direction.y < 0.0 and lamp.spot_range > lamp.global_position.y
+				and lamp.light_color.r > lamp.light_color.g and lamp.light_color.g > lamp.light_color.b,
+			"%s casts a warm light cone reaching the floor" % lamp.get_path())
+	print("GILDED CAVE | room roofs=%d | gold spots=%d" % [covered, spots.size()])
+
+
+func _verify_coin_jumps(visual: GildedMawVisual, ocean: Node3D) -> void:
+	var coins := ocean.find_children("Coin in the breaker*", "MeshInstance3D", true, false)
+	check(coins.size() == 14, "both coasts keep the fourteen modeled offshore coins")
+	var airborne := {}
+	var landed := {}
+	var touches := {}
+	for coin: MeshInstance3D in coins:
+		var material := coin.material_override as ShaderMaterial
+		check(material != null and material.shader == visual.SEA_COIN_JUMPS.COIN_SHADER,
+			"%s shows a gold reflection as it tumbles" % coin.name)
+	for _tick in 200:
+		visual._sea_coin_jumps.advance(0.06)
+		for coin: MeshInstance3D in coins:
+			if not coin.visible:
+				continue
+			var bounds := coin.mesh.get_aabb()
+			var point := coin.to_global(bounds.get_center())
+			var direction := signf(point.x - ocean.global_position.x)
+			var offshore := absf(point.x - ocean.global_position.x)
+			var on_rim := offshore > 17.5 and offshore < 17.5 + visual.LOOKOUT_LIP_DEPTH
+			if point.y > 0.45 and offshore > 18.0:
+				airborne[coin] = true
+			elif airborne.has(coin) and on_rim:
+				var bottom := point.y - bounds.size.y * coin.global_transform.basis.y.length() * 0.5
+				if is_equal_approx(bottom, visual.LOOKOUT_LIP_HEIGHT + 0.005):
+					landed[coin] = true
+					touches[direction] = true
+	check(airborne.size() == coins.size(), "all the modeled coins visibly rise offshore over a full cycle")
+	check(landed.size() == coins.size() and touches.has(-1.0) and touches.has(1.0),
+		"all fourteen coins eventually land on their dry outer rims after rising offshore")
+
+
+func _verify_fountains(visual: GildedMawVisual) -> void:
+	var anchor: Array = MAP.rooms()["II-P3"].center
+	var cell := Vector2i(int(anchor[0]), int(anchor[1]))
+	var rooms := visual.find_children("RoomArchitecture_II-*", "Node3D", false, false)
+	var coins: Array[Node] = []
+	var streams: Array[Node] = []
+	for room: Node3D in rooms:
+		coins.append_array(room.find_children("Caught coin*", "MeshInstance3D", true, false))
+		streams.append_array(room.find_children("Ascending money spine*", "MeshInstance3D", true, false))
+	check(rooms.size() == 10, "all ten fountain rooms were sampled")
+	check(not coins.is_empty() and not streams.is_empty(), "the sculpted fountain contains jet meshes and coins")
+	var upward_highlights := 0
+	for stream: MeshInstance3D in streams:
+		var material := stream.get_active_material(0) as ShaderMaterial
+		if material != null and material.shader == GildedMawVisual.CURRENT_SHADER \
+				and material.get_shader_parameter("ascending") == true:
+			upward_highlights += 1
+	check(upward_highlights == streams.size(), "the original jet meshes carry ascending reflections")
+	var rises := {}
+	var wraps := {}
+	var ghosts := 0
+	visual.advance(cell, 0.0)
+	for _i in 120:
+		var prior := {}
+		for coin: MeshInstance3D in coins:
+			prior[coin] = [coin.global_position.y, coin.visible]
+		visual.advance(cell, 0.04)
+		for coin: MeshInstance3D in coins:
+			var change := coin.global_position.y - float(prior[coin][0])
+			if change > 0.0001 and coin.visible:
+				rises[coin] = true
+			if change < -0.1:
+				wraps[coin] = true
+				if coin.visible or bool(prior[coin][1]):
+					ghosts += 1
+	check(rises.size() == coins.size(), "each authored coin rises in the fountain")
+	check(wraps.size() == coins.size() and ghosts == 0, "the return is concealed by the basin and reservoir")
+	print("GILDED FOUNTAINS | streams=%d ascending=%d cycles=%d visible wraps=%d" % [
+		upward_highlights, rises.size(), wraps.size(), ghosts])
+
+
 func _run() -> void:
 	var backup := ""
 	if FileAccess.file_exists(SurvivalState.SAVE_PATH):
@@ -37,6 +148,33 @@ func _run() -> void:
 	check(world._gilded_visual != null, "modern D3 world installs The Gilded Maw visual")
 	if world._gilded_visual != null:
 		var visual: Node3D = world._gilded_visual
+		var eye: float = world.EYE_HEIGHT
+		_verify_cave(visual, world)
+		check(not _wall_occludes(visual, Vector3(35, eye, 100), Vector3(42, eye, 100)),
+			"east overlook is open at eye level")
+		check(not _wall_occludes(visual, Vector3(5, eye, 100), Vector3(-2, eye, 100)),
+			"west overlook is open at eye level")
+		check(_wall_occludes(visual, Vector3(35, 0.04, 100), Vector3(42, 0.04, 100))
+				and world.is_wall(Vector2i(38, 100)) and world.is_wall(Vector2i(2, 100)),
+			"the exterior retains its visible base and non-walkable boundary")
+		var sea := visual.find_child("Monetary sea field east*", true, false) as MeshInstance3D
+		check(sea != null and sea.get_aabb().size.x >= 30.0,
+			"the east overlook has a continuous offshore mesh stretching to the horizon")
+		var ocean := visual.get_node("DrownedHorizon")
+		var surfaces := ocean.find_children("Monetary sea field*", "MeshInstance3D", true, false)
+		var breakers := ocean.find_children("Far gold crest*", "MeshInstance3D", true, false)
+		check(surfaces.size() == 2 and breakers.size() == 4,
+			"the offshore scene exposes water and waves on both coasts")
+		for surface: MeshInstance3D in surfaces + breakers:
+			for i in surface.mesh.get_surface_count():
+				var material := surface.get_active_material(i) as ShaderMaterial
+				check(material != null and material.shader == GildedMawVisual.CURRENT_SHADER,
+					"%s uses the running gold shader" % surface.name)
+		for tower: MeshInstance3D in ocean.find_children("Drowned horizon tower*", "MeshInstance3D", true, false):
+			check(not (tower.get_active_material(0) is ShaderMaterial),
+				"the current is separate from the submerged stonework")
+		_verify_coin_jumps(visual, ocean)
+		_verify_fountains(visual)
 		var rooms := visual.find_children("RoomArchitecture_*", "Node3D", false, false)
 		check(rooms.size() == 50, "all 50 rooms have spatial geometry")
 		check(visual.find_children("WalkableFloor*", "MeshInstance3D", false, false).size() > 1,

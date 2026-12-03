@@ -6,6 +6,10 @@ const MAP := preload("res://scripts/survival/the_gilded_maw_map.gd")
 const OUT := "res://captures/the_gilded_maw_monuments_frames/"
 const PERSISTENT_SAVE_BACKUP := "user://capture_gilded_maw_real_save_backup.json"
 const FPS := 30
+const SEA_VIEWS := [
+	{"room": "III-L2", "step": Vector2i(2, 0), "facing": 1, "file": "zone_III_horizon.png"},
+	{"room": "III-L3", "step": Vector2i(-2, 0), "facing": 3, "file": "zone_III_horizon_west.png"},
+]
 
 var world: Control
 var frame_index := 0
@@ -170,11 +174,35 @@ func _restore_save() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PERSISTENT_SAVE_BACKUP))
 
 
+func _frame_lookout(view: Dictionary) -> void:
+	world.cell = _room(view.room) + view.step
+	world.facing = view.facing
+	world._snap_to_state()
+	world._map_cell(world.cell)
+	world.refresh_front_picture()
+	await _frames(10)
+
+
 func _run() -> void:
 	folder = ProjectSettings.globalize_path(OUT)
-	var landmarks_only := "--landmarks" in OS.get_cmdline_user_args()
-	if landmarks_only:
-		folder = folder.trim_suffix("/") + "_stills"
+	var args := OS.get_cmdline_user_args()
+	var landmarks_only := "--landmarks" in args
+	var coin_clip := "--coin-clip" in args
+	var sea_only := "--sea-clip" in args or coin_clip
+	if sea_only:
+		folder = folder.trim_suffix("/") + ("_sea_coins" if coin_clip else "_sea_current")
+		DirAccess.make_dir_recursive_absolute(folder)
+	elif landmarks_only:
+		var suffix := "stills"
+		for arg in args:
+			if arg.begins_with("--stills-label="):
+				var label := arg.trim_prefix("--stills-label=")
+				if not label.is_valid_identifier():
+					push_error("--stills-label must be an identifier")
+					quit(2)
+					return
+				suffix += "_" + label
+		folder = folder.trim_suffix("/") + "_" + suffix
 		DirAccess.make_dir_recursive_absolute(folder)
 	else:
 		_clear_old_frames()
@@ -197,6 +225,17 @@ func _run() -> void:
 			sprite.hide()
 	_install_fade()
 
+	if sea_only:
+		for view in SEA_VIEWS:
+			await _frame_lookout(view)
+			await _record(6.0 if coin_clip else 4.0)
+		print("GILDED MAW CURRENT FRAMES: ", frame_index)
+		world.queue_free()
+		await process_frame
+		_restore_save()
+		quit(0)
+		return
+
 	if landmarks_only:
 		for zone: String in ["I", "II", "III", "IV", "V"]:
 			var center := _room(zone + ("-P6" if zone == "V" else "-P1"))
@@ -210,13 +249,11 @@ func _run() -> void:
 			var status := image.save_png(folder.path_join("zone_" + zone + ".png"))
 			print("Landmark preview ", zone, ": ", status)
 			if zone == "III":
-				world.cell = _room("III-L2")
-				world.facing = 1
-				world._snap_to_state()
-				world._map_cell(world.cell)
-				await _frames(8)
-				image = root.get_texture().get_image()
-				print("Horizon preview: ", image.save_png(folder.path_join("zone_III_horizon.png")))
+				for side in SEA_VIEWS:
+					await _frame_lookout(side)
+					image = root.get_texture().get_image()
+					status = image.save_png(folder.path_join(side.file))
+					print("Horizon preview ", side.room, ": ", status)
 		world.queue_free()
 		await process_frame
 		_restore_save()

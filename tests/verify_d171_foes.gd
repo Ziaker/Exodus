@@ -129,9 +129,9 @@ func _anpu_run() -> void:
 	var warden := SurvivalStrata.warden_of(1)
 	var b := await _battle("anpu", {"encounter_id": warden, "encounter_instance": warden, "gains": _gains(8)})
 	var boss: BattleUnit = b.hud.opponents[0]
-	var sheet := SurvivalAllies.to_stats(SurvivalData.demon_by_id(warden).stats)
+	var sheet := SurvivalAllies.to_stats(SurvivalData.demon_by_id(SurvivalData.NECROPOLE_WARDEN_ID).stats)  # D-114: stratum 1 fights the Archangel
 	SurvivalData.follow_hero(sheet, par + 8, par)
-	SurvivalData.empower(sheet, warden, 7, 0)
+	SurvivalData.empower(sheet, SurvivalData.NECROPOLE_WARDEN_ID, 7, 0)
 	var moon := SurvivalFortune.foe_stat_mult(SurvivalFortune.moon_now(SurvivalState.data()))
 	if moon != 1.0:
 		sheet.atk = maxi(1, int(round(float(sheet.atk) * moon)))

@@ -98,12 +98,15 @@ func _pure_upgrades() -> void:
 	check(int(d.power) == 4 and int(d.en) == 0 and int(d.act) == 0, "COMMON damaging spell: +4 power")
 	d = SurvivalState.skill_upgrade_delta(&"seger", "COMMON", fresh, _rng(1))
 	check(int(d.power) == 0 and int(d.en) == 4 and int(d.act) == 0, "COMMON non-damaging spell: -4 EN")
+	# The upgrade is capped by the EN the spell has left above the minimum cost (EN costs were reduced).
+	d = SurvivalState.skill_upgrade_delta(&"esh_ochelet", "RARE", fresh, _rng(1))
+	check(int(d.en) == 8 and int(d.power) == 0 and int(d.act) == 0, "RARE: -8 EN for a spell with room")
 	d = SurvivalState.skill_upgrade_delta(&"seger", "RARE", fresh, _rng(1))
-	check(int(d.en) == 8 and int(d.power) == 0 and int(d.act) == 0, "RARE: -8 EN for any spell")
+	check(int(d.en) == int(SkillBook.def(&"seger").en) - SurvivalState.SKILL_MIN_COST, "RARE on a cheap spell is capped by its room")
 	var act := false
 	var en := false
 	for seed in 40:
-		d = SurvivalState.skill_upgrade_delta(&"dark_breath", "EPIC", fresh, _rng(seed))
+		d = SurvivalState.skill_upgrade_delta(&"esh_ochelet", "EPIC", fresh, _rng(seed))
 		if int(d.act) == 1 and int(d.en) == 0:
 			act = true
 		if int(d.en) == 12 and int(d.act) == 0:

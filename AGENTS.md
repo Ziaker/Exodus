@@ -62,6 +62,9 @@ o autor decidir explicitamente.
       **exatamente no tamanho e recorte do cartão (`status_rect`, ex.: `256×52` nos 3 cartões
       Survival)** com composição panorâmica dedicada e **`0 px` sobre o Battle Log**.
 
+14. **Versão do jogo (D-228).** Toda atualização do jogo incrementa `GameVersion.BUILD` em
+    `scripts/core/game_version.gd` em +1 (exibida no topo da tela principal; começou em .0008).
+
 ## Evidência mínima por tipo de trabalho
 
 - **Código:** comando de parse/teste + saída real + hash do diff antes de declarar pronto.

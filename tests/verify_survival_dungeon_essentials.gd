@@ -288,6 +288,7 @@ func _test_world_props_and_menus() -> void:
 	var relics_before := (SurvivalState.data().relics as Array).size()
 	_check(w.prop_near().get("id", "") == chest.id, "Chest is interactable from 1 tile facing it")
 	_check(w.talk(), "Z opens the chest")
+	await create_timer(0.5).timeout  # the lid opens with a 0.34 s tween
 	_check(lid != null and is_equal_approx(lid.rotation_degrees.x, -75.0), "Looting raises the 3D lid on its rear hinge")
 	_check((SurvivalState.data().opened_chests as Array).has(String(chest.id)), "Opened chest persisted in save")
 	_check(int(SurvivalState.data().macca) > macca_before or SurvivalState.total_items() > items_before or (SurvivalState.data().relics as Array).size() > relics_before,
@@ -310,6 +311,7 @@ func _test_world_props_and_menus() -> void:
 	w.close_stairs()
 	SurvivalState.record_victory(SurvivalStrata.warden_of(1), 0, SurvivalStrata.warden_of(1))
 	await process_frame
+	await process_frame  # the seal is refreshed by _process, one frame after the signal
 	_check(w.talk() and w.stairs_open, "Stairs re-open after Warden defeated")
 	# D-143 (1.1): a primeira descida oferece 2 caminhos.
 	_check(String(w.stairs_options()[0].id).begins_with("descend"), "Stairs offer DESCEND once Warden falls")
@@ -340,7 +342,7 @@ func _test_world_props_and_menus() -> void:
 	_check(not w.map_open, "Full map closes")
 	w.toggle_pause()
 	_check(w.pause_open and w._is_modal_open(), "Pause menu opens")
-	w.pause_index = 3 # CONTROLS
+	w.pause_index = w._pause_options().find_custom(func(o: Dictionary) -> bool: return o.id == "controls")  # CONTROLS (the index moved when SETTINGS was added)
 	w.confirm_pause()
 	_check(w.pause_controls, "Controls view opens inside pause menu")
 	w.toggle_pause()

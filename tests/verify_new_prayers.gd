@@ -280,7 +280,7 @@ func _run() -> void:
 	foe.remove_status(&"blind")
 
 	# D-118 Esh Sinai: 6 PP / 40 EN / 4 ACT, IMMEDIATE (30 - MEF) + 3 successive hits (never ignores defenses!)
-	check(PrayerBook.base_cost(PrayerBook.ESH_SINAI) == 6 and PrayerBook.en_cost(PrayerBook.ESH_SINAI) == 40 and PrayerBook.act_cost(PrayerBook.ESH_SINAI) == 4, "D-118 Esh Sinai: 6 PP or 40 EN / 4 ACT")
+	check(PrayerBook.base_cost(PrayerBook.ESH_SINAI) == 6 and PrayerBook.en_cost(PrayerBook.ESH_SINAI) == 26 and PrayerBook.act_cost(PrayerBook.ESH_SINAI) == 4, "D-118 Esh Sinai: 6 PP or 26 EN / 4 ACT")
 	check(PrayerBook.is_immediate(PrayerBook.ESH_SINAI), "D-118 Esh Sinai is marked IMMEDIATE")
 	check(fx_node.FIRE_PALETTE.size() == 3, "D-118 sacred fire uses 3-color palette (orange, yellow, white)")
 	var orig_mef := foe.stats.mef
@@ -302,7 +302,7 @@ func _run() -> void:
 	foe.current_hp = 500
 
 	# D-118 Hasneh Habo'er: Gabriel 4 ACT / 30 EN, pre-checks EN before spending ACT, supports multiple 10 HP Burning Bushes
-	check(PrayerBook.en_cost(PrayerBook.HASNEH_HABOER) == 30 and PrayerBook.act_cost(PrayerBook.HASNEH_HABOER) == 4, "D-118 Hasneh Habo'er: 30 EN / 4 ACT")
+	check(PrayerBook.en_cost(PrayerBook.HASNEH_HABOER) == 19 and PrayerBook.act_cost(PrayerBook.HASNEH_HABOER) == 4, "D-118 Hasneh Habo'er: 19 EN / 4 ACT")
 	fallen.stats.max_en = 90
 	fallen.current_en = 10
 	fallen.acts_available = 4
@@ -314,7 +314,7 @@ func _run() -> void:
 	var units_before: int = b.state.units.size()
 	var opps_before: int = b.hud.opponents.size()
 	await b.prayer.execute(fallen, {"pray": PrayerBook.HASNEH_HABOER, "target": fallen, "extra": 0, "paid": 0, "owed": 0}, false)
-	check(fallen.current_en == 45 and fallen.acts_available == 0, "D-118 Hasneh Habo'er spends 30 EN and 4 ACT")
+	check(fallen.current_en == 75 - PrayerBook.en_cost(PrayerBook.HASNEH_HABOER) and fallen.acts_available == 0, "D-118 Hasneh Habo'er spends its EN and 4 ACT")
 	check(b.state.units.size() == units_before + 1 and b.hud.opponents.size() == opps_before + 1, "D-118 Hasneh Habo'er adds Burning Bush as a real extra enemy BattleUnit in BattleState and HUD opponents")
 	var bush_u0: BattleUnit = b.hud.opponents[opps_before]
 	check(not bush_u0.is_player and bush_u0.stats.max_hp == 10 and bush_u0.kind == &"burning_bush", "D-118 Burning Bush BattleUnit is an enemy summon with 10 HP")
@@ -408,9 +408,9 @@ func _run() -> void:
 	# ================= D-118 Lotes 2-4: Esh, Meir, Ur Esh, Seraf, Nitzotz, Esh Ochelet, Gever, Angel Hug, God's Message, Adin chain
 	# ---- metadata
 	var lote_meta := {
-		PrayerBook.ESH: [1, 0, 2], PrayerBook.MEIR: [2, 0, 1], PrayerBook.UR_ESH: [3, 15, 2], PrayerBook.SERAF: [2, 10, 2],
-		PrayerBook.NITZOTZ: [3, 15, 2], PrayerBook.ESH_OCHELET: [5, 30, 4], PrayerBook.GEVER: [4, 20, 3],
-		PrayerBook.ANGEL_HUG: [0, 5, 2], PrayerBook.GODS_MESSAGE: [0, 5, 1], PrayerBook.ADIN: [0, 0, 2],
+		PrayerBook.ESH: [1, 2, 2], PrayerBook.MEIR: [2, 3, 1], PrayerBook.UR_ESH: [3, 9, 2], PrayerBook.SERAF: [2, 6, 2],
+		PrayerBook.NITZOTZ: [3, 9, 2], PrayerBook.ESH_OCHELET: [5, 19, 4], PrayerBook.GEVER: [4, 13, 3],
+		PrayerBook.ANGEL_HUG: [0, 3, 2], PrayerBook.GODS_MESSAGE: [0, 3, 1], PrayerBook.ADIN: [0, 0, 2],
 		PrayerBook.ADINA: [0, 0, 2], PrayerBook.ADINUT: [0, 0, 1],
 	}
 	for sid in lote_meta.keys():
@@ -474,12 +474,12 @@ func _run() -> void:
 
 	# ---- Ur Esh: EN path for a non-praying unit; BURN guaranteed; +40 on a burning foe
 	fallen.acts_available = 4
-	fallen.current_en = 10
+	fallen.current_en = 5
 	await b.prayer.execute(fallen, {"pray": PrayerBook.UR_ESH, "target": foe, "extra": 0, "paid": 0, "owed": 0}, false)
-	check(fallen.acts_available == 4 and foe.current_hp == 900 and fallen.current_en == 10, "D-118 Ur Esh with too little EN spends no ACT/EN and does nothing")
+	check(fallen.acts_available == 4 and foe.current_hp == 900 and fallen.current_en == 5, "D-118 Ur Esh with too little EN spends no ACT/EN and does nothing")
 	fallen.current_en = 100
 	await b.prayer.execute(fallen, {"pray": PrayerBook.UR_ESH, "target": foe, "extra": 0, "paid": 0, "owed": 0, "en_paid": true}, false)
-	check(fallen.current_en == 85 and fallen.acts_available == 2, "D-118 Ur Esh costs 15 EN and 2 ACT")
+	check(fallen.current_en == 100 - PrayerBook.en_cost(PrayerBook.UR_ESH) and fallen.acts_available == 2, "D-118 Ur Esh costs its EN and 2 ACT")
 	check(900 - foe.current_hp == PrayerBook.ur_esh_damage(fallen.stats.mak, foe_mef, false) and foe.burns.size() == 1, "D-118 Ur Esh deals 20 + MAK - MEF and ignites (%d)" % (900 - foe.current_hp))
 	var hp_pre_ur := foe.current_hp
 	fallen.acts_available = 4
@@ -498,7 +498,7 @@ func _run() -> void:
 	check(foe.current_hp == 900 and fallen.acts_available == 4 and fallen.current_en == 100, "D-118 Nitzotz on a foe that is not burning costs nothing and does nothing")
 	foe.burns.append(3)
 	await b.prayer.execute(fallen, {"pray": PrayerBook.NITZOTZ, "target": foe, "extra": 0, "paid": 0, "owed": 0, "en_paid": true}, false)
-	check(900 - foe.current_hp == PrayerBook.nitzotz_damage(foe_mef) and fallen.current_en == 85 and fallen.acts_available == 2, "D-118 Nitzotz deals 20 - MEF for 15 EN / 2 ACT (%d)" % (900 - foe.current_hp))
+	check(900 - foe.current_hp == PrayerBook.nitzotz_damage(foe_mef) and fallen.current_en == 100 - PrayerBook.en_cost(PrayerBook.NITZOTZ) and fallen.acts_available == 2, "D-118 Nitzotz deals 20 - MEF for its EN / 2 ACT (%d)" % (900 - foe.current_hp))
 	check(foe.burn_power == 10 and foe.burn_round_damage() == 10, "D-118 Nitzotz raises BURN to 10 per round")
 	var hp_pre_burn := foe.current_hp
 	await b._burn_tick()
@@ -539,7 +539,7 @@ func _run() -> void:
 	fallen.acts_available = 4
 	fallen.current_en = 100
 	await b.prayer.execute(fallen, {"pray": PrayerBook.ESH_OCHELET, "target": foe, "extra": 0, "paid": 0, "owed": 0, "en_paid": true}, false)
-	check(fallen.current_en == 70 and fallen.acts_available == 0 and foe.current_hp == 900 and b.prayer.is_ochelet_marked(foe), "D-118 Esh Ochelet costs 30 EN / 4 ACT, deals nothing at once and marks the foe")
+	check(fallen.current_en == 100 - PrayerBook.en_cost(PrayerBook.ESH_OCHELET) and fallen.acts_available == 0 and foe.current_hp == 900 and b.prayer.is_ochelet_marked(foe), "D-118 Esh Ochelet costs 30 EN / 4 ACT, deals nothing at once and marks the foe")
 	var o1: int = b.prayer.tick_ochelet(foe)
 	var o2: int = b.prayer.tick_ochelet(foe)
 	check(o1 == PrayerBook.esh_ochelet_damage(foe_mef) and o2 == o1 and 900 - foe.current_hp == o1 * 2, "D-118 Esh Ochelet bites 30 - MEF per foe action (%d each)" % o1)
@@ -552,7 +552,7 @@ func _run() -> void:
 	fallen.acts_available = 4
 	fallen.current_en = 100
 	await b.prayer.execute(fallen, {"pray": PrayerBook.ANGEL_HUG, "target": foe, "extra": 0, "paid": 0, "owed": 0, "en_paid": true}, false)
-	check(fallen.current_en == 95 and fallen.acts_available == 2, "D-118 Angel Hug costs 5 EN / 2 ACT")
+	check(fallen.current_en == 100 - PrayerBook.en_cost(PrayerBook.ANGEL_HUG) and fallen.acts_available == 2, "D-118 Angel Hug costs its EN / 2 ACT")
 	check(foe.acts_available == 0 and foe.paralyzed_acts == 1 and foe.has_status(&"paralyzed"), "D-118 Angel Hug strips the 2 acts the foe has and owes 1 more")
 	foe.acts_available = 4
 	b.prayer.round_start()
@@ -576,7 +576,7 @@ func _run() -> void:
 	fallen.acts_available = 4
 	fallen.current_en = 100
 	await b.prayer.execute(fallen, {"pray": PrayerBook.GODS_MESSAGE, "target": foe, "extra": 0, "paid": 0, "owed": 0, "en_paid": true}, false)
-	check(fallen.current_en == 95 and fallen.acts_available == 3 and foe.has_status(&"gods_message"), "D-118 God's Message costs 5 EN / 1 ACT and marks the foe")
+	check(fallen.current_en == 100 - PrayerBook.en_cost(PrayerBook.GODS_MESSAGE) and fallen.acts_available == 3 and foe.has_status(&"gods_message"), "D-118 God's Message costs 5 EN / 1 ACT and marks the foe")
 	var stats_before := {"atk": foe.stats.atk, "defense": foe.stats.defense, "mak": foe.stats.mak, "mef": foe.stats.mef, "agi": foe.stats.agi}
 	b.prayer.expire(foe)
 	var lowered := 0

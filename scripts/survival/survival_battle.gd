@@ -662,6 +662,12 @@ func _temperament_target_core(unit: BattleUnit) -> BattleUnit:
 				best = hero
 		if best != null:
 			return best
+	# Fase 4: sem TAUNT, quem não é HUNTER segue o alvo que aliados da MESMA facção já anunciaram.
+	if EnemyUtility.enabled and unit != null and not unit.is_player and not is_ghoul(unit) \
+			and SkillFx.taunter(_party_targets()) == null:
+		var focus := EnemyBlackboard.of(self).focus_target(unit, self)
+		if focus != null:
+			return focus
 	var strongest: BattleUnit = super._player_with_most_sp()
 	if ghoul != null and unit != null and not unit.is_player \
 			and (strongest == null or ghoul.current_sp > strongest.current_sp):
@@ -672,6 +678,8 @@ func _temperament_target_core(unit: BattleUnit) -> BattleUnit:
 ## Sorteia e anuncia a primeira ação de cada inimigo vivo nesta rodada.
 func roll_intents() -> void:
 	intents.clear()
+	if EnemyUtility.enabled:
+		EnemyBlackboard.of(self).new_round(state.round_number)  # Fase 4: o quadro começa a rodada limpo
 	for unit in state.units:
 		if unit.is_player or not unit.is_alive():
 			continue
@@ -683,6 +691,8 @@ func roll_intents() -> void:
 		elif kind == "buff" and bool(SkillFx.fx_of(skill).get("ally_only", false)):
 			target = _buff_ally_target(unit)
 		intents[unit.id] = {"skill": skill, "kind": kind, "target": target, "used": false}
+		if EnemyUtility.enabled:
+			EnemyBlackboard.of(self).commit(unit, skill, kind, target)  # a intenção anunciada vira compromisso
 		if AITrace.enabled:
 			AITrace.record_intent(self, unit, skill, kind, target)
 
@@ -712,7 +722,11 @@ func intent_text(unit: BattleUnit) -> String:
 
 func _enemy_turn(unit: BattleUnit) -> void:
 	_ai_unit = unit
+	var board_target: BattleUnit = intents.get(unit.id, {}).get("target", null)
+	var hp_before := board_target.current_hp if board_target != null else 0
 	await super._enemy_turn(unit)
+	if EnemyUtility.enabled and is_instance_valid(board_target):
+		EnemyBlackboard.of(self).result(unit, board_target, hp_before, board_target.current_hp)
 	_ai_unit = null
 	_forced_target = null
 	if intents.has(unit.id):

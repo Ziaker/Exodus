@@ -5,7 +5,7 @@ extends RefCounted
 ## (compêndio de demônios derrotados em qualquer run). A run é apagada no game over;
 ## isto sobrevive e não é o ProgressStore da campanha.
 
-const SAVE_PATH := "user://exodus_survival_meta.json"
+static var SAVE_PATH: String = (("user://headless_%d_" % OS.get_process_id()) if DisplayServer.get_name() == "headless" else "user://") + "exodus_survival_meta.json"
 const VERSION := 1
 const MAX_OMEN := 5
 const OMEN_INFO := [

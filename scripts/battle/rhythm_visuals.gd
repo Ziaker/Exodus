@@ -17,8 +17,8 @@ const DUAT_LINEN := Color("e6dac2")
 const DUAT_LINEN_EDGE := Color("8c744e")
 const TOPO_BASE := Color("241e27")
 const TOPO_BORDER := Color("b6aebf")
-const ENEMY_RED := Color("ff4747")
-const HERO_WHITE := Color("fffaf0")
+const ENEMY_RED := Color("ff2a2a")
+const HERO_WHITE := Color("ffffff")
 const CLASH_CYAN := Color("b8fff0")
 
 
@@ -123,7 +123,7 @@ static func _draw_scribble(canvas: CanvasItem, rect: Rect2, mode: String, spans:
 			var j2 := _hash_signed(step * 37 + i * 11 + pass_i * 131) * (0.65 if is_def else 0.95)
 			top_pts.append(Vector2(px, track.position.y + j1))
 			bot_pts.append(Vector2(px, track.end.y + j2))
-		var ink := Color(CHALK, 0.84 if pass_i == 0 else 0.40)
+		var ink := Color(CHALK, 1.0 if pass_i == 0 else 0.60)
 		canvas.draw_polyline(top_pts, ink, 1.3 if pass_i == 0 else 1.0, false)
 		canvas.draw_polyline(bot_pts, ink, 1.3 if pass_i == 0 else 1.0, false)
 
@@ -209,7 +209,7 @@ static func _draw_duat(canvas: CanvasItem, rect: Rect2, _mode: String, spans: Ar
 	canvas.draw_colored_polygon(poly, Color(INK_DARK, 0.90))
 	var closed := poly.duplicate()
 	closed.append(poly[0])
-	canvas.draw_polyline(closed, Color(DUAT_LINEN_EDGE, 0.88), 1.25, false)
+	canvas.draw_polyline(closed, Color(DUAT_LINEN_EDGE, 1.0), 1.6, false)
 
 	var track := Rect2(left, mid_y - half_h + 1.0, rect.size.x, maxf(3.0, band_h - 2.0))
 	for sp in spans:
@@ -257,7 +257,7 @@ static func _draw_duat(canvas: CanvasItem, rect: Rect2, _mode: String, spans: Ar
 		var ob_closed := obelisk.duplicate()
 		ob_closed.append(obelisk[0])
 		canvas.draw_polyline(ob_closed, outline_col, 1.3 if is_enemy and zone_hit == BattleMath.RhythmResult.POINT else 1.0, false)
-		canvas.draw_line(Vector2(cx, mid_y - tip_h + 1.5), Vector2(cx, mid_y + tip_h - 1.5), Color(DUAT_LINEN, 0.85), 1.0)
+		canvas.draw_line(Vector2(cx, mid_y - tip_h + 1.5), Vector2(cx, mid_y + tip_h - 1.5), Color(DUAT_LINEN, 1.0), 1.6)
 
 
 # ------------------------------------------------------------ Option 3: Perfil de Tensão + Pinça (SMT)
@@ -277,7 +277,7 @@ static func _draw_topographic(canvas: CanvasItem, rect: Rect2, mode: String, spa
 	# Baseline floor/ceiling
 	var track := Rect2(left, minf(base_y, base_y + sign_y * step_h), w, maxf(3.0, step_h))
 	canvas.draw_rect(Rect2(left, base_y - 1.5, w, 3.0), Color(TOPO_BASE, 0.90))
-	canvas.draw_line(Vector2(left, base_y), Vector2(right, base_y), Color(TOPO_BORDER, 0.65), 1.0)
+	canvas.draw_line(Vector2(left, base_y), Vector2(right, base_y), Color(TOPO_BORDER, 1.0), 1.5)
 
 	for sp in spans:
 		var bx1 := left + w * float(sp.blast_l)
@@ -317,11 +317,11 @@ static func _draw_topographic(canvas: CanvasItem, rect: Rect2, mode: String, spa
 		# Left caliper '[' and right caliper ']'
 		canvas.draw_polyline(PackedVector2Array([
 			Vector2(cx - hw + arm, y_top), Vector2(cx - hw, y_top), Vector2(cx - hw, y_bot), Vector2(cx - hw + arm, y_bot)
-		]), jaw_col, 1.6, false)
+		]), jaw_col, 2.2, false)
 		canvas.draw_polyline(PackedVector2Array([
 			Vector2(cx + hw - arm, y_top), Vector2(cx + hw, y_top), Vector2(cx + hw, y_bot), Vector2(cx + hw - arm, y_bot)
-		]), jaw_col, 1.6, false)
-		canvas.draw_line(Vector2(cx, y_top + 1.0), Vector2(cx, y_bot - 1.0), Color(pointer_tint, 0.75), 1.0)
+		]), jaw_col, 2.2, false)
+		canvas.draw_line(Vector2(cx, y_top + 1.0), Vector2(cx, y_bot - 1.0), Color(pointer_tint, 1.0), 1.6)
 
 
 static func _draw_frozen_ticks(canvas: CanvasItem, track: Rect2, frozen: Array, tint: Color) -> void:

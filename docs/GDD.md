@@ -448,12 +448,14 @@ O HTML jogável anterior pode permanecer com o comportamento antigo — fora
 do escopo desta implementação. **D-105 (criador, 2026-11-25):** no turno o REST
 continua exatamente assim, mas **deixou de ser reação**.
 
-**PASS — D-105 (criador, 2026-11-25; IMPLEMENTADO):** passa a vez **sem gastar
-ato** e sem ganhar EN, SP ou PP; o herói fica com os atos, volta a agir nas vezes
-seguintes da mesma rodada e o que sobrar no fim da rodada vai ao estoque (D-005). Fica
-logo antes do REST no menu do turno, pode fechar uma fila e não é reação. Se a vez
-voltar a quem passou sem ninguém ter agido desde então, a rodada acaba. Detalhes em
+**PASS — D-231 (criador, 2026-12-02; PROVISÓRIO; IMPLEMENTADO; supera o custo e a ordem da D-105):** gasta
+**1 ACT** e não dá EN, SP nem PP. A vez vai na hora ao outro aliado que ainda tem ato, ignorando a
+AGI; o inimigo que vinha antes dele ainda age depois dele. Se o aliado também passar, a vez não salta
+de volta; sem aliado com ato, só encerra o turno. Os atos que sobram ficam para as vezes seguintes
+e, no fim da rodada, vão ao estoque (D-005). Fica logo antes do REST, pode fechar uma fila e não é
+reação. Se a vez voltar a quem passou sem ninguém ter agido desde então, a rodada acaba. Detalhes em
 `docs/COMBAT_SPEC.md`.
+**EXPERIMENTO, PODE SER REVERTIDO A QUALQUER MOMENTO:** a chave `PASS_JUMP_PROVISIONAL` em `scripts/battle/playable_controller.gd` em `false` volta à D-105 (PASS sem custo, sem salto de vez); os testes de PASS acompanham.
 
 ### 7.1 Reações — decisões da Rodada 2 (D-014) — **CONFIRMADO como design**
 
@@ -3656,5 +3658,13 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 - **D-226 · 2026-12-02 (cena e mecânicas definidas pelo criador) — Anpu, Yoch, prenúncio de magia própria, Heka Ra'am e consumível de crescimento — CÂNONE DE DESIGN, NÃO IMPLEMENTADO.**
   Anpu encontra pela primeira vez Deviron, a quem reconhece como **Unas**, estranha a presença do humano Yoch e desafia os dois. **No combate**, conjurar uma prece qualquer **e depois `Ra'am`** provoca a suspeita de Anpu de já ter visto um anjo realizar magia semelhante. A confirmação da capacidade de Yoch de conjurar **por energia própria** ocorre mais tarde: após confrontar o **quarto anjo** (sem nome aprovado), **Gabriel** surge na saída do templo, repreende o seguimento do **Demiurgo** (fala censurada em palavras hebraicas) e lança **`Tzaraat Esh`** no braço de Yoch; a grafia anterior **`Tzara Esh`** da D-147 continua preservada até esclarecimento. Anpu pede uma segunda demonstração, copia a magia como **`Heka Ra'am`**, a **versão ZAHAV de Ra'am** com **4 ACT, 35 EN, alvo único inimigo, oito vezes a base sem modificadores (10×8=80 nominal)** e **VFX egípcio, não hebraico**; **Yoch sobrevive com 1 HP**. A magia **só integra o kit de Anpu se a interação especial ocorrer durante a luta**. Anpu felicita Yoch pela provação de verdadeiro seguidor de Unas, parte e deixa **um consumível sem nome** que concede permanentemente **+5 MAK, +5 MEF e +20 EN base**; para Yoch, a parcela de EN fica latente até ele conhecer/usar EN própria. A posição cronológica exata da segunda demonstração, cálculos finais, exceção ao custo SP de ZAHAV e acesso futuro à EN permanecem pendentes. Impacto: `docs/GDD.md` §15.8/Apêndice A, `docs/DECISIONS.md`, `docs/COMBAT_SPEC.md`, `docs/ANGEL_PRAYERS_AND_ZAHAV.md`, `docs/ANIMAL_EGYPTIAN_VFX_STYLE.md`, `docs/CANON_BOUNDARY.md`.
 
+- **D-227 · 2026-12-02 (decisão do criador) — mais inimigos na dungeon (altera D-188).** O relógio de surgimento nunca pausa e cada surgimento traz 2 inimigos (3 na lua cheia); intervalos 18 s / 8 s mantidos; ghoul da Necrópole segue 1 por surgimento. Impacto: `survival_spawn.gd` (`batch`), `survival_world.gd` (`_tick_spawn`), `tests/verify_d151_spawn.gd`, `tests/verify_d152_ghouls.gd`.
+
+- **D-228 · 2026-12-02 (decisão do criador) — versão visível do jogo.**
+  A tela principal mostra o número de versão no topo (`scripts/core/game_version.gd`, `v.0008`). Começou em .0008 e sobe +1 a cada atualização do jogo (incrementar `GameVersion.BUILD`). Impacto: `scripts/title/title_screen.gd`, `docs/DECISIONS.md`, `AGENTS.md`.
+
 - **D-229 · 2026-12-02 (escolha do criador entre protótipos em vídeo) — feedback visual de fim de round.**
   Ao fechar o round, a faixa de turnos conta o fim: cada nome leva um **corte rubro** com clarão creme, faíscas ocre e tremor curto; a faixa some e **`ROUND NN  END`** bate grande no lugar dela (risco de luz ocre atravessando a tela, tremor forte, arena escurecida); a faixa **renasce nome a nome com estouro ocre**, o contador do canto pisca e o round seguinte começa com o anúncio `ROUND NN+1` de sempre. Intensidade **forte** (protótipo A2: corte de 3 px, 8 faíscas por nome, tremor 2/4 px, arena a 55%). Duração ~2,6 s; o round seguinte começa aos ~2 s (o estouro termina por cima dele). Impacto: `scripts/battle/round_end_fx.gd`, `scripts/battle/playable_controller.gd` (fim do laço de rounds), `tools/capture_round_end.gd`.
+
+- **D-231 · 2026-12-02 (decisão do criador) — PASS provisório: gasta 1 ACT e passa a vez já ao outro aliado.**
+  Regra **provisória**. PASS gasta **1 ACT** (antes 0, D-105). A vez vai **na hora** ao outro aliado que ainda tem ato, **ignorando a AGI**; o inimigo que vinha antes dele na ordem **ainda age depois dele** (a ordem recomeça logo após quem passou). Se o aliado do salto também passar, a vez não volta a saltar. Sem aliado com ato, o PASS só encerra o turno. PASS perdido na interrupção D-049 conta como um comando comum. Resto da D-105 inalterado. Impacto: `scripts/battle/playable_controller.gd`, `tests/verify_playable_pass.gd`, `tests/verify_d124_rules.gd`. **EXPERIMENTO, PODE SER REVERTIDO A QUALQUER MOMENTO:** a chave `PASS_JUMP_PROVISIONAL` em `scripts/battle/playable_controller.gd` em `false` volta à D-105 (PASS sem custo, sem salto de vez); os testes de PASS acompanham.

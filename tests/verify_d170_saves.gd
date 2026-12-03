@@ -136,7 +136,7 @@ func _old_save() -> void:
 	_wipe()
 	var s := SurvivalState.reset(true).duplicate(true)
 	s["macca"] = 77
-	var f := FileAccess.open("user://exodus_survival_run.json", FileAccess.WRITE)
+	var f := FileAccess.open(SurvivalState.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": SurvivalState.SAVE_VERSION, "state": s}))
 	f.close()
 	Engine.remove_meta(SurvivalState.META_KEY)

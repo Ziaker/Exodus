@@ -21,6 +21,14 @@ class ResultBattle extends "res://scripts/battle/playable_controller.gd":
 var checks := 0
 
 
+var _game_time := 0.0
+
+
+func _process(delta: float) -> bool:
+	_game_time += delta
+	return false
+
+
 func _initialize() -> void:
 	SANDBOX.begin()
 	call_deferred("_run")
@@ -101,6 +109,7 @@ func _run() -> void:
 	b.roll_value = 99.0
 	foe = await open_mash(b, 500, 0)
 	var opened_ms := Time.get_ticks_msec()
+	var opened_game := _game_time
 	for _i in 3:
 		await _key_z()
 	check(b._mash_active and b.results == 0, "Below 10 presses the mash waits for the time")
@@ -108,6 +117,8 @@ func _run() -> void:
 	while b._mash_active and Time.get_ticks_msec() < deadline:
 		await process_frame
 	var waited := Time.get_ticks_msec() - opened_ms
+	# Game time, not wall clock: with --fixed-fps a frame is 1/60 s however fast the machine runs it.
+	waited = int((_game_time - opened_game) * 1000.0)
 	check(not b._mash_active, "The mash closes when the time runs out")
 	check(waited >= 1900, "The timeout result comes after the 2 s window (%d ms)" % waited)
 	await process_frame

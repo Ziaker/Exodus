@@ -55,7 +55,7 @@ func _run() -> void:
 
 func _rules() -> void:
 	var ak := SkillBook.def(&"ak")
-	check(int(ak.acts) == 2 and int(ak.en) == 15 and ak.cat == "STAT" and ak.targets == "1T" and bool(ak.fx.direct) and int(ak.fx.venom) == 3, "AK 2/15 STAT 1T direct, 3 VENO")
+	check(int(ak.acts) == 2 and int(ak.en) == 9 and ak.cat == "STAT" and ak.targets == "1T" and bool(ak.fx.direct) and int(ak.fx.venom) == 3, "AK 2/9 STAT 1T direct, 3 VENO")
 	check(SkillBook.blocked_by_silence(&"ak"), "AK is blocked by silence")
 	var foe := _unit(&"foe", 40, 5)
 	foe.current_hp = 10
@@ -250,7 +250,7 @@ func _battle_flow() -> void:
 	second.current_hp = 4000
 	var hp := second.current_hp
 	await b._execute_skill(anpu, {"skill": &"ak"}, false, second)
-	check(second.has_status(&"slow") and second.venom_stacks == 3 and second.current_hp == hp and anpu.current_en == 9, "AK slows and poisons without damage")
+	check(second.has_status(&"slow") and second.venom_stacks == 3 and second.current_hp == hp and anpu.current_en == 24 - int(SkillBook.def(&"ak").en), "AK slows and poisons without damage")
 	check(b.state.turn_order.back() == second, "The slowed foe goes last")
 	b._global_action_done()
 	check(second.current_hp == hp - 3, "VENO bites on the cast's own action")

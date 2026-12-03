@@ -76,8 +76,8 @@ func _run() -> void:
 	check(SkillBook.learnable(&"genetic_foe_b", [&"heat_wave"]) == [&"energy_eat"], "Known skills are skipped")
 	check(SkillBook.learnable(&"genetic_foe_b", [&"heat_wave", &"energy_eat"]).is_empty(), "Nothing left to learn")
 	check(not SkillBook.affordable(&"bleedbuff", 2, 10, 4) and SkillBook.affordable(&"bleedbuff", 2, 0, 5), "Bleedbuff needs more than 4 HP")
-	check(not SkillBook.affordable(&"heat_wave", 1, 10, 10) and SkillBook.affordable(&"heat_wave", 2, 6, 1), "Heat wave needs 2 acts and 6 EN")
-	check(not SkillBook.affordable(&"lunge", 1, 3, 10), "Lunge needs 4 EN")
+	check(not SkillBook.affordable(&"heat_wave", 1, 10, 10) and SkillBook.affordable(&"heat_wave", 2, int(SkillBook.def(&"heat_wave").en), 1) and not SkillBook.affordable(&"heat_wave", 2, int(SkillBook.def(&"heat_wave").en) - 1, 1), "Heat wave needs 2 acts and its EN")
+	check(not SkillBook.affordable(&"lunge", 1, int(SkillBook.def(&"lunge").en) - 1, 10), "Lunge needs its EN cost from the data")
 	for skill in SkillBook.DEFS:
 		# D-107: the human enemies' prayers cost PP; they are never learnable, so Fallen's skills use none.
 		if int(SkillBook.DEFS[skill].pp) > 0:
@@ -136,24 +136,24 @@ func _run() -> void:
 	# ---- Submenu: ATTACK + skills, dimmed rows, log text, reject, Energy Eat extra.
 	battle = fresh([&"lunge", &"heat_wave", &"energy_eat", &"bleedbuff"])
 	fallen = battle._fallen
-	fallen.current_en = 6
+	fallen.current_en = 3  # the most expensive of these skills (Heat Wave / Energeat) costs 3 EN
 	fallen.current_hp = 4
 	battle.submit_plan(0)
 	check(battle.hud.mode == "skill" and battle.hud.command_options == ["ATTACK", "Lunge", "Heat Wave", "Energeat", "Bleedbuff"], "FIGHT opens ATTACK + skills (got %s)" % [battle.hud.command_options])
 	check(battle.skill_disabled == [4], "Only Bleedbuff (4 HP) is dimmed with 2 acts / 6 EN (got %s)" % [battle.skill_disabled])
 	battle.hud.command_index = 1
-	check(battle.hud._log_text().begins_with("LUNGE 1 ACT / 4 EN"), "The log explains the highlighted skill")
+	check(battle.hud._log_text().begins_with("LUNGE 1 ACT / %d EN" % int(SkillBook.def(&"lunge").en)), "The log explains the highlighted skill")
 	battle.hud.command_index = 4
 	check(battle.hud._log_text().ends_with("| NO HP"), "A dimmed skill says why")
 	battle.submit_skill(4)
 	check(battle.hud.mode == "skill", "A dimmed skill is refused")
 	battle.submit_skill(3)
-	check(battle.hud.mode == "en_extra" and battle.en_extra_max == 0, "Energy Eat asks the extra EN (none left above its 6)")
+	check(battle.hud.mode == "en_extra" and battle.en_extra_max == 0, "Energy Eat asks the extra EN (none left above its cost)")
 	battle.cancel_en_extra()
 	check(battle.hud.mode == "skill", "X on the extra EN line goes back to the submenu")
 	battle.cancel_skill()
 	check(battle.hud.mode == "plan" and battle._planned.is_empty(), "X on the submenu goes back to the plan, nothing committed")
-	fallen.current_en = 10
+	fallen.current_en = 7
 	battle.submit_plan(0)
 	battle.submit_skill(3)
 	battle.adjust_en_extra(1); battle.adjust_en_extra(1); battle.adjust_en_extra(5)
@@ -162,7 +162,7 @@ func _run() -> void:
 	battle.confirm_en_extra()
 	check(battle.hud.mode == "plan" and battle._planned_skills == [{"skill": &"energy_eat", "extra": 3}], "Energy Eat +3 EN is committed")
 	battle.submit_plan(0)
-	check(battle.skill_disabled.has(2) and battle.skill_disabled.has(1), "1 act left and 1 EN left: Heat wave (2 ACT) and Lunge (4 EN) are dimmed (got %s)" % [battle.skill_disabled])
+	check(battle.skill_disabled.has(2) and battle.skill_disabled.has(1), "1 act left and 1 EN left: Heat wave (2 ACT) and Lunge (2 EN) are dimmed (got %s)" % [battle.skill_disabled])
 	battle.cancel_skill()
 	battle.undo_plan()
 	check(battle._planned.is_empty() and battle._planned_skills.is_empty(), "UNDO removes the last command and its skill")
@@ -176,14 +176,14 @@ func _run() -> void:
 	battle = fresh([&"energy_eat"])
 	fallen = battle._fallen
 	fallen.current_hp = 2
-	fallen.current_en = 10
+	fallen.current_en = 7
 	battle.submit_plan(0)
 	battle.submit_skill(1)
 	battle.adjust_en_extra(1); battle.adjust_en_extra(1)
 	battle.confirm_en_extra()
 	var acts0: int = fallen.acts_available
 	battle.exec_plan()
-	check(fallen.current_hp == 9 and fallen.current_en == 2 and fallen.acts_available == acts0 - 1, "Energy Eat +2: +7 HP, -8 EN, 1 act (HP %d EN %d)" % [fallen.current_hp, fallen.current_en])
+	check(fallen.current_hp == 9 and fallen.current_en == 2 and fallen.acts_available == acts0 - 1, "Energy Eat +2: +7 HP, -5 EN, 1 act (HP %d EN %d)" % [fallen.current_hp, fallen.current_en])
 	battle.queue_free(); await process_frame
 
 	# ---- Bleedbuff: 2 acts, -4 HP, +25% ATK per stage, stacking, expires 1 round later.
@@ -231,7 +231,7 @@ func _run() -> void:
 	await wait_mode(battle, "continue")
 	check(battle.attack_result == R.POINT, "Both bars judged POINT")
 	check(dmg_lines(battle, from, "FALLEN -> GENETIC FOE A").size() == 2, "Lunge lands twice")
-	check(fallen.current_en == fallen.stats.max_en - 4, "Lunge costs 4 EN")
+	check(fallen.current_en == fallen.stats.max_en - int(SkillBook.def(&"lunge").en), "Lunge costs its EN from the data")
 	battle.proceed()
 	await wait_mode(battle, "plan")
 	battle.submit_plan(0)
@@ -265,7 +265,7 @@ func _run() -> void:
 	await wait_mode(battle, "continue")
 	check(dmg_lines(battle, from, "FALLEN -> GENETIC FOE A").size() == 1 and dmg_lines(battle, from, "FALLEN -> GENETIC FOE B").size() == 1, "Heat wave hits both enemies")
 	check(battle.hud.opponents[0].burns == [3] and battle.hud.opponents[1].burns == [3], "Burn applied for 3 rounds")
-	check(fallen.acts_available == 0 and fallen.current_en == fallen.stats.max_en - 6, "Heat wave costs 2 acts and 6 EN")
+	check(fallen.acts_available == 0 and fallen.current_en == fallen.stats.max_en - int(SkillBook.def(&"heat_wave").en), "Heat wave costs 2 acts and its EN")
 	var hp_a: int = battle.hud.opponents[0].current_hp
 	battle.hud.opponents[0].burns.append(3)
 	await battle._burn_tick()
@@ -294,7 +294,7 @@ func _run() -> void:
 	battle.answer_reaction(false)
 	await wait_mode(battle, "continue")
 	check(dmg_lines(battle, from, lunger.display_name + " -> " + hero.display_name).size() == 2, "Unanswered Lunge lands twice")
-	check(lunger.current_en == lunger.stats.max_en - 4, "The enemy pays Lunge's EN")
+	check(lunger.current_en == lunger.stats.max_en - int(SkillBook.def(&"lunge").en), "The enemy pays Lunge's EN")
 	battle.queue_free(); await process_frame
 
 	# ---- Enemy Lunge answered by DEFEND: the defense rail has the two marks.
@@ -371,7 +371,7 @@ func _run() -> void:
 	battle.submit_command(battle.hud.command_options.find("REACT"))
 	battle.submit_command(battle.hud.command_options.find("REACT"))
 	await wait_mode(battle, "continue")
-	check(eater.current_hp == 8 and eater.current_en == 8, "Enemy Energy Eat +2 EN: +7 HP, -8 EN (HP %d EN %d)" % [eater.current_hp, eater.current_en])
+	check(eater.current_hp == 8 and eater.current_en == 16 - 2 - int(SkillBook.def(&"energy_eat").en), "Enemy Energy Eat +2 EN: +7 HP, its EN cost + 2 (HP %d EN %d)" % [eater.current_hp, eater.current_en])
 	battle.queue_free(); await process_frame
 
 	# ---- Skill as a reaction: Fallen reacts with Energy Eat.

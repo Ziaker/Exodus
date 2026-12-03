@@ -139,10 +139,20 @@ static func reward(rng: RandomNumberGenerator, soul: Dictionary, hp_share: float
 	if options.is_empty() or pool.is_empty():
 		return options
 	var slot := rng.randi_range(0, options.size() - 1)
-	var skill := StringName(pool[rng.randi_range(0, pool.size() - 1)])
 	var tier := String(options[slot].get("rarity", "COMMON"))
 	var soul_tier := soul_rarity(soul)
 	var known: Array = ctx.get("owned", [])
+	# Um UPGRADE que não rende nada (custo já no piso / poder no teto) não é oferecido.
+	var offer_tier := SurvivalState.max_rarity(tier, soul_tier)
+	var upgrades := SurvivalState.skill_upgrades()
+	pool = pool.filter(func(id: Variant) -> bool:
+		if not (known.has(String(id)) or known.has(id)):
+			return true
+		var delta := SurvivalState.skill_upgrade_delta(StringName(id), offer_tier, upgrades.get(String(id), {}))
+		return int(delta.power) > 0 or int(delta.en) > 0 or int(delta.act) > 0)
+	if pool.is_empty():
+		return options
+	var skill := StringName(pool[rng.randi_range(0, pool.size() - 1)])
 	var repeats := known.has(String(skill)) or known.has(skill)
 	options[slot] = {"kind": "skill", "skill": skill, "rarity": tier, "soul_rarity": soul_tier,
 		"upgrade_rarity": SurvivalState.max_rarity(tier, soul_tier),

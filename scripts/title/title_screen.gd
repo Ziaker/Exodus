@@ -28,6 +28,8 @@ const DISABLED_INK := Color(0.93, 0.91, 0.86, 0.5) # XP disabled_color: alpha 12
 ## Creator 2026-11-23: Fallen's deaths in Roman numerals, in the title font, #a8182a,
 ## 44 px, centred between the title and the command window (hidden before any death).
 const DEATHS_PX := 44
+## D-228: version label (GameVersion) at the top, centred.
+const VERSION_PX := 14
 const DEATHS_INK := Color("a8182a")
 
 var font: FontFile
@@ -71,6 +73,9 @@ func row_rect(i: int) -> Rect2:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	var ver := GameVersion.label()
+	var ver_w := font.get_string_size(ver, HORIZONTAL_ALIGNMENT_LEFT, -1, VERSION_PX).x
+	draw_string(font, Vector2((size.x - ver_w) / 2.0, VERSION_PX + 6.0), ver, HORIZONTAL_ALIGNMENT_LEFT, -1, VERSION_PX, INK)
 	var title_w := font.get_string_size(GAME_TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_PX).x
 	draw_string(font, Vector2((size.x - title_w) / 2.0, WINDOW_Y / 2.0 + TITLE_PX / 3.0),
 			GAME_TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_PX, INK)

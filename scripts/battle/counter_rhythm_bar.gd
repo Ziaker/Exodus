@@ -8,8 +8,8 @@ extends Control
 signal finished(result: Dictionary)
 
 const RAIL_GAP := 3.0
-const RED_POINTER := Color("ff3b3b")
-const WHITE_POINTER := Color("fffaf0")
+const RED_POINTER := Color("ff2a2a")
+const WHITE_POINTER := Color("ffffff")
 const BEAM_COLOR := Color("d0aa64")
 const POINT_COLOR := Color("80df9c")
 
