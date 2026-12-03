@@ -157,6 +157,12 @@ prova em `tests/verify_survival_fortune.gd`; capturas em `captures/survival_fort
 (`tools/capture_survival_fortune.gd`). Onde as seções abaixo divergem (3 eventos por estrato,
 Necrópole idêntica em toda semente, DESCEND direto), vale a D-143.
 
+## Embryoniac — D-235 (design confirmado; implementação pendente)
+
+Boss Easter egg também presente na campanha. Chance autoral de 8% de aparecer no mapa. O evento não substitui as probabilidades existentes de surgimentos, guardiões, elites ou outros encontros do Survival. A unidade/instante do sorteio (mapa, geração, entrada ou outra), estratos elegíveis, frequência máxima, interação com o relógio D-188/D-227, persistência e recompensas estão pendentes; não converter os 8% em chance por passo, tick ou patrulha sem autorização.
+
+Sua única magia própria é Paralala (8 EN / 4 ACT), com oito resultados aleatórios; fora dela somente defende e desvia. Ficha parcial: 88 EN, 88 ES. Ver [GDD §13.4](GDD.md#134-d-235--embryoniac-easter-egg--design-confirmado-implementação-pendente) e [COMBAT_SPEC.md, D-235](COMBAT_SPEC.md#d-235--embryoniac-e-paralala--design-confirmado-implementação-pendente). Não implica que o Survival integre a lore da campanha.
+
 ## Revisão do Estrato 1 (D-181, criador 2026-11-28 — Fase 1 implementada)
 
 Decisões completas e pendências em `docs/plans/2026-11-28-fase1-D144.md`. Implementado nesta Fase 1:

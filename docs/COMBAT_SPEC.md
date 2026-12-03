@@ -1752,6 +1752,7 @@ Completa o design D-184 (`origin/main`). Código: `BattleUnit` (bloco D-193), `U
 
 - **Portadores:** Anúbis, Guardiões de estrato do Survival e anjos. Yoch, Fallen e demais não têm.
 - **Máximo:** 2× o EN máximo da luta (acompanha `ENERGY BLOW`); conta no SP.
+- **Exceção de design D-235 (implementação pendente):** Embryoniac é portador de 88 ES com 88 EN; não calcular 176 ES para ele. Ver D-235 abaixo. A regra geral permanece.
 - **Dano:** ataques e magias gastam o ES antes do HP. No golpe que o quebra, o excedente e os
   acréscimos do mesmo golpe (Marca do Sol, parte percentual do `Drain Claw`, detonação) se dissipam.
 - **Dano contínuo:** queimadura e a mordida do `Esh Ochelet` vão direto ao HP.
@@ -1801,3 +1802,53 @@ Completa o design D-184 (`origin/main`). Código: `BattleUnit` (bloco D-193), `U
 - **Anpu em AUTO:** 1º `MUT` (alvo válido de maior SP); 2º `HETEM SEK` se HP ou EN abaixo da metade (alma de menor
   SP; o jogador escolhe o status); 3º `IMIUT` se houver vaga (alma de maior SP); senão ataca ou usa magia. As almas
   seguem o modo do Anpu.
+
+## D-235 — Embryoniac e Paralala — design confirmado; implementação pendente
+
+### Ficha e IA
+
+| Campo | Regra confirmada |
+|---|---|
+| EN | 88 |
+| ES | 88 |
+| Magia própria | `Paralala` (única) |
+| Custo de Paralala | 8 EN / 4 ACT |
+| Comportamento fora de Paralala | Apenas defende e desvia; nunca ataca fora de Paralala. |
+
+O ES 88 é específico de Embryoniac, constituindo exceção ao cálculo padrão de 2× EN máximo da D-193. Não se estende essa exceção a outros portadores de ES. A evolução desse máximo diante de modificadores temporários de EN e os demais atributos (HP, ATK, MAK, DEF, MEF, AGI e ficha completa de SP) permanecem pendentes. Não inferir raça a partir da presença de ES.
+
+### Paralala: seleção e oito resultados
+
+Visual definido pelo criador: surge a palavra `Paralala`, com um ponteiro decidindo aleatoriamente qual letra escolhe. As oito posições são distintas mesmo quando a letra se repete. A animação e o estilo visual final ainda não estão definidos; respeitar a obrigação visual dual do AGENTS.md quando aplicável.
+
+| Posição | Letra | Efeito definido pelo criador |
+|---|---|---|
+| 1 | P | Causa 8 de dano MAGI, 8 vezes, em 8 alvos aleatórios, incluindo o próprio. |
+| 2 | A | Causa 8 status effects, 8 vezes, em 8 alvos aleatórios, incluindo si mesmo, podendo ser buff, debuff ou efeitos de status. |
+| 3 | R | Cura 8 de HP, 8 vezes, em 8 alvos aleatórios. |
+| 4 | A | Cria 2 clones de si mesmo com 8 HP e 8 em todos os atributos. |
+| 5 | L | Rouba 1 ponto de stat de um alvo aleatório, 8 vezes (não afeta si mesmo), até o fim do próximo round. |
+| 6 | A | Conjura 1 magia aleatória em 1 alvo aleatório, 8 vezes. |
+| 7 | L | Ataca um alvo aleatório além de si, 8 vezes seguidas. |
+| 8 | A | Realiza REST 8 vezes: recupera EN e deixa 4 ACT disponíveis + 2 ACT guardados. |
+
+### Resultado 8: REST ×8
+
+A correção expressa do criador é **4 ACT disponíveis + 2 guardados**, nunca seis atos disponíveis simultaneamente. Preservar o teto de 4 disponíveis da D-005 e o estoque separado; não elevar o teto global. Trata-se de um resultado especial de Paralala, não de oito comandos REST comuns sucessivos: o primeiro REST comum encerraria a participação na rodada (D-038). O resultado destina-se à disponibilidade no próximo round, sem antecipar uma nova vez na rodada corrente. A recuperação nominal decorrente da regra de 2 EN por REST é 8 × 2 = 16 EN, limitada pelo máximo de 88 EN; essa é uma derivação da D-038, não uma nova magnitude ditada pelo criador. O encaixe com a recuperação automática de fim de round e com a recuperação de ES da D-193 (25% normal ou 40% com REST, não cumulativos na mesma rodada) requer contrato de resolução; não multiplicar automaticamente a recuperação de ES por oito.
+
+### Pendências de resolução (não autorizadas como regras)
+
+- Probabilidade individual de cada resultado (12,5% por posição foi apenas demonstração no chat), uso de seed, duração/feedback do ponteiro.
+- Quantidade de alvos distintos versus sorteios com reposição, conjuntos de alvos elegíveis, autoalvo na cura, escolha por repetição, alvos caídos e encerramento prematuro do combate.
+- Dano MAGI nominal de 8 e modificadores aplicáveis: a D-222 prevê que não se soma ATK/MAK se a ficha não o menciona; dano final fixo ou resolução pelas demais regras ainda não definido.
+- Resultado 2: quantidade exata de aplicações (8 ou 64), catálogo elegível, chances, duração, imunidades e acumulação dos efeitos.
+- Clones: quais atributos incluem EN, ES e SP, kit e IA, capacidade de conjurar Paralala/gerar clones, limites de vagas e persistência.
+- Roubo de stats: atributos elegíveis, mínimos, transferência para o boss, interação com SP, HP/EN/ES atuais e máximos, expiração/reversão.
+- Magias aleatórias: catálogo, restrições de alvo, custos internos, conjuração de magias exclusivas, possibilidade de sortear Paralala (risco de recursão).
+- Ataques: manter o mesmo alvo ou sortear novamente diante de morte/indisponibilidade; interação com ritmo, contra-ataque, interrupção e reações durante cada uma das oito execuções, inclusive nos demais resultados.
+- IA: estratégia de defesa/desvio, acumulação de ACT quando não pode conjurar, possibilidade de Paralala como reação, como proceder sem EN/ACT suficientes. Não atribuir ATTACK, outra magia ou REST independente ao repertório sem nova decisão.
+- Resultado REST: instante preciso de crédito dos atos/estoque, interação com bônus, custo de Paralala, ordem da recuperação de EN/ES e término da rodada.
+- Ficha restante, escalonamento, recompensas, absorção/recrutamento e balanceamento do encontro.
+
+Nenhum código, dado de jogo, teste ou VFX é implementado por este registro.
+

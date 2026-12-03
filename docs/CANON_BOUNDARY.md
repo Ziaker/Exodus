@@ -58,6 +58,8 @@ Este documento separa de forma explícita o que pertence ao **jogo principal (ca
 
 ---
 
+* **D-235 — Embryoniac:** boss Easter egg aprovado para campanha e Survival, recordando que Maesto não é dark fantasy (D-126). A presença na campanha é uma definição de conteúdo jogável, não confirmação automática de raça, origem, participação na trama ou estatuto narrativo canônico do encontro. O Survival permanece fora da lore. Ver [GDD §13.4](GDD.md#134-d-235--embryoniac-easter-egg--design-confirmado-implementação-pendente) e [COMBAT_SPEC.md](COMBAT_SPEC.md#d-235--embryoniac-e-paralala--design-confirmado-implementação-pendente). Arte final e implementação pendentes.
+
 ## 2. NÃO-CANÔNICO — Exclusivos do Survival Mode (`for fun` / sandbox, fora da lore)
 
 * **Estrutura roguelike (`D-066`–`D-076`, `D-101`, `D-114`):** 5 estratos de 7 demônios, Guardiões (`SUCCUBUS`, `INCUBUS`, `LAKSHMI`, `PAZUZU`, `BEELZEBUB`), `DESCEND`, labirintos 25×21 procedurais (estratos 2–5), **Necrópole Saturnina** como 1ª dungeon do Survival (`D-114`, [`docs/NECROPOLE_SATURNINA.md`](NECROPOLE_SATURNINA.md)), `OMEN` 0–5, `CODEX`, `DAILY`, score, 3 continues, `follow_hero` (`D-101`).
