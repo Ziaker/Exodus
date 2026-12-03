@@ -110,7 +110,8 @@ func _test_hire() -> void:
 	_check(rows.size() == 2, "6: two candidates")
 	for r in rows:
 		_check(int(SurvivalData.demon_by_id(String(r.id)).tier) == 1, "6: tier 1 only")
-		_check((r.skills as Array).size() == (SurvivalData.demon_by_id(String(r.id)).skills as Array).size()
+		# Regra de 2026-12-03: a linha mostra o kit sorteado do demônio (o mesmo que ele usará).
+		_check((r.skills as Array).size() == SurvivalAllies.demon_kit(String(r.id), 11).size()
 				and not (r.skills as Array).is_empty(), "6: the row lists the candidate's skills")
 	# Quem já está na reserva não é oferecido.
 	var first := String(rows[0].id)

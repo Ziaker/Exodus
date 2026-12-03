@@ -92,6 +92,8 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		## Baús abertos e waystones ativados no estrato atual.
 		"opened_chests": [],
 		"activated_waystones": [],
+		## Cura por sala (criador 2026-12-03): ids "estrato:sala" das salas já exploradas e curadas.
+		"rooms_healed": [],
 		## Inimigos atordoados após FLEE (instance_id -> passos restantes).
 		"stunned_enemies": {},
 		## D-188: inimigos surgidos no estrato ({id, species, cell}), quantos já surgiram e o
@@ -915,12 +917,14 @@ static func update_member(uid: String, changes: Dictionary) -> void:
 
 
 ## HEAL do santuário: Fallen e todos os aliados (grupo e reserva) cheios; D-111: revive os caídos.
-static func heal_party_full() -> void:
+static func heal_party_full(revive := true) -> void:
 	var lists := {}
 	for key in ["party", "reserve"]:
 		var out: Array = (data().get(key, []) as Array).duplicate(true)
 		for m in out:
 			var st := member_stats(m)
+			if not revive and bool(m.get("down", false)):
+				continue
 			m["down"] = false
 			m["hp"] = st.max_hp
 			m["en"] = st.max_en
@@ -935,14 +939,18 @@ static func heal_party_full() -> void:
 
 ## D-185: alguém (Fallen, grupo ou reserva) ganharia algo com o HEAL? Caído, HP abaixo do
 ## máximo ou EN abaixo do máximo (quem reza não gasta EN).
-static func needs_heal() -> bool:
+static func needs_heal(count_down := true) -> bool:
 	var s := data()
 	if int(s.get("fallen_hp", 0)) < fallen_max_hp() or int(s.get("fallen_en", 0)) < fallen_max_en():
 		return true
 	var everyone: Array = party() + reserve()
 	for m: Dictionary in everyone:
 		var st := member_stats(m)
-		if bool(m.get("down", false)) or member_hp(m) < st.max_hp:
+		if bool(m.get("down", false)):
+			if count_down:
+				return true
+			continue
+		if member_hp(m) < st.max_hp:
 			return true
 		if not SurvivalAllies.prays(m) and int(m.get("en", st.max_en)) < st.max_en:
 			return true

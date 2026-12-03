@@ -100,7 +100,8 @@ func _play_checks() -> void:
 	_check(w.talk() and w.bell_open and w.bell_bar.visible and w._is_modal_open(), "Z starts the ringing")
 	var foes: int = w.enemies.entries.size()
 	w._tick_spawn(100.0)
-	_check(w.enemies.entries.size() == foes, "the enemy clock stops while ringing")
+	# D-227 (2026-12-02): o relógio de surgimento nunca pausa, nem com o sino aberto.
+	_check(w.enemies.entries.size() > foes, "the enemy clock keeps running while ringing (D-227)")
 	await _strike(w, 0.5)
 	_check(w.bell_hits == 1 and w.bell_open, "a centre strike counts")
 	await _strike(w, 0.5)

@@ -732,7 +732,8 @@ func _fill_poly_on(canvas: CanvasItem, pts: PackedVector2Array, col: Color) -> v
 	for i in pts.size():
 		var tri_pts := PackedVector2Array([centroid, pts[i], pts[(i + 1) % pts.size()]])
 		if absf((tri_pts[1] - tri_pts[0]).cross(tri_pts[2] - tri_pts[0])) > 0.01:
-			canvas.draw_colored_polygon(tri_pts, col)
+			# draw_primitive não triangula: triângulos quase degenerados faziam draw_colored_polygon falhar.
+			canvas.draw_primitive(tri_pts, PackedColorArray([col, col, col]), PackedVector2Array())
 
 
 func _fill_poly(pts: PackedVector2Array, col: Color) -> void:

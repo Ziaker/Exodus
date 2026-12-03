@@ -302,6 +302,7 @@ func _process(delta: float) -> void:
 	_update_stairs_seal()
 	_floater_time += delta
 	_update_floater_sprites()
+	_keep_sprite_size()
 	_hide_props_underfoot()
 	_tick_spawn(delta)
 	_tick_fights(delta)
@@ -413,7 +414,7 @@ func answer_notebook(symbol: String) -> void:
 	var helped := bool(SurvivalState.data().get("pilgrim_helped", false))
 	var prize := _grant_relics(1 + (NOTEBOOK.PILGRIM_BONUS if helped else 0), 161)
 	close_event()
-	show_notice("THE NOTEBOOK IS COMPLETE: %s." % prize)
+	show_notice("THE NOTEBOOK IS COMPLETE: %s." % prize, [], "chest")
 	_sync_party_from_state()
 	_autosave()
 	_redraw()
@@ -512,7 +513,7 @@ func touch_crypt() -> void:
 		if String(crypt_trial.phase) == "choose" and String(crypt_trial.id) == String(near.id):
 			_end_crypt(int(near.index) == int(_crypt_by_id(near.id).truth))
 		else:
-			show_notice("Watch the light.")
+			show_notice("Watch the light.", [], "risk")
 		return
 	if crypt_done(String(near.id)):
 		show_notice("The sarcophagi are silent.")
@@ -524,7 +525,7 @@ func touch_crypt() -> void:
 	var crypt := _crypt_by_id(near.id)
 	crypt_trial = {"id": String(near.id), "phase": "light", "t": 0.0, "left": CRYPT.CHOOSE_SECONDS,
 		"order": CRYPT.light_order(int(SurvivalState.data().get("seed", 1)), crypt)}
-	show_notice("One of them speaks. Watch where the light goes FIRST.")
+	show_notice("One of them speaks. Watch where the light goes FIRST.", [], "risk")
 	_light_crypt(int(crypt_trial.order[0]))
 	_autosave()
 
@@ -546,7 +547,7 @@ func _tick_crypt(delta: float) -> void:
 		else:
 			_light_crypt(-1)
 			crypt_trial.phase = "choose"
-			show_notice("CHOOSE THE ONE THAT SPOKE.")
+			show_notice("CHOOSE THE ONE THAT SPOKE.", [], "risk")
 			_redraw()
 		return
 	var shown := int(ceil(float(crypt_trial.left)))
@@ -563,12 +564,13 @@ func _end_crypt(right: bool) -> void:
 	_light_crypt(-1)
 	crypt_trial = {}
 	if right:
-		show_notice("The voice thanks you: %s." % _grant_relics(1, 163 + absi(id.hash()) % 1000))
+		show_notice("The voice thanks you: %s." % _grant_relics(1, 163 + absi(id.hash()) % 1000), [], "chest")
 		_sync_party_from_state()
 		_autosave()
 		_redraw()
 		return
-	show_notice("The wrong tomb opens!")
+	trigger_world_fx("trap")
+	show_notice("The wrong tomb opens!", [], "trap")
 	_redraw()
 	_begin_battle({"id": CRYPT.foe_id(int(SurvivalState.data().get("seed", 1)), id)})
 
@@ -895,7 +897,7 @@ func reveal_wall(wall: Dictionary) -> bool:
 	state.revealed = true
 	_set_wall_state(id, state)
 	_show_wall_cracks(id, true)
-	show_notice("A FALSE WALL! Face it and press Z to open it.")
+	show_notice("A FALSE WALL! Face it and press Z to open it.", [], "wall")
 	automap.queue_redraw()
 	_redraw()
 	return true
@@ -1049,23 +1051,27 @@ func use_post(post: Dictionary) -> Dictionary:
 		else:
 			SurvivalState.grant_relic(drop[0])
 			SurvivalState.patch({"last_loot": drop[0]})
-			show_notice("THE TOMB: relic %s." % SurvivalRelics.name_of(drop[0]))
+			show_notice("THE TOMB: relic %s." % SurvivalRelics.name_of(drop[0]), [], "chest")
 	_post_fx(post, String(result.kind))
 	match String(result.kind):
 		"heal":
 			_post_heal()
-			show_notice("THE TOMB: the party recovers %d HP and %d EN." % [POSTS.HEAL, POSTS.HEAL])
+			trigger_world_fx("heal")
+			show_notice("THE TOMB: the party recovers %d HP and %d EN." % [POSTS.HEAL, POSTS.HEAL], [], "heal")
 		"macca":
 			SurvivalState.patch({"macca": int(SurvivalState.data().get("macca", 0)) + POSTS.MACCA})
-			show_notice("THE TOMB: you find %dM." % POSTS.MACCA)
+			show_notice("THE TOMB: you find %dM." % POSTS.MACCA, [], "chest")
 		"first":
 			SurvivalState.patch({"foes_first_next": true})
-			show_notice("TRAP! The foes will move first in your next battle.")
+			trigger_world_fx("trap")
+			show_notice("TRAP! The foes will move first in your next battle.", [], "trap")
 		"wound":
 			_cut_party_hp(POSTS.DAMAGE)
-			show_notice("TRAP! The party loses 10% HP.")
+			trigger_world_fx("trap")
+			show_notice("TRAP! The party loses 10% HP.", [], "trap")
 		"foe":
-			show_notice("TRAP! A demon was waiting inside.")
+			trigger_world_fx("trap")
+			show_notice("TRAP! A demon was waiting inside.", [], "trap")
 			_redraw()
 			_begin_battle({"id": POSTS.foe_id(seed, id)})
 			return result
@@ -1606,6 +1612,33 @@ func _update_floater_sprites() -> void:
 			eye.position = host.position + right * side + Vector3(0.0, hover_y, 0.0)
 
 
+## Os sprites 3D (inimigos, NPCs, Floater Eyes) mudavam de tamanho quando o jogador parava em frente
+## a eles: `_pull_camera_from_rock` recua a câmera de 0,5 tile (parede atrás), o que muda a profundidade
+## até o sprite e o faz encolher/crescer. Aqui a escala compensa esse recuo, e o sprite fica sempre
+## do tamanho que teria com a câmera na posição padrão (borda de trás da célula).
+func _keep_sprite_size() -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	var back: Vector3 = camera.get_parent().global_transform.basis.z
+	var nominal: Vector3 = camera.global_position + back * (0.5 - camera.position.z)
+	var forward: Vector3 = -camera.global_transform.basis.z
+	var sprites: Array = enemy_sprites.values() + npc_sprites.values()
+	for eyes: Array in floater_sprites.values():
+		sprites.append_array(eyes)
+	for sprite: Sprite3D in sprites:
+		if sprite == null or not is_instance_valid(sprite):
+			continue
+		if not sprite.has_meta("base_scale"):
+			sprite.set_meta("base_scale", sprite.scale)
+		var depth_now: float = (sprite.global_position - camera.global_position).dot(forward)
+		var depth_nominal: float = (sprite.global_position - nominal).dot(forward)
+		var base: Vector3 = sprite.get_meta("base_scale")
+		if depth_nominal < 0.05 or depth_now < 0.05:
+			sprite.scale = base
+		else:
+			sprite.scale = base * (depth_now / depth_nominal)
+
+
 func _can_step(from: Vector2i, to: Vector2i) -> bool:
 	return _can_reach_adjacent(from, to) and not _is_stair_cell(to)
 
@@ -1808,7 +1841,7 @@ func _ready() -> void:
 		SurvivalState.patch({"challenge": {}, "encounter_extra": {}})
 		s = SurvivalState.data()
 	if not String(s.get("last_loot", "")).is_empty():
-		feedback("RELIC FOUND: %s — equip it at RELICS" % SurvivalRelics.name_of(String(s.last_loot)))
+		feedback("RELIC FOUND: %s — equip it at RELICS" % SurvivalRelics.name_of(String(s.last_loot)), [], "chest")
 		SurvivalState.patch({"last_loot": ""})
 	if not (s.get("pending_relic_choice", []) as Array).is_empty():
 		relic_choice_open = true
@@ -1857,9 +1890,108 @@ func _redraw() -> void:
 		automap.queue_redraw()
 
 
+## Cura por sala (criador 2026-12-03): ver TODOS os tiles de uma sala do mapa autoral (Necrópole e
+## Boca Dourada) cura HP e EN completos do Fallen e de todo o grupo e da reserva, uma vez por sala
+## por run; quem caiu continua caído. A sala fica azul no mapa. Sala = tiles andáveis a até 2 casas
+## (5x5) do centro; as salas que tocam o santuário ficam de fora (ele já cura). "Visto" = em
+## `map_seen` ou `visited` (o sino também desenha a zona no mapa).
+const ROOM_HEAL_RADIUS := 2
+const NECROPOLE_MAP := preload("res://scripts/survival/necropole_map.gd")
+var _heal_rooms_cache: Dictionary = {}
+var _room_done_cells: Dictionary = {}
+var _room_done_count := -1
+
+
+func heal_rooms() -> Array:
+	var st := SurvivalState.stratum()
+	if _heal_rooms_cache.has(st):
+		return _heal_rooms_cache[st]
+	var centers := {}
+	if st == 1:
+		for name: String in NECROPOLE_MAP.DATA.data.centers.keys():
+			centers[name] = NECROPOLE_MAP.center(name)
+	elif st == 3 and SurvivalState.uses_authored_second():
+		var defs: Dictionary = GILDED_MAW_MAP.rooms()
+		for name: String in defs.keys():
+			var pair: Array = defs[name].center
+			centers[name] = Vector2i(int(pair[0]), int(pair[1]))
+	var safe := SurvivalStrata.sanctuary_zone(st, SurvivalState.uses_authored_second())
+	var names: Array = centers.keys()
+	names.sort()
+	var out: Array = []
+	for name: String in names:
+		var cells: Array[Vector2i] = []
+		var touches_safe := false
+		for dy in range(-ROOM_HEAL_RADIUS, ROOM_HEAL_RADIUS + 1):
+			for dx in range(-ROOM_HEAL_RADIUS, ROOM_HEAL_RADIUS + 1):
+				var c: Vector2i = centers[name] + Vector2i(dx, dy)
+				if is_wall(c):
+					continue
+				cells.append(c)
+				if safe.has_point(c):
+					touches_safe = true
+		if not cells.is_empty() and not touches_safe:
+			out.append({"id": "%d:%s" % [st, name], "name": name, "cells": cells})
+	_heal_rooms_cache[st] = out
+	return out
+
+
+func room_healed(room_id: String) -> bool:
+	return (SurvivalState.data().get("rooms_healed", []) as Array).has(room_id)
+
+
+## Salas ainda não curadas cujos tiles todos já foram vistos.
+func _rooms_ready_to_heal() -> Array:
+	var out: Array = []
+	for room: Dictionary in heal_rooms():
+		if room_healed(String(room.id)):
+			continue
+		var all_seen := true
+		for c: Vector2i in room.cells:
+			if not (map_seen.has(c) or visited.has(c)):
+				all_seen = false
+				break
+		if all_seen:
+			out.append(room)
+	return out
+
+
+func _check_room_heal() -> void:
+	var ready := _rooms_ready_to_heal()
+	if ready.is_empty():
+		return
+	var done: Array = (SurvivalState.data().get("rooms_healed", []) as Array).duplicate()
+	for room: Dictionary in ready:
+		done.append(String(room.id))
+	var gained := SurvivalState.needs_heal(false) # quem caiu continua caído: não conta como cura
+	SurvivalState.heal_party_full(false)
+	SurvivalState.patch({"rooms_healed": done})
+	_sync_party_from_state()
+	if gained:
+		feedback("ROOM EXPLORED · HP and EN restored", [], "heal")
+	else:
+		show_notice("ROOM EXPLORED · nothing to restore")
+	_autosave()
+	_redraw()
+
+
+func _room_tint_cells() -> Dictionary:
+	var done: Array = SurvivalState.data().get("rooms_healed", [])
+	var stamp := done.size() * 100 + SurvivalState.stratum()
+	if _room_done_count != stamp:
+		_room_done_count = stamp
+		_room_done_cells.clear()
+		for room: Dictionary in heal_rooms():
+			if done.has(String(room.id)):
+				for c: Vector2i in room.cells:
+					_room_done_cells[c] = true
+	return _room_done_cells
+
+
 func _map_cell(c: Vector2i) -> void:
 	super._map_cell(c)
 	_update_props_seen()
+	_check_room_heal()
 	if SurvivalState.stratum() == 1:
 		var z := SurvivalProps.necropole_zone_of(c)
 		var zcode := String(z.code)
@@ -2619,7 +2751,7 @@ func _confirm_fortune_event(id: String) -> bool:
 					meta().get("unlocked", []), SurvivalFortune.VAULT_RELIC_CHOICES)
 			close_event()
 			loot_toast = "VAULT: %s" % String(loot.summary)
-			show_notice(loot_toast)
+			show_notice(loot_toast, [], "chest")
 			if not offer.is_empty():
 				SurvivalState.patch({"pending_relic_choice": offer})
 				relic_choice_open = true
@@ -2867,7 +2999,7 @@ func confirm_relic_choice() -> String:
 	if not offer.is_empty():
 		picked = String(offer[clampi(relic_choice_index, 0, offer.size() - 1)])
 		SurvivalState.grant_relic(picked)
-		feedback("RELIC TAKEN: %s — equip it at RELICS" % SurvivalRelics.name_of(picked))
+		feedback("RELIC TAKEN: %s — equip it at RELICS" % SurvivalRelics.name_of(picked), [], "chest")
 	SurvivalState.patch({"pending_relic_choice": []})
 	relic_choice_open = false
 	_check_cleared()
@@ -3542,7 +3674,7 @@ func _draw_extra_hud() -> void:
 			pcolor = BLUE_INK
 		_str(prompt, 420, LOCATION_LINE_Y + 15.5, pcolor, 12, true)
 	elif not loot_toast.is_empty():
-		_str(loot_toast, 420, LOCATION_LINE_Y + 15.5, GOLD_INK, 11, true)
+		_str(loot_toast, 420, LOCATION_LINE_Y + 15.5, _notice_color, 11, true)
 	_draw_growth()
 	var r := SURVIVAL_PANEL_RECT
 	hud.draw_line(Vector2(r.position.x, r.position.y + 0.5), Vector2(r.end.x, r.position.y + 0.5), Color(1, 1, 1, 0.35))
@@ -3642,6 +3774,9 @@ const MAP_GRID_LINE := Color(1, 1, 1, 0.06)
 ## mapas; mais fortes nos pisados que nos só vistos.
 func _tile_tint(m: Vector2i) -> Color:
 	if not SurvivalStrata.sanctuary_zone(SurvivalState.stratum(), SurvivalState.uses_authored_second()).has_point(m):
+		# Sala explorada e curada (criador 2026-12-03): azul.
+		if _room_tint_cells().has(m):
+			return Color(BLUE_INK, 0.42 if visited.has(m) else 0.26)
 		return Color(0, 0, 0, 0)
 	return Color(GREEN_INK, 0.42 if visited.has(m) else 0.24)
 
@@ -3828,7 +3963,7 @@ func _resolve_player_step() -> void:
 		SurvivalState.patch({"moon_steps": _moon_steps})
 		if moon_after in [SurvivalFortune.MOON_FULL, SurvivalFortune.MOON_NEW]:
 			show_notice("%s MOON: %s" % ["FULL" if moon_after == SurvivalFortune.MOON_FULL else "NEW",
-				"demons grow stronger and bolder" if moon_after == SurvivalFortune.MOON_FULL else "demons grow weaker and calmer"])
+				"demons grow stronger and bolder" if moon_after == SurvivalFortune.MOON_FULL else "demons grow weaker and calmer"], [], "risk")
 	# D-143 (3.6): armadilha escondida (vale mesmo sem inimigos ativos no mapa).
 	if not encounter_pending and _spring_trap():
 		return
@@ -4857,15 +4992,19 @@ const NOTICE_MS := 4500
 const WORLD_FX_COLORS := {
 	"trap": Color("e85662"),
 	"chest": Color("e6be5a"),
-	"waystone": Color("6fd8ff"),
-	"wall": Color("efe6c9"),
+	"waystone": Color("7fb4ff"),
+	"wall": Color("7fb4ff"),
 	"heal": Color("81e6a8"),
-	"bell": Color("d9cba6"),
-	"info": SurvivalAllies.YOCH_INK,
+	"bell": Color("7fb4ff"),
+	"risk": Color("7fb4ff"),
+	"info": Color("f4f1ea"),
 }
 var notice_text := ""
 var _notice_token := 0
-var _fx_color: Color = SurvivalAllies.YOCH_INK
+var _fx_color: Color = Color("f4f1ea")
+var _notice_color: Color = Color("f4f1ea")
+var _heal_pulse_age: float = 99.0
+const HEAL_PULSE_DUR := 1.2
 var _fx_age: float = 99.0
 var _fx_dur: float = 0.55
 var _fx_shake: float = 0.0
@@ -4876,7 +5015,8 @@ var _base_fov: float = -1.0
 
 
 func trigger_world_fx(kind: String) -> void:
-	_fx_color = WORLD_FX_COLORS.get(kind, SurvivalAllies.YOCH_INK)
+	_fx_color = WORLD_FX_COLORS.get(kind, WORLD_FX_COLORS["info"])
+	_heal_pulse_age = 0.0 if kind == "heal" else 99.0
 	_fx_age = 0.0
 	_fx_dur = 0.55
 	match kind:
@@ -4900,6 +5040,9 @@ func trigger_world_fx(kind: String) -> void:
 
 func _tick_world_fx(delta: float) -> void:
 	_fx_clock += delta
+	if _heal_pulse_age < HEAL_PULSE_DUR:
+		_heal_pulse_age += delta
+		_redraw()
 	if _fx_age < _fx_dur:
 		_fx_age += delta
 		var rem := maxf(0.0, 1.0 - _fx_age / _fx_dur)
@@ -4929,14 +5072,15 @@ func feedback(text: String, queue: Array = [], kind: String = "info") -> void:
 	loot_toast = text
 	trigger_world_fx(kind)
 	if not text.is_empty():
-		show_notice(text, queue)
+		show_notice(text, queue, kind)
 	else:
 		_redraw()
 
 
 ## `queue`: avisos que entram, um por vez, quando este some.
-func show_notice(text: String, queue: Array = []) -> void:
+func show_notice(text: String, queue: Array = [], kind: String = "info") -> void:
 	notice_text = text
+	_notice_color = WORLD_FX_COLORS.get(kind, WORLD_FX_COLORS["info"])
 	_notice_token += 1
 	var token := _notice_token
 	if is_inside_tree():
@@ -4948,6 +5092,29 @@ func show_notice(text: String, queue: Array = []) -> void:
 				show_notice(String(queue[0]), queue.slice(1))
 			_redraw())
 	_redraw()
+
+
+## Pulso de cura: o painel do grupo acende em verde e cruzes verdes sobem pela vista 3D.
+func _draw_heal_pulse() -> void:
+	var t := clampf(_heal_pulse_age / HEAL_PULSE_DUR, 0.0, 1.0)
+	var fade := 1.0 - t
+	var flash := Color(GREEN_INK.r, GREEN_INK.g, GREEN_INK.b, 0.30 * fade)
+	hud.draw_rect(Rect2(6, 538, 352, 80), flash)
+	hud.draw_rect(Rect2(6, 538, 352, 80), Color(GREEN_INK.r, GREEN_INK.g, GREEN_INK.b, 0.85 * fade), false, 2.0)
+	var fr := FRAME_RECT
+	for i in 14:
+		var seed_x := fposmod(float(i) * 0.6180339, 1.0)
+		var lag := fposmod(float(i) * 0.37, 0.4)
+		var k := clampf((t - lag * 0.5) / 0.7, 0.0, 1.0)
+		if k <= 0.0 or k >= 1.0:
+			continue
+		var cx := fr.position.x + 30.0 + seed_x * (fr.size.x - 60.0)
+		var cy := fr.end.y - 20.0 - k * (fr.size.y - 40.0)
+		var a := (1.0 - k) * 0.9
+		var col := Color(GREEN_INK.r, GREEN_INK.g, GREEN_INK.b, a)
+		var arm := 5.0 + float(i % 3) * 2.0
+		hud.draw_rect(Rect2(cx - arm, cy - 1.5, arm * 2.0, 3.0), col)
+		hud.draw_rect(Rect2(cx - 1.5, cy - arm, 3.0, arm * 2.0), col)
 
 
 func _draw_growth() -> void:
@@ -4967,6 +5134,8 @@ func _draw_growth() -> void:
 				[fr.position.x + 12.0, fr.position.y + 22.0, 10.0, fr.size.y - 44.0],
 				[fr.end.x - 22.0, fr.position.y + 22.0, 10.0, fr.size.y - 44.0]]:
 			hud.draw_rect(Rect2(float(inner[0]), float(inner[1]), float(inner[2]), float(inner[3])), vc_in)
+	if _heal_pulse_age < HEAL_PULSE_DUR:
+		_draw_heal_pulse()
 	if not notice_text.is_empty():
 		var font: Font = ui_bold
 		var max_w := maxf(120.0, AUTOMAP_RECT.position.x - FRAME_RECT.position.x - 20.0)
@@ -4980,7 +5149,7 @@ func _draw_growth() -> void:
 		var box_x := clampf(cx - box_w * 0.5, FRAME_RECT.position.x + 8.0, AUTOMAP_RECT.position.x - box_w - 8.0)
 		var box := Rect2(box_x, FRAME_RECT.position.y + 14, box_w, 30)
 		hud.draw_rect(box, Color(0.03, 0.02, 0.03, 0.88))
-		hud.draw_rect(Rect2(box.position, Vector2(4.0, box.size.y)), _fx_color)
+		hud.draw_rect(Rect2(box.position, Vector2(4.0, box.size.y)), _notice_color)
 		# Faixa rabiscada 10 FPS em 2 passadas (sub-traço escuro + cor do evento).
 		var qt := floorf(_fx_clock * 10.0) / 10.0
 		var j := func(s: float) -> float: return sin(qt * 17.0 + s * 2.7) * 1.1
@@ -4992,8 +5161,8 @@ func _draw_growth() -> void:
 			Vector2(box.position.x + j.call(1.0), box.position.y + j.call(2.0)),
 		])
 		hud.draw_polyline(loop, Color("1b1512"), 2.6)
-		hud.draw_polyline(loop, _fx_color, 1.5)
-		_str(notice_text, box.get_center().x + 2.0, box.position.y + 20, _fx_color, sz, true, HORIZONTAL_ALIGNMENT_CENTER)
+		hud.draw_polyline(loop, _notice_color, 1.5)
+		_str(notice_text, box.get_center().x + 2.0, box.position.y + 20, _notice_color, sz, true, HORIZONTAL_ALIGNMENT_CENTER)
 	if growth_lines.is_empty():
 		return
 	# Canto superior direito da vista 3D, ao lado do automapa (que ocupa o canto).

@@ -47,6 +47,10 @@ func _run() -> void:
 				"target": b.submit_target(b.first_living_target())
 				"continue", "announce": b.proceed()
 				"timing", "counter": b.handle_confirm()
+			if m == "result" or m == "death":
+				break # luta acabou (vitória/derrota): nada mais a exercitar
+			if m == "offer":
+				b.answer_offer(false) # a oferta de recrutar espera entrada do jogador
 			if b.state != null and b.state.round_number >= 14:
 				break
 			if stuck > 900:

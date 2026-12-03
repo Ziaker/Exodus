@@ -173,10 +173,13 @@ func _soak_battle(seed: int) -> void:
 	if fighting == 2:
 		stats.three_heroes += 1
 	var frames := 0
+	var log_mid := -1
 	var tag := "battle seed %d (%s, %d allies)" % [seed, patch.encounter_id, party.size()]
 	while frames < FRAME_LIMIT:
 		frames += 1
 		await process_frame
+		if frames == FRAME_LIMIT / 2 and is_instance_valid(b):
+			log_mid = b.log_history.size()
 		if not is_instance_valid(b) or b.hud == null:
 			break
 		if b.left_to_title:
@@ -188,7 +191,9 @@ func _soak_battle(seed: int) -> void:
 		_bot_step(b)
 	if frames >= FRAME_LIMIT:
 		stats.timeouts += 1
-		_fail("%s: no end after %d frames (mode %s, log %s)" % [tag, FRAME_LIMIT, b.hud.mode, str(b.log_history.slice(maxi(0, b.log_history.size() - 4)))])
+		_fail("%s: no end after %d frames (mode %s, %s, log %s)" % [tag, FRAME_LIMIT, b.hud.mode,
+				"STALLED (log frozen at %d lines)" % log_mid if log_mid == b.log_history.size() else "progressing (log %d -> %d lines)" % [log_mid, b.log_history.size()],
+				str(b.log_history.slice(maxi(0, b.log_history.size() - 4)))])
 	if is_instance_valid(b):
 		stats.auto_turns += "\n".join(b.log_history).count("(AUTO)")
 		# Aliados em AUTO nunca abrem barra de ataque.
