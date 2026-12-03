@@ -1562,6 +1562,7 @@ Fallen tem identidade definida pela D-126 (§15); THÉOS é Maesto, o criador, c
 
 - **Yoch** é o nome do aliado jogável a partir de 2026-11-22 (antes "Ally"/"aliado
   placeholder"). Raça: **humano**. Usa o sistema de Reza (§9.1).
+- **D-232 (identidade e nome):** Yoch é a contraparte de **João Batista** em EXODUS; seu nome deriva de **Yochanan**. A correspondência é canônica, mas os episódios, relações e destino da figura bíblica não são automaticamente incorporados à campanha.
 - **Fallen (Deviron/Samael)** é um Daema, o primeiro devilman (D-126).
 - A lista anterior D-048 (humanos, animais, monstros e demônios) não é exaustiva: **Daema** é outra raça, distinta da raça **demônio** (D-128). Animais ainda não estão presentes na época de EXODUS (D-126).
 - Todos os anjos de Maesto são Daemas (D-126/D-128; §15), criados para testes de criação de demônios. Deviron é o Daema do primeiro demônio. Essa classificação de lore não altera categorias mecânicas.
@@ -3668,3 +3669,6 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-231 · 2026-12-02 (decisão do criador) — PASS provisório: gasta 1 ACT e passa a vez já ao outro aliado.**
   Regra **provisória**. PASS gasta **1 ACT** (antes 0, D-105). A vez vai **na hora** ao outro aliado que ainda tem ato, **ignorando a AGI**; o inimigo que vinha antes dele na ordem **ainda age depois dele** (a ordem recomeça logo após quem passou). Se o aliado do salto também passar, a vez não volta a saltar. Sem aliado com ato, o PASS só encerra o turno. PASS perdido na interrupção D-049 conta como um comando comum. Resto da D-105 inalterado. Impacto: `scripts/battle/playable_controller.gd`, `tests/verify_playable_pass.gd`, `tests/verify_d124_rules.gd`. **EXPERIMENTO, PODE SER REVERTIDO A QUALQUER MOMENTO:** a chave `PASS_JUMP_PROVISIONAL` em `scripts/battle/playable_controller.gd` em `false` volta à D-105 (PASS sem custo, sem salto de vez); os testes de PASS acompanham.
+
+- **D-232 · 2026-12-02 (definição do criador) — Yoch, João Batista e origem do nome — CÂNONE NARRATIVO.**
+  Registro autoral: “Saiba q, João é Yoch, de yochanan”. **Yoch é a contraparte de João Batista em EXODUS, e seu nome deriva de Yochanan.** Esta decisão estabelece a correspondência autoral e a origem do nome; não estabelece por si só parentesco, biografia, cronologia, papel em relação ao falso Jesus ou destino narrativo, nem altera raça, habilidades, recursos ou regras de combate. Impacto: `docs/GDD.md` §13.1 e Apêndice A, `docs/DECISIONS.md`, `docs/CANON_BOUNDARY.md` §1.4. Registro exclusivamente documental.

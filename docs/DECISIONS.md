@@ -198,4 +198,6 @@ qualquer alteração em documentos ou código.
 
 | D-231 | 2026-12-02 (decisão do criador; regra PROVISÓRIA) | **PASS provisório:** passa a gastar **1 ACT** e a vez vai **na hora ao outro aliado**, ignorando a posição de AGI; o inimigo que vinha antes dele na ordem ainda age depois dele (a ordem recomeça logo após quem passou). O aliado do salto, se passar também, não salta de volta. Sem aliado com ato, o PASS só passa a vez como antes. PASS perdido na interrupção D-049 passa a contar como qualquer comando. Supera o custo 0 e a ordem da D-105; o resto da D-105 (fim da rodada quando todos passam, não é reação, REST) segue. **EXPERIMENTO, PODE SER REVERTIDO A QUALQUER MOMENTO:** a chave `PASS_JUMP_PROVISIONAL` em `scripts/battle/playable_controller.gd` em `false` volta à D-105 (PASS sem custo, sem salto de vez); os testes de PASS acompanham. | `scripts/battle/playable_controller.gd`, `tests/verify_playable_pass.gd`, `tests/verify_d124_rules.gd` |
 
-Total: 171 decisões indexadas.
+| D-232 | 2026-12-02 (definição do criador; cânone narrativo) | **Yoch é a contraparte de João Batista em EXODUS; seu nome deriva de Yochanan.** A correspondência não incorpora automaticamente a biografia bíblica à campanha nem altera mecânicas. | `docs/GDD.md` §13.1 e Apêndice A; `docs/CANON_BOUNDARY.md` §1.4 |
+
+Total: 172 decisões indexadas.
