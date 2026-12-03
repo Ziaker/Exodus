@@ -1696,6 +1696,7 @@ func _perform_attack(attacker: BattleUnit, defender: BattleUnit, power: int, is_
 		rhythm.stop_chain()
 		await _enemy_counter(attacker, defender)
 		return
+	tzaraat_begin_cast()
 	var dealt_before := defender.damage_total
 	await super._perform_attack(attacker, defender, power, is_reaction, defense_act_paid, auto_hit, chain)
 	var dealt := defender.damage_total - dealt_before
@@ -1737,6 +1738,8 @@ func _present_strike(attacker: BattleUnit, defender: BattleUnit, damage: int, ma
 		line = "%s  %d%s%s" % [pair, damage, crit_tag, skill_tag]
 	# D-110: a queda e o ato ganho entram na linha do resultado (a queda adiada de _hold_down sai depois, sozinha).
 	var fell := contact and not defender.is_alive()
+	if contact and not outcome.begins_with("DODGE") and not outcome.begins_with("MISS"):
+		tzaraat_touch(attacker, defender)  # D-147: o golpe que atinge leva +1 VENO de quem tem Tzaraat
 	line += result_suffix(defender, attacker, fell and not _hold_down, 0)
 	if fell and _hold_down:
 		_pending_down.append(defender)
@@ -2001,6 +2004,7 @@ func _strike(attacker: BattleUnit, defender: BattleUnit, timing: int, is_reactio
 	action_defender = defender
 	attack_result = timing
 	defense_result = BattleMath.RhythmResult.MISS
+	tzaraat_begin_cast()
 	var dealt_before := defender.damage_total
 	_apply_strike(attacker, defender, basic_power, is_reaction, timing, BattleMath.RhythmResult.MISS)
 	var dealt := defender.damage_total - dealt_before
@@ -3082,7 +3086,7 @@ func _status_tick() -> void:
 			changed = true
 		if not unit.venom_clouds.is_empty() and unit.is_alive():
 			var added := unit.venom_clouds.size()
-			unit.venom_stacks += added
+			unit.add_venom(added)
 			for ci in range(unit.venom_clouds.size() - 1, -1, -1):
 				unit.venom_clouds[ci] -= 1
 				if unit.venom_clouds[ci] <= 0:
@@ -3260,7 +3264,7 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 				SkillFx.apply_status(defender, &"slow", 1)
 				defender.slow_ends_round = true
 				state.act_last(defender)
-				defender.venom_stacks += int(fxd.venom)
+				defender.add_venom(int(fxd.venom))
 				_append_log("%s is slowed. VENOM x%d." % [defender.display_name, defender.venom_stacks])
 				_event("%s is SLOWED. VENOM x%d." % [short_name(defender), defender.venom_stacks])
 		# D-124 UMBRAL GAZE: trapped for X global actions (the unit's queued acts are lost).
@@ -3290,7 +3294,7 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 					_append_log("%s is bound by Shesasa." % defender.display_name)
 					_event("%s  BOUND" % short_name(defender))
 			if fxd.has("venom_cloud_rounds"):
-				if not _try_block_debilitating(defender, &"venom_cloud"):
+				if not defender.tzaraat and not _try_block_debilitating(defender, &"venom_cloud"):
 					defender.venom_clouds.append(int(fxd.venom_cloud_rounds))
 					_append_log("%s is enveloped by Metut iguep (x%d)." % [defender.display_name, defender.venom_clouds.size()])
 					_event("%s  CLOUD" % short_name(defender))
@@ -3386,6 +3390,25 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 var _venom_pending: Dictionary = {}
 
 
+## D-147 Tzaraat: cada conjuração (golpe, prece, cura, auxílio) de quem tem Tzaraat aplica +1 VENO a quem atinge,
+## uma vez por alvo por conjuração. Quem tem Tzaraat é imune (add_venom devolve 0).
+var _tz_cast := 0
+
+
+func tzaraat_begin_cast() -> void:
+	_tz_cast += 1
+
+
+func tzaraat_touch(source: BattleUnit, target: BattleUnit) -> void:
+	if source == null or target == null or not source.tzaraat or not target.is_alive() or target.tz_cast_seen == _tz_cast:
+		return
+	target.tz_cast_seen = _tz_cast
+	if target.add_venom(1) <= 0:
+		return
+	_append_log("%s is touched by Tzaraat: +1 VENOM (x%d)." % [target.display_name, target.venom_stacks])
+	_event("%s  +1 VENOM" % short_name(target))
+
+
 func _finish_venom_drain() -> void:
 	if _venom_pending.is_empty():
 		return
@@ -3401,7 +3424,7 @@ func _finish_venom_drain() -> void:
 	_event("%s  +%d HP" % [short_name(attacker), healed])
 	var own := int(fxd.get("self_venom", 0))
 	if own > 0:
-		attacker.venom_stacks += own
+		attacker.add_venom(own)
 		_append_log("%s gains %d VENOM (x%d)." % [attacker.display_name, own, attacker.venom_stacks])
 		_event("%s  +%d VENOM" % [short_name(attacker), own])
 	_refresh_all()

@@ -1861,6 +1861,7 @@ func _unit_from_member(m: Dictionary, slot: int, s: Dictionary) -> BattleUnit:
 	return u
 
 
+	u.tzaraat = bool(m.get("tzaraat", false))  # D-147: desligado até a D-226 infectar a Yoch
 ## D-205: o uid da ficha salva de quem usa o DUAT (o Anpu principal usa HERO_UID).
 func member_uid_of(unit: BattleUnit) -> String:
 	if unit == _fallen and SurvivalState.anpu_run():

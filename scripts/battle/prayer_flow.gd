@@ -320,6 +320,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		if d.is_empty():
 			return false
 	var id := StringName(d.pray)
+	battle.tzaraat_begin_cast()
 	var acts_needed := PrayerBook.act_cost(id)
 	if unit.acts_available < acts_needed:
 		_release(unit, d, "no act left")
@@ -405,6 +406,8 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			_release(unit, d, "no foe left")
 		else:
 			await _shalhevet(unit, foes, d, reacting)
+			for foe in foes:
+				battle.tzaraat_touch(unit, foe)
 	elif id == PrayerBook.NOGAH:
 		var foes: Array[BattleUnit] = []
 		for foe in battle.hud.opponents.duplicate():
@@ -414,6 +417,8 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			_release(unit, d, "no foe left")
 		else:
 			await _nogah(unit, foes, d, reacting)
+			for foe in foes:
+				battle.tzaraat_touch(unit, foe)
 	elif id == PrayerBook.LIOR:
 		var total_pp := _cost(d)
 		var heal_amt := PrayerBook.lior_heal(total_pp)
@@ -545,6 +550,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			await _angel_hug(unit, target, d, reacting)
 		elif id == PrayerBook.GODS_MESSAGE:
 			await _gods_message(unit, target, d, reacting)
+		battle.tzaraat_touch(unit, target)  # D-147/D-148: depois da limpeza da Tahorah, o +1 VENO do Tzaraat
 		if reacting and id in [PrayerBook.REFUAH, PrayerBook.HAGANAH, PrayerBook.TAHORAH, PrayerBook.GEVURAH, PrayerBook.MISHPAT, PrayerBook.ZOHAR, PrayerBook.SANVERIM, PrayerBook.NECHAMAH, PrayerBook.CHAKI]:
 			unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	_register_evolution(unit, id)

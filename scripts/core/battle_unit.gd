@@ -92,6 +92,19 @@ var sturdy_zahav: bool = false
 var skill_cooldowns: Dictionary = {}
 ## D-141 VENO: acúmulos permanentes; cada ação de qualquer lutador causa `venom_stacks` direto no HP.
 var venom_stacks: int = 0
+## D-147 Tzaraat (doença angelical permanente; hoje só a Yoch infectada, desligado até a D-226): imune a novos
+## acúmulos de VENO e aplica +1 VENO a quem atinge (ver `BattlePlayable.tzaraat_touch`).
+var tzaraat: bool = false
+## Última conjuração que já aplicou o +1 de Tzaraat a esta unidade (um +1 por conjuração, nunca dois).
+var tz_cast_seen: int = -1
+
+
+## Único ponto por onde VENO entra. Quem tem Tzaraat não acumula (D-147). Devolve o quanto entrou.
+func add_venom(amount: int) -> int:
+	if tzaraat or amount <= 0:
+		return 0
+	venom_stacks += amount
+	return amount
 ## D-142 Seshen / Shesasa / Metut iguep: penalidade de MAK/MEF até o fim do round e nuvens de veneno empilháveis.
 var seshen_magi_penalty: int = 0
 var venom_clouds: Array[int] = []
