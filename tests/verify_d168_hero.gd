@@ -647,7 +647,10 @@ func _anpu_world() -> void:
 	w.toggle_menu()
 	w.menu_index = 0
 	w.confirm_menu()
-	check(w.menu_feedback == "ANPU is always under your command.", "Always manual")
+	# AI / INSPECT: o protagonista não tem IA, então Z abre direto o INSPECT dele.
+	check(w.menu_sub == "inspect" and w.inspect_uid.is_empty(), "Always manual: the hero row opens INSPECT directly")
+	w.back_menu_sub()
+	check(w.menu_sub == "", "X leaves INSPECT back to the list")
 	w.menu_index = 1
 	w.confirm_menu()
 	check(w.map_duat.view == "souls", "Soul list")

@@ -391,6 +391,7 @@ func _test_party_ui_world_and_save_roundtrip() -> void:
 	w.toggle_menu()
 	w.move_menu(1)
 	var seen_world: Array[String] = []
+	w.confirm_menu() # abre o submenu AI / INSPECT (AI já selecionado)
 	for _i in AllyAI.PROFILES.size():
 		w.confirm_menu()
 		seen_world.append(AllyAI.profile_of(SurvivalState.party()[0]))

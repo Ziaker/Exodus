@@ -421,8 +421,12 @@ func _world() -> void:
 	w.toggle_menu()
 	_check(w.menu_open and w._is_modal_open(), "C opens the status / items / settings menu")
 	w.move_menu(1)
-	w.confirm_menu()
+	w.confirm_menu() # abre AI / INSPECT
+	_check(w.menu_sub == "choice", "Menu: Z on an ally opens the AI / INSPECT submenu")
+	w.confirm_menu() # AI: próximo perfil
 	_check(bool(SurvivalState.party()[0].auto), "Menu: Z switches the ally to AUTO")
+	w.back_menu_sub()
+	_check(w.menu_sub == "", "Menu: X leaves the submenu")
 	var first_uid := String(SurvivalState.party()[0].uid)
 	SurvivalState.update_member(first_uid, {"hp": 1})
 	var bead_row := -1

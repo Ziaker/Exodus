@@ -3376,7 +3376,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_LEFT:
 					if map_duat.active():
 						move_menu(-1)
-					elif menu_target < 0 and heal_target < 0:
+					elif menu_target < 0 and heal_target < 0 and menu_sub == "":
 						menu_tab = posmod(menu_tab - 1, 3)
 						menu_feedback = _menu_hint()
 						_redraw()
@@ -3385,7 +3385,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_RIGHT:
 					if map_duat.active():
 						move_menu(1)
-					elif menu_target < 0 and heal_target < 0:
+					elif menu_target < 0 and heal_target < 0 and menu_sub == "":
 						menu_tab = posmod(menu_tab + 1, 3)
 						menu_feedback = _menu_hint()
 						_redraw()
@@ -3393,13 +3393,15 @@ func _unhandled_input(event: InputEvent) -> void:
 						move_menu(1)
 				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: confirm_menu()
 				KEY_N:
-					if menu_tab == 0 and menu_target < 0 and not map_duat.active():
+					if menu_tab == 0 and menu_target < 0 and menu_sub == "" and not map_duat.active():
 						SurvivalState.set_ai_no_kill(not SurvivalState.ai_no_kill())
 						menu_feedback = "Global NO KILL lock: %s" % ("ON (AUTO allies never kill foes)" if SurvivalState.ai_no_kill() else "OFF")
 						_redraw()
 				KEY_X, KEY_ESCAPE, KEY_C:
 					if map_duat.active():
 						map_duat.back()
+					elif menu_sub != "":
+						back_menu_sub()
 					elif menu_target >= 0:
 						menu_target = -1
 						menu_feedback = _menu_hint()
@@ -4219,6 +4221,11 @@ var menu_open := false
 var menu_index := 0
 var menu_target := -1
 var menu_feedback := ""
+## Submenu de um aliado (aba 1): "" = lista, "choice" = AI / INSPECT, "inspect" = o que cada skill faz.
+var menu_sub := ""
+var menu_sub_index := 0
+var inspect_index := 0
+var inspect_uid := ""
 var relic_wearer := 0
 var growth_lines: Array[String] = []
 var _growth_until := 0
@@ -4595,6 +4602,7 @@ func toggle_menu() -> void:
 	if menu_open:
 		_menu_memory = {"tab": menu_tab, "item": menu_index, "heal": heal_index, "codex": codex_index}
 		menu_open = false
+		menu_sub = ""
 		menu_target = -1
 		heal_target = -1
 	elif not _is_modal_open() and not busy:
@@ -4614,9 +4622,13 @@ static var _menu_memory := {}
 
 
 func _menu_hint() -> String:
+	if menu_sub == "choice":
+		return "Up/Down: AI or INSPECT   Z: choose   X: back"
+	if menu_sub == "inspect":
+		return "Up/Down: skill   X: back"
 	if menu_tab == 1:
 		return "Up/Down: spell   Z: cast   X: close"
-	return "Left/Right: tab   Z: cycle AI profile or use item   N: NO KILL   X / C: close"
+	return "Left/Right: tab   Z: AI / INSPECT or use item   N: NO KILL   X / C: close"
 
 
 ## D-185: posição (entre as unidades do menu) de quem mais precisa de "hp", "en" ou "full":
@@ -4674,6 +4686,14 @@ func move_menu(delta: int) -> void:
 		codex_index = posmod(codex_index + delta, SurvivalData.DEMONS.size())
 		_redraw()
 		return
+	if menu_sub == "choice":
+		menu_sub_index = posmod(menu_sub_index + delta, 2)
+		_redraw()
+		return
+	if menu_sub == "inspect":
+		inspect_index = posmod(inspect_index + delta, maxi(1, inspect_entries(inspect_uid).size()))
+		_redraw()
+		return
 	if menu_target >= 0:
 		var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
 		menu_target = posmod(menu_target + delta, units.size())
@@ -4691,6 +4711,11 @@ func confirm_menu() -> void:
 		return
 	if menu_tab == 2:
 		_redraw()
+		return
+	if menu_sub == "choice":
+		_confirm_sub_choice()
+		return
+	if menu_sub == "inspect":
 		return
 	var rows := menu_rows()
 	var units := rows.filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")
@@ -4712,17 +4737,15 @@ func confirm_menu() -> void:
 	if String(row.type) == "duat":
 		map_duat.open(String(row.uid))
 	elif String(row.type) == "unit":
-		if String(row.uid).is_empty():
-			menu_feedback = "%s is always under your command." % SurvivalState.hero_name()
+		# O Fallen só tem INSPECT (a IA dele é o jogador); aliado escolhe entre AI e INSPECT.
+		inspect_uid = String(row.uid)
+		inspect_index = 0
+		if inspect_uid.is_empty():
+			menu_sub = "inspect"
 		else:
-			var cur := AllyAI.profile_of(row.member)
-			var next_p := AllyAI.next_profile(cur, 1)
-			var on := AllyAI.is_auto(next_p)
-			var changes := {"auto": on, "ai_profile": next_p}
-			if on:
-				changes["last_auto_profile"] = next_p
-			SurvivalState.update_member(String(row.uid), changes)
-			menu_feedback = "%s: %s — %s" % [String(row.name), AllyAI.label(next_p), AllyAI.description(next_p)]
+			menu_sub = "choice"
+			menu_sub_index = 0
+		menu_feedback = _menu_hint()
 	elif int(row.count) <= 0:
 		menu_feedback = "No %s in the bag." % String(row.name)
 	else:
@@ -4797,6 +4820,101 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 	if not changes.is_empty():
 		SurvivalState.patch(changes)
 	return "%s used on %s." % [String(def.get("name", "?")), name]
+
+
+## AI: passa para o próximo perfil do aliado selecionado. INSPECT: abre a lista do que cada skill faz.
+func _confirm_sub_choice() -> void:
+	var m := SurvivalState.find_member(inspect_uid)
+	if m.is_empty():
+		menu_sub = ""
+		_redraw()
+		return
+	if menu_sub_index == 1:
+		menu_sub = "inspect"
+		inspect_index = 0
+		menu_feedback = _menu_hint()
+		_redraw()
+		return
+	var next_p := AllyAI.next_profile(AllyAI.profile_of(m), 1)
+	var on := AllyAI.is_auto(next_p)
+	var changes := {"auto": on, "ai_profile": next_p}
+	if on:
+		changes["last_auto_profile"] = next_p
+	SurvivalState.update_member(inspect_uid, changes)
+	menu_feedback = "%s: %s — %s" % [String(m.get("name", "?")), AllyAI.label(next_p), AllyAI.description(next_p)]
+	_redraw()
+
+
+## X no submenu: INSPECT volta à escolha (ou à lista, no Fallen); a escolha volta à lista.
+func back_menu_sub() -> void:
+	if menu_sub == "inspect" and not inspect_uid.is_empty():
+		menu_sub = "choice"
+	else:
+		menu_sub = ""
+	menu_feedback = _menu_hint()
+	_redraw()
+
+
+## Skills e rezas de quem está no submenu, cada uma com o texto que explica o que faz.
+func inspect_entries(uid: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var skills: Array = []
+	var spells: Array = []
+	if uid.is_empty():
+		skills = SurvivalState.data().get("skills", [])
+	else:
+		var m := SurvivalState.find_member(uid)
+		skills = m.get("skills", [])
+		spells = m.get("spells", [])
+	for sk in skills:
+		var d := SkillBook.def(StringName(sk))
+		out.append({"name": SkillBook.display_name(StringName(sk)), "text": String(d.get("info", ""))})
+	for sp in spells:
+		out.append({"name": PrayerBook.spell_name(StringName(sp)), "text": String(PrayerBook.spell(StringName(sp)).get("info", ""))})
+	return out
+
+
+func _draw_menu_sub(b: Rect2) -> void:
+	var m := SurvivalState.find_member(inspect_uid)
+	var who := SurvivalState.hero_name() if inspect_uid.is_empty() else String(m.get("name", "?"))
+	if menu_sub == "choice":
+		var box := Rect2(b.position.x + 150, b.position.y + 110, 340, 170)
+		_overlay.draw_rect(box, Color(0.04, 0.02, 0.04, 1.0))
+		_overlay.draw_rect(box, GOLD_INK, false, 1.5)
+		_text(bold_font(), who, box.get_center().x, box.position.y + 26, 14, GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		var prof := AllyAI.profile_of(m)
+		var options := [["AI", AllyAI.label(prof), AllyAI.color(prof)], ["INSPECT", "what each skill does", BLUE_INK]]
+		for i in 2:
+			var oy := box.position.y + 56 + i * 44
+			var sel := i == menu_sub_index
+			if sel:
+				_overlay.draw_rect(Rect2(box.position.x + 10, oy - 16, box.size.x - 20, 38), Color(1, 1, 1, 0.16))
+			_text(bold_font(), ("> " if sel else "  ") + String(options[i][0]), box.position.x + 22, oy, 13, Color.WHITE if sel else INK)
+			_text(ui_font, String(options[i][1]), box.position.x + 36, oy + 16, 10, options[i][2])
+		return
+	var entries := inspect_entries(inspect_uid)
+	_overlay.draw_rect(b.grow(-8.0), Color(0.04, 0.02, 0.04, 1.0))
+	_overlay.draw_rect(b.grow(-8.0), GOLD_INK, false, 1.5)
+	_text(bold_font(), "INSPECT — %s" % who, b.position.x + 20, b.position.y + 34, 14, GOLD_INK)
+	if entries.is_empty():
+		_text(ui_font, "No skills yet (ABSORB demons to learn).", b.position.x + 22, b.position.y + 70, 11, INK)
+		return
+	inspect_index = clampi(inspect_index, 0, entries.size() - 1)
+	var rows_visible := 16
+	var first := clampi(inspect_index - rows_visible / 2, 0, maxi(0, entries.size() - rows_visible))
+	for k in mini(rows_visible, entries.size() - first):
+		var idx := first + k
+		var ry := b.position.y + 62 + k * 22
+		var sel := idx == inspect_index
+		if sel:
+			_overlay.draw_rect(Rect2(b.position.x + 14, ry - 14, 232, 20), Color(1, 1, 1, 0.16))
+		_text(bold_font(), ("> " if sel else "  ") + String(entries[idx].name), b.position.x + 20, ry, 11, Color.WHITE if sel else BLUE_INK)
+	if entries.size() > rows_visible:
+		_text(ui_font, "%d/%d" % [inspect_index + 1, entries.size()], b.position.x + 232, b.position.y + 34, 10, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	var cur: Dictionary = entries[inspect_index]
+	_text(bold_font(), String(cur.name), b.position.x + 270, b.position.y + 62, 13, GOLD_INK)
+	var body := String(cur.text) if not String(cur.text).is_empty() else "No description yet."
+	_overlay.draw_multiline_string(ui_font, Vector2(b.position.x + 270, b.position.y + 86), body, HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 300.0, 11, -1, INK)
 
 
 func _draw_menu() -> void:
@@ -4901,6 +5019,8 @@ func _draw_menu() -> void:
 		_text(ui_font, "HETEM SEK: destroy a soul for a stat reward, +15 HP and +10 EN.", b.position.x + 18, detail_y + 24, 11, INK)
 	else:
 		_text(ui_font, _menu_info(String(sel_row.id)), b.position.x + 18, detail_y + 24, 11, INK)
+	if menu_sub != "":
+		_draw_menu_sub(b)
 	_text(ui_font, menu_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
