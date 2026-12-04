@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>PASS e PRAY — v2 simples (3 intensidades)</title>
+<style>
+body{background:#14101a;color:#e8ddd0;font:12px system-ui,sans-serif;margin:0;padding:8px}
+h2{margin:14px 0 4px;font-size:15px;color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+button{background:#251c2e;color:#e8ddd0;border:1px solid #5a4d66;padding:4px 9px;cursor:pointer;font:inherit;border-radius:3px}
+button.on{background:#d4c198;color:#0a0608;border-color:#d4c198}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid.big{grid-template-columns:1fr}
+.cell{min-width:0}
+.cell canvas{display:block;width:100%;height:auto;border:1px solid #3a2f44;background:#0b0714;cursor:zoom-in}
+.nm{font-weight:700;font-size:13px;color:#fff;margin:2px 0}
+.cap{color:#a89cb8;font-size:11px;margin:0 0 3px;min-height:30px}
+input[type=range]{width:240px}
+.note{color:#a89cb8;font-size:11px;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="bar">
+ <span>Quem age:</span><button id="bCard" class="on">Cartão aliado</button><button id="bFoe">Figura inimiga</button>
+ <span>|</span><button id="bZ">ZAHAV (contorno dourado)</button><button id="bMk">Marcas ligadas</button>
+ <span>|</span><button id="bPause">Pausar</button><button id="bRe">Reiniciar</button>
+ <span>t:</span><input type="range" id="sc" min="0" max="2.4" step="0.01" value="0"><span id="tv">0.00s</span>
+ <button id="bSp">Vel 1×</button><button id="bBig">Painéis grandes</button>
+</div>
+<div class="note">Protótipos de opções — nada integrado no jogo, nada escolhido. Palco D (inimigos 15% menores), geometria do protótipo canônico (cartões 256×52, Battle Log recortado). Cores e formas são opções de teste, não definitivas.</div>
+
+<h2>PASS — v2: só escurece quem passou (3 intensidades)</h2>
+<div class="grid" id="gPass"></div>
+<h2>PRAY — v2: clarão de luz simples (3 intensidades), sem letras</h2>
+<div class="grid" id="gPray"></div>
+
+<script>
+const W=816,H=360,LOG={x:14,y:252,w:W-28,h:38};
+const BAYER=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+const INK='#0a0608',BONE='#e8ddd0',BLOOD='#a81c2e',ABY='#361c52',ABYL='#9b8ab0',GOLD='#ffd84a',DARK='#050208';
+const FOES=[{x:220,y:146,w:62,h:100},{x:408,y:138,w:72,h:112},{x:596,y:146,w:64,h:100}];
+const ALLIES=[
+ {name:'FALLEN',rx:14,ry:298,rw:256,rh:52,hp:92,maxHp:92,resLabel:'EN',res:24,maxRes:24,resCol:'#8ad8ff'},
+ {name:'YOCH',rx:280,ry:298,rw:256,rh:52,hp:74,maxHp:74,resLabel:'PP',res:6,maxRes:8,resCol:'#f5f58c'}];
+const st={side:'card',z:false,mk:false,paused:false,speed:1,t:0,big:false};
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),seg=(t,a,b)=>clamp((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*clamp(k);
+const eIn=k=>k*k*k,eOut=k=>1-Math.pow(1-k,3),eIO=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const hash=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
+let ctx=null;
+const FONTH='bold {S}px Tahoma, Arial, "David Libre", sans-serif';
+
+// ---------- palco
+function drawBg(time){ctx.fillStyle='#240d19';ctx.fillRect(0,22,W,152);ctx.fillStyle='#381425';const step=6;
+ for(let y=22;y<174;y+=step){const th=(((y-22)/152)*10)|0;for(let x=0;x<W;x+=step)if(BAYER[((y/step)|0)&3][((x/step+((time*2)|0))|0)&3]<th)ctx.fillRect(x,y,step,step)}
+ ctx.fillStyle='#2b1d15';ctx.fillRect(0,174,W,74);ctx.fillStyle='#18100b';for(let i=0;i<6;i++)ctx.fillRect(0,178+i*12,W,2);
+ ctx.fillStyle='rgba(245,245,140,0.08)';ctx.fillRect(0,246,W,2)}
+function drawFoe(f,sink){const w=f.w,h=f.h;ctx.save();ctx.fillStyle='rgba(0,0,0,0.52)';ctx.fillRect(f.x-w*.56,f.y+h*.51,w*1.12,6);
+ ctx.globalAlpha=1-.6*sink;ctx.translate(f.x,f.y+h*.5);ctx.scale(1,1-.07*sink);ctx.translate(-f.x,-(f.y+h*.5));ctx.fillStyle=DARK;
+ // cultista encapuzado: capuz, ombros, túnica
+ ctx.fillRect(f.x-w*.16,f.y-h*.52,w*.32,h*.24);ctx.fillRect(f.x-w*.28,f.y-h*.3,w*.56,h*.14);
+ ctx.beginPath();ctx.moveTo(f.x-w*.3,f.y-h*.18);ctx.lineTo(f.x+w*.3,f.y-h*.18);ctx.lineTo(f.x+w*.46,f.y+h*.5);ctx.lineTo(f.x-w*.46,f.y+h*.5);ctx.closePath();ctx.fill();
+ ctx.fillRect(f.x-w*.5,f.y-h*.14,w*.14,h*.3);ctx.fillRect(f.x+w*.36,f.y-h*.14,w*.14,h*.3);ctx.restore()}
+function tagBox(cx,cy,text,col,accent){ctx.save();ctx.font='bold 10px monospace';const tw=ctx.measureText(text).width,bw=tw+12,bh=14,bx=cx-bw/2,by=cy-bh/2;
+ ctx.fillStyle='#0a0407';ctx.fillRect(bx,by,bw,bh);ctx.strokeStyle='rgba(237,227,216,0.34)';ctx.lineWidth=1;ctx.strokeRect(bx+.5,by+.5,bw-1,bh-1);
+ ctx.fillStyle=accent;ctx.fillRect(bx+1,by+1,2,bh-2);ctx.fillStyle=col;ctx.textAlign='center';ctx.fillText(text,cx+1.5,cy+3.5);ctx.restore()}
+function drawHudBase(){ctx.fillStyle='rgba(10,6,18,0.88)';ctx.fillRect(0,0,W,22);ctx.font='bold 11px monospace';ctx.textAlign='left';ctx.fillStyle='#cfc7e2';ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172',14,15);
+ ctx.fillStyle='rgba(10,7,20,0.92)';ctx.fillRect(LOG.x,LOG.y,LOG.w,LOG.h);ctx.fillStyle='rgba(212,193,152,0.32)';ctx.fillRect(LOG.x,LOG.y,LOG.w,1);ctx.fillRect(LOG.x,LOG.y+LOG.h-1,LOG.w,1)}
+function logLine(txt){ctx.font='12px monospace';ctx.textAlign='left';ctx.fillStyle=st.z?GOLD:'#e8ddd0';ctx.fillText('* '+txt,26,275)}
+function cardBase(al,active){ctx.save();ctx.fillStyle='rgba(14,10,26,0.94)';ctx.fillRect(al.rx,al.ry,al.rw,al.rh);
+ ctx.strokeStyle=active?'#7de08b':'rgba(220,214,232,0.28)';ctx.lineWidth=1;ctx.strokeRect(al.rx+.5,al.ry+.5,al.rw-1,al.rh-1);
+ if(active){ctx.fillStyle='#e55353';ctx.fillRect(al.rx+1,al.ry+1,3,al.rh-2)}ctx.restore()}
+function cardText(al,actLeft,pp){ctx.save();const x=al.rx,y=al.ry;ctx.font='bold 12px monospace';ctx.textAlign='left';
+ const out=(s,px,py,col)=>{ctx.lineWidth=3;ctx.strokeStyle='rgba(5,2,8,.9)';ctx.strokeText(s,px,py);ctx.fillStyle=col;ctx.fillText(s,px,py)};
+ out(al.name,x+12,y+20,'#f2eefc');
+ ctx.font='11px monospace';ctx.textAlign='right';out('ACT '+'●'.repeat(actLeft)+'○'.repeat(4-actLeft),x+al.rw-10,y+20,'#9b93b0');
+ ctx.textAlign='left';ctx.font='bold 12px monospace';out('HP '+al.hp+'/'+al.maxHp,x+12,y+40,'#f09494');
+ const rv=al.resLabel==='PP'?pp:al.res;out(al.resLabel+' '+rv+'/'+al.maxRes,x+122,y+40,al.resCol);ctx.restore()}
+function cardMarks(al){if(!st.mk)return;tagBox(al.rx+al.rw-34,al.ry+36,'SLOW','#e8ddd0','#7d3b8f');tagBox(al.rx+al.rw-82,al.ry+36,'+ATK','#e8ddd0','#3e8f5a')}
+function foeMarks(f){if(!st.mk)return;const xl=f.x-f.w*.5-34,xr=f.x+f.w*.5+34;tagBox(xl,f.y-20,'POISON','#e8ddd0','#7d3b8f');tagBox(xl,f.y,'BLIND','#e8ddd0','#7d3b8f');tagBox(xr,f.y-20,'SP 12','#f2eefc','#3e6fa0');tagBox(xr,f.y,'+DEF','#e8ddd0','#3e8f5a')}
+function clipOutsideLog(fn){ctx.save();ctx.beginPath();ctx.rect(-20,-20,W+40,H+40);ctx.rect(LOG.x-.5,LOG.y-.5,LOG.w+1,LOG.h+1);ctx.clip('evenodd');fn();ctx.restore()}
+function clipRect(b,fn){ctx.save();ctx.beginPath();ctx.rect(b.x,b.y,b.w,b.h);ctx.clip();fn();ctx.restore()}
+
+// ---------- geometria: caster = quem age
+function scene(casterIdx,recvIdx){
+ if(st.side==='card'){const a=ALLIES[casterIdx],r=ALLIES[recvIdx];
+  const box={x:a.rx,y:a.ry,w:a.rw,h:a.rh,cx:a.rx+a.rw/2,cy:a.ry+a.rh/2};
+  const rb={x:r.rx,y:r.ry,w:r.rw,h:r.rh,cx:r.rx+r.rw/2,cy:r.ry+r.rh/2};
+  return{card:true,box,rbox:rb,pp:[a.rx+158,a.ry+36],k:.72}}
+ const f=FOES[1],g=FOES[2];
+ return{card:false,box:{x:f.x-65,y:f.y-65,w:130,h:130,cx:f.x,cy:f.y},rbox:{x:g.x-65,y:g.y-65,w:130,h:130,cx:g.x,cy:g.y},pp:[f.x,f.y-34],k:1}}
+
+// ---------- rabisco (boil 12 fps, duplo contorno)
+function jit(pts,f,seed,j){return pts.map(([x,y],i)=>[x+(hash(f*31+i*7+seed)-.5)*j*2,y+(hash(f*47+i*13+seed)-.5)*j*2])}
+function path(p,closed){ctx.beginPath();p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(closed)ctx.closePath()}
+function sketch(pts,t,o={}){const f=Math.floor(t*12),j=o.j??1.5,lw=o.lw??2,closed=o.closed!==false,al=o.al??1;
+ ctx.save();ctx.globalAlpha*=al;ctx.lineJoin='miter';ctx.lineCap='butt';
+ const p1=jit(pts,f,o.seed||0,j),p2=jit(pts,f+77,o.seed||0,j*1.45);
+ if(o.fill){path(p1,true);ctx.fillStyle=o.fill;ctx.fill()}
+ if(st.z||o.gold){path(p1,closed);ctx.strokeStyle=GOLD;ctx.lineWidth=lw+3;ctx.stroke()}
+ path(p1,closed);ctx.strokeStyle=o.hi||BONE;ctx.lineWidth=lw;ctx.stroke();
+ path(p2,closed);ctx.strokeStyle=o.acc||BLOOD;ctx.lineWidth=Math.max(1.1,lw*.65);ctx.stroke();ctx.restore()}
+function ell(cx,cy,rx,ry,n=16,wob=0,t=0,seed=0){const f=Math.floor(t*12),a=[];for(let i=0;i<n;i++){const an=i/n*Math.PI*2,w=1+(hash(f*13+i*5+seed)-.5)*wob;a.push([cx+Math.cos(an)*rx*w,cy+Math.sin(an)*ry*w])}return a}
+
+// ---------- letras hebraicas (uma por chamada, sem BiDi)
+function Lt(ch,x,y,s,rot,fill,al=1,o={}){if(s<4||al<=.01)return;ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);ctx.globalAlpha*=al;
+ ctx.font=FONTH.replace('{S}',Math.round(s));ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ if(st.z||o.gold){ctx.strokeStyle=GOLD;ctx.lineWidth=Math.max(4,s*.2);ctx.strokeText(ch,0,0)}
+ ctx.strokeStyle='#150f05';ctx.lineWidth=Math.max(2.5,s*.14);ctx.strokeText(ch,0,0);ctx.fillStyle=fill;ctx.fillText(ch,0,0);ctx.restore()}
+const WORD=['ת','פ','י','ל','ה']; // תפילה: ת = mais à direita
+const GOLDL='#efdc8a',GREENL='#a6e0a8',WHITEL='#fff8dc';
+
+// =========================================================== PASS
+// sombra de "passou": escurece o cartão / afunda a figura
+const PASS_DUR=1.9;
+function passDim(t){return seg(t,.3,.62)*(1-seg(t,PASS_DUR-.45,PASS_DUR-.05))}
+const passOpts=[
+ {name:'A — Leve',desc:'Só escurece de leve quem passou (cartão escurece, figura afunda um pouco).',dimK:.35,render(){}},
+ {name:'B — Média',desc:'O mesmo efeito, mais escuro.',dimK:.6,render(){}},
+ {name:'C — Forte',desc:'O mesmo efeito, bem escuro.',dimK:.85,render(){}}
+];
+const PRAY_DUR=2.0,PRAY_HIT=.7;
+const prayOpts=[0,1,2].map(i=>({name:['A — Fraca','B — Média','C — Forte'][i],
+ desc:['Um clarão de luz suave sobre quem reza, no pico do +1 PP.','O mesmo clarão, mais claro.','O mesmo clarão, bem claro.'][i],
+ render(t,sc){const K=[.18,.34,.55][i],b=sc.box,env=Math.sin(Math.PI*clamp((t-.1)/(PRAY_HIT-.1+.55)))*K;if(env<=0.005||t<.1)return;
+  const w=sc.card?b.w:80,x=b.cx-w/2,y0=sc.card?b.y:b.cy-b.h*.6,y1=sc.card?b.y+b.h:b.cy+b.h*.5;
+  const draw=()=>{const g=ctx.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba(255,240,170,0)');g.addColorStop(.5,'rgba(255,240,170,1)');g.addColorStop(1,'rgba(255,240,170,0)');
+   ctx.save();ctx.globalAlpha=env;ctx.fillStyle=g;ctx.fillRect(x,y0,w,y1-y0);ctx.restore()};
+  if(sc.card)clipRect(b,draw);else clipOutsideLog(draw)}}));
+
+// ---------- painéis
+const panels=[];
+function build(gridId,list,kind){const g=document.getElementById(gridId);
+ list.forEach((o,i)=>{const c=document.createElement('div');c.className='cell';
+  c.innerHTML='<div class="nm">'+o.name+'</div><div class="cap">'+o.desc+'</div>';const cv=document.createElement('canvas');cv.width=W;cv.height=H;c.appendChild(cv);g.appendChild(c);
+  cv.onclick=()=>{st.big=!st.big;document.querySelectorAll('.grid').forEach(e=>e.classList.toggle('big',st.big));document.getElementById('bBig').classList.toggle('on',st.big)};
+  panels.push({o,kind,cv,cx:cv.getContext('2d')})})}
+build('gPass',passOpts,'pass');build('gPray',prayOpts,'pray');
+function dur(k){return k==='pass'?PASS_DUR:PRAY_DUR}
+function frame(P,t){ctx=P.cx;ctx.clearRect(0,0,W,H);const pass=P.kind==='pass',cI=pass?0:1,rI=pass?1:0,sc=scene(cI,rI),D=dur(P.kind);
+ drawBg(t);
+ const dim=pass?passDim(t)*(P.o.dimK||1):0;
+ FOES.forEach((f,i)=>{const isC=!sc.card&&i===1;drawFoe(f,isC&&pass?dim:0);if(i===1||st.mk)foeMarks(f)});
+ drawHudBase();logLine(pass?'FALLEN passes the turn: 1 ACT spent, 1 kept.':'YOCH prays: +1 PP.');
+ const cA=i=>(sc.card&&pass&&i===cI)?1-.7*dim:1;
+ ALLIES.forEach((al,i)=>{ctx.save();ctx.globalAlpha=cA(i);cardBase(al,i===cI);ctx.restore()});
+ P.o.render(t,sc);
+ const acted=t>=.05,pp=(!pass&&t>=PRAY_HIT)?7:6;
+ ALLIES.forEach((al,i)=>{const act=(i===cI&&acted)?1:2;ctx.save();ctx.globalAlpha=cA(i);cardText(al,act,pp);cardMarks(al);ctx.restore()});
+ ctx.fillStyle='rgba(10,6,18,0.88)';ctx.fillRect(0,0,W,22);ctx.font='bold 11px monospace';ctx.textAlign='left';ctx.fillStyle='#cfc7e2';ctx.fillText('ROUND 1   PARTY SP 178   FOES SP 172',14,15);
+ ctx.font='10px monospace';ctx.fillStyle='#8c829e';ctx.textAlign='right';ctx.fillText('t '+t.toFixed(2)+' / '+D.toFixed(1)+'s',W-10,15)}
+function tick(now){if(!st.paused){st.t+=(now-tick.last)/1000*st.speed;}tick.last=now;const loop=PRAY_DUR+.55;if(st.t>loop)st.t=0;
+ document.getElementById('sc').value=Math.min(st.t,2.4);document.getElementById('tv').textContent=st.t.toFixed(2)+'s';
+ panels.forEach(P=>frame(P,Math.min(st.t,dur(P.kind))));requestAnimationFrame(tick)}
+tick.last=performance.now();
+const $=id=>document.getElementById(id);
+$('bCard').onclick=()=>{st.side='card';$('bCard').classList.add('on');$('bFoe').classList.remove('on')};
+$('bFoe').onclick=()=>{st.side='foe';$('bFoe').classList.add('on');$('bCard').classList.remove('on')};
+$('bZ').onclick=()=>{st.z=!st.z;$('bZ').classList.toggle('on',st.z)};
+$('bMk').onclick=()=>{st.mk=!st.mk;$('bMk').classList.toggle('on',st.mk)};
+$('bPause').onclick=()=>{st.paused=!st.paused;$('bPause').textContent=st.paused?'Continuar':'Pausar'};
+$('bRe').onclick=()=>{st.t=0};
+$('sc').oninput=e=>{st.paused=true;$('bPause').textContent='Continuar';st.t=parseFloat(e.target.value)};
+$('bSp').onclick=()=>{st.speed=st.speed===1?.4:1;$('bSp').textContent=st.speed===1?'Vel 1×':'Vel 0.4×'};
+$('bBig').onclick=()=>{st.big=!st.big;document.querySelectorAll('.grid').forEach(e=>e.classList.toggle('big',st.big));$('bBig').classList.toggle('on',st.big)};
+// auditoria: folha de contato ampliada (usada nas conferências de quadros)
+window.audit=function(pi,side,times,crop,scale,cols=1){st.paused=true;st.side=side;const P=panels[pi];const [cx0,cy0,cw,ch]=crop;
+ let ov=document.getElementById('ov');if(!ov){ov=document.createElement('canvas');ov.id='ov';ov.style.cssText='position:fixed;left:0;top:0;z-index:99;background:#000';document.body.appendChild(ov)}
+ const rows=Math.ceil(times.length/cols);ov.width=cols*(cw*scale+4)+4;ov.height=rows*(ch*scale+14)+4;const o=ov.getContext('2d');o.fillStyle='#222';o.fillRect(0,0,ov.width,ov.height);
+ times.forEach((t,i)=>{frame(P,t);const c=i%cols,r=Math.floor(i/cols),x=4+c*(cw*scale+4),y=4+r*(ch*scale+14);o.drawImage(P.cv,cx0,cy0,cw,ch,x,y+10,cw*scale,ch*scale);o.fillStyle='#ff0';o.font='10px monospace';o.fillText('t='+t,x,y+8)});
+ return ov.width+'x'+ov.height};
+window.proto={st,setT:t=>{st.paused=true;st.t=t},setSide:s=>{st.side=s}};
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

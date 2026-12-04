@@ -110,6 +110,15 @@ func _run() -> void:
 	var sp0 := h1.current_sp
 	b._enemy_prayer(h1, &"pray")
 	check(h1.current_pp == 1 and h1.current_sp == sp0 + 2, "PRAY gives +1 PP (+2 SP)")
+	var foe_letters: Array = b.prayer.fx.letters
+	check(foe_letters.size() == b.prayer.fx.FOE_RISE_LETTERS, "enemy PRAY launches the rising Hebrew letters from the enemy figure (%d)" % foe_letters.size())
+	var foe_rect: Rect2 = b.hud.enemy_sprite_rect(b.hud.opponents.find(h1))
+	var letters_ok := not foe_letters.is_empty()
+	for letter in foe_letters:
+		if absf(float(letter.x) - foe_rect.get_center().x) > foe_rect.size.x * 0.5 or float(letter.bottom) > foe_rect.end.y or float(letter.height) <= 0.0:
+			letters_ok = false
+	check(letters_ok, "enemy PRAY letters start inside the enemy figure and rise")
+	check(b.prayer.fx.foe_blinks.size() == 1 and b.prayer.fx.is_busy(), "enemy PRAY schedules one yellow blink at the impact")
 	h1.change_pp(7)
 	check(h1.current_pp == 8, "PP caps at 8")
 	h1.current_pp = 3

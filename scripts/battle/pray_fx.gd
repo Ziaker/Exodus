@@ -10,6 +10,12 @@ const RISE_TIME := 0.8
 const RISE_STAGGER := 0.5
 const RISE_HEIGHT := 70.0
 const LETTER_PX := 12
+const FOE_RISE_LETTERS := 10
+const FOE_LETTER_PX := 22
+## Enemy PRAY: the enemy figure itself blinks yellow once at the instant of the cast (the +1 PP).
+const FOE_BLINK_AT := 0.0
+const FOE_BLINK_HALF := 0.09
+const FOE_BLINK_ALPHA := 0.9
 const MARK_GLYPH := "ה"
 const MARK_MAGEN := "מ"
 const MARK_GEVURAH := "ג"
@@ -36,6 +42,8 @@ var rng := RandomNumberGenerator.new()
 var time := 0.0
 ## {"glyph", "x", "bottom", "born"} per rising letter.
 var letters: Array[Dictionary] = []
+## Pending enemy-PRAY yellow blinks: {"at": moment in `time`, "unit": BattleUnit}.
+var foe_blinks: Array[Dictionary] = []
 ## D-112: card-anchored prayer animations (Tahorah, Magen, Gevurah, Zohar).
 var card_fx: Array[Dictionary] = []
 
@@ -56,6 +64,9 @@ func _process(delta: float) -> void:
 	for i in range(card_fx.size() - 1, -1, -1):
 		if time - float(card_fx[i].born) > float(card_fx[i].dur):
 			card_fx.remove_at(i)
+	for i in range(foe_blinks.size() - 1, -1, -1):
+		if time - float(foe_blinks[i].at) > FOE_BLINK_HALF:
+			foe_blinks.remove_at(i)
 	_prune_d118()
 	queue_redraw()
 
@@ -64,6 +75,7 @@ func _process(delta: float) -> void:
 func cast(unit: BattleUnit) -> void:
 	var index: int = hud.players.find(unit)
 	if index < 0:
+		_cast_foe(unit)
 		return
 	var card: Rect2 = hud.status_rect(index)
 	for i in RISE_LETTERS:
@@ -72,8 +84,25 @@ func cast(unit: BattleUnit) -> void:
 			"bottom": card.end.y - 6, "born": time + rng.randf_range(0.0, RISE_STAGGER)})
 
 
+## Enemy PRAY: the same letters rise from the foot of the enemy figure (scaled to the sprite).
+func _cast_foe(unit: BattleUnit) -> void:
+	var idx: int = hud.opponents.find(unit)
+	if idx < 0:
+		return
+	var rect: Rect2 = hud.enemy_sprite_rect(idx)
+	if rect.size == Vector2.ZERO:
+		return
+	var cx := rect.get_center().x
+	for i in FOE_RISE_LETTERS:
+		letters.append({"glyph": ALPHABET[rng.randi_range(0, ALPHABET.length() - 1)],
+			"x": cx + rng.randf_range(-rect.size.x * 0.35, rect.size.x * 0.35),
+			"bottom": rect.end.y - rect.size.y * 0.1, "born": time + rng.randf_range(0.0, RISE_STAGGER * 0.7),
+			"height": rect.size.y * 0.9, "px": FOE_LETTER_PX})
+	foe_blinks.append({"at": time + FOE_BLINK_AT, "unit": unit})
+
+
 func is_busy() -> bool:
-	return not letters.is_empty() or not card_fx.is_empty() or raam_busy() or mishpat_busy() or cherev_busy() or sanverim_busy() or chaki_busy() or shachar_busy() or esh_sinai_busy() or lehavah_busy() or hasneh_busy() or shalhevet_busy() or nogah_busy() or lior_busy() or d118_busy()
+	return not letters.is_empty() or not foe_blinks.is_empty() or not card_fx.is_empty() or raam_busy() or mishpat_busy() or cherev_busy() or sanverim_busy() or chaki_busy() or shachar_busy() or esh_sinai_busy() or lehavah_busy() or hasneh_busy() or shalhevet_busy() or nogah_busy() or lior_busy() or d118_busy()
 
 
 func _draw() -> void:
@@ -97,13 +126,20 @@ func _draw() -> void:
 	# Persistent per-unit status/buff indicators are now unified in StatusIcons (PlayableHUD),
 	# avoiding overlaps over hero SP values and under enemy sprites. Prayer casts, auras
 	# (Esh Ochelet, Lior, Hasneh Habo'er) and global Shachar remain rendered here in Hebrew.
+	for entry in foe_blinks:
+		var blink := 1.0 - absf(time - float(entry.at)) / FOE_BLINK_HALF
+		var foe_idx: int = hud.opponents.find(entry.unit)
+		if blink > 0.0 and foe_idx >= 0 and foe_idx < hud.silhouettes.size():
+			draw_texture_rect(hud.silhouettes[foe_idx], _unit_rect(entry.unit), false, Color(PrayerBook.INK, FOE_BLINK_ALPHA * blink))
 	for letter in letters:
 		var k := (time - float(letter.born)) / RISE_TIME
 		if k < 0.0 or k > 1.0:
 			continue
-		var pos := Vector2(float(letter.x), float(letter.bottom) - RISE_HEIGHT * k)
-		draw_string_outline(font, pos, letter.glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, LETTER_PX, 3, Color(0.15, 0.12, 0.0, 1.0 - k))
-		draw_string(font, pos, letter.glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, LETTER_PX, Color(PrayerBook.INK, 1.0 - k))
+		var rise: float = float(letter.get("height", RISE_HEIGHT))
+		var px: int = int(letter.get("px", LETTER_PX))
+		var pos := Vector2(float(letter.x), float(letter.bottom) - rise * k)
+		draw_string_outline(font, pos, letter.glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, px, 3, Color(0.15, 0.12, 0.0, 1.0 - k))
+		draw_string(font, pos, letter.glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, px, Color(PrayerBook.INK, 1.0 - k))
 	_draw_card_fx()
 	_draw_lior()
 

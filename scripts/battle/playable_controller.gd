@@ -3111,6 +3111,7 @@ func _enemy_prayer(unit: BattleUnit, skill: StringName) -> void:
 	var fxd := SkillFx.fx_of(skill)
 	if bool(fxd.get("pray", false)):
 		var gained := unit.change_pp(1)
+		prayer.fx.cast(unit)
 		_append_log("%s prays: +%d PP (%d)." % [unit.display_name, gained, unit.current_pp])
 		_event("%s  PRAY" % short_name(unit))
 	elif bool(fxd.get("blind", false)):
