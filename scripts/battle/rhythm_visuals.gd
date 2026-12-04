@@ -335,21 +335,18 @@ static func _draw_frozen_ticks(canvas: CanvasItem, track: Rect2, frozen: Array, 
 		canvas.draw_line(Vector2(x, track.position.y - 2.0), Vector2(x, track.end.y + 2.0), col, 2.0)
 
 
-## Draws the Counter-Attack crossing diamond (x_cross), optional slow-mo aura, and active Clash bridge.
+## Draws the Counter-Attack optional slow-mo aura and the active Clash bridge (the crossing diamond was removed).
 static func draw_counter_bridge(canvas: CanvasItem, red_rect: Rect2, white_rect: Rect2, cfg: Dictionary) -> void:
 	if canvas == null or red_rect.size.x <= 4.0 or white_rect.size.x <= 4.0:
 		return
 	var style: StringName = StringName(str(cfg.get("style", GameSettings.DEFAULT_RHYTHM_STYLE)))
-	var cross_enabled: bool = bool(cfg.get("cross_marker", true))
 	var slow_mo_active: bool = bool(cfg.get("in_slow_mo", false))
 	var aligned: bool = bool(cfg.get("aligned", false))
-	var x_cross: float = clampf(float(cfg.get("x_cross", 0.5)), 0.05, 0.95)
 	var red_pos: float = clampf(float(cfg.get("red_pos", 1.0)), 0.0, 1.0)
 	var white_pos: float = clampf(float(cfg.get("white_pos", 0.0)), 0.0, 1.0)
 	var elapsed: float = float(cfg.get("elapsed", 0.0))
 
 	var gap_mid_y := (red_rect.get_center().y + white_rect.get_center().y) * 0.5
-	var cross_px := lerpf(white_rect.position.x, white_rect.end.x, x_cross)
 	var red_px := lerpf(red_rect.position.x, red_rect.end.x, red_pos)
 	var white_px := lerpf(white_rect.position.x, white_rect.end.x, white_pos)
 
@@ -360,20 +357,6 @@ static func draw_counter_bridge(canvas: CanvasItem, red_rect: Rect2, white_rect:
 			absf(red_px - white_px) + 8.0,
 			white_rect.end.y - red_rect.position.y + 2.0)
 		canvas.draw_rect(band, Color(CLASH_CYAN, 0.14))
-
-	if cross_enabled:
-		var pulse := 1.0 if style == &"scribble" else 1.0 + 0.18 * sin(elapsed * 7.0)
-		var r := clampf((white_rect.position.y - red_rect.end.y) * 0.42 + 2.5, 3.0, 5.5) * pulse
-		var diamond := PackedVector2Array([
-			Vector2(cross_px, gap_mid_y - r),
-			Vector2(cross_px + r, gap_mid_y),
-			Vector2(cross_px, gap_mid_y + r),
-			Vector2(cross_px - r, gap_mid_y),
-		])
-		canvas.draw_colored_polygon(diamond, Color(BLAST_GOLD, 0.86 if not aligned else 1.0))
-		var d_closed := diamond.duplicate()
-		d_closed.append(diamond[0])
-		canvas.draw_polyline(d_closed, INK_DARK, 1.0, false)
 
 	if aligned:
 		var bridge_col := CLASH_CYAN if style == &"topographic" else Color("fff6c2")

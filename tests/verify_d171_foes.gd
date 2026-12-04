@@ -113,7 +113,12 @@ func _anpu_run() -> void:
 			var got := f.stats.sp_value()
 			# a lua mexe só em ATK/MAK (±10%)
 			var slack := 0 if moon == 1.0 else int(ceil(0.1 * float(f.stats.atk + f.stats.mak))) + 2
-			check(absi(got - want) <= slack, "common %s: %d, expected %d (+/-%d)" % [f.kind, got, want, slack])
+			# criador 2026-12-03: no 1º estrato do Anpu o SP comum sobe a um piso sorteado entre 75 e 105
+			var floored := want < SurvivalData.ANPU_S1_SP_MIN
+			if floored:
+				check(got >= SurvivalData.ANPU_S1_SP_MIN - slack and got <= SurvivalData.ANPU_S1_SP_MAX + slack, "common %s: %d inside the stratum-1 floor 75..105 (+/-%d)" % [f.kind, got, slack])
+			else:
+				check(absi(got - want) <= slack, "common %s: %d, expected %d (+/-%d)" % [f.kind, got, want, slack])
 			check(got < hero - 40, "common stays far below Anpu (%d vs %d)" % [got, hero])
 		await _close(b)
 	# elite, mímico e sarcófago: SP base dos 7 atributos do principal (sem ES — refinamento criador 2026-12-01)

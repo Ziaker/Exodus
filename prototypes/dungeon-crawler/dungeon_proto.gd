@@ -373,6 +373,8 @@ func _build_ui() -> void:
 	npc_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	npc_picture.visible = false
 	add_child(npc_picture)
+	# Texto da HUD (avisos, lua, faixas) nunca fica por baixo da figura: a figura vai ANTES da HUD na ordem de desenho.
+	move_child(npc_picture, hud.get_index())
 
 	automap = Control.new()
 	automap.position = AUTOMAP_RECT.position + Vector2.ONE * (AUTOMAP_MARGIN / 2.0)

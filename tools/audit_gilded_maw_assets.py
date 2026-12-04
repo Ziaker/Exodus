@@ -65,9 +65,46 @@ def review(path):
     }
 
 
+def review_exports(folder, expected, native_folder=None):
+    paths = {path.stem: path for path in folder.glob("*.glb")}
+    if paths.keys() != expected.keys():
+        raise ValueError(f"{folder}: missing {sorted(expected.keys() - paths.keys())}, "
+                         f"unexpected {sorted(paths.keys() - expected.keys())}")
+    rows = []
+    for name, (vertices, motion_channels) in expected.items():
+        path = paths[name]
+        glb = glb_json(path)
+        accessors = glb["accessors"]
+        mesh_counts = [
+            sum(accessors[surface["attributes"]["POSITION"]]["count"] for surface in mesh["primitives"])
+            for mesh in glb["meshes"]
+        ]
+        exported_vertices = sum(mesh_counts[node["mesh"]] for node in glb["nodes"] if "mesh" in node)
+        if exported_vertices != vertices or not 0 < exported_vertices <= 3000:
+            raise ValueError(f"{path}: {exported_vertices} vertices, expected {vertices} within budget")
+        if any("bufferView" not in image for image in glb.get("images", [])):
+            raise ValueError(f"{path} references an external image")
+        exported_channels = sum(len(animation["channels"]) for animation in glb.get("animations", []))
+        if motion_channels is not None and exported_channels != motion_channels:
+            raise ValueError(f"{path}: {exported_channels} motion channels, expected {motion_channels}")
+        row = {"id": name, "vertices": exported_vertices, "motion_channels": exported_channels}
+        if native_folder is not None:
+            native = native_folder / f"{name}.scn"
+            if not native.is_file() or native.stat().st_size == 0:
+                raise ValueError(f"Missing native scene: {native}")
+            row["scn_bytes"] = native.stat().st_size
+        rows.append(row)
+    print("GILDED EXPORTS", folder.name, len(rows),
+          "max_vertices", max(row["vertices"] for row in rows),
+          "motion_channels", sum(row["motion_channels"] for row in rows))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-report", type=Path, help="runtime.json from the Godot render audit")
+    parser.add_argument("--vault-exports", type=Path, help="vault export folder containing model.json and glb/")
+    parser.add_argument("--fluid-exports", type=Path, help="fluid export folder containing the GLBs and manifest.json")
     args = parser.parse_args()
     names = [f"zone_{zone}_{variation}" for zone in range(1, 6) for variation in range(3)]
     models = [ASSETS / "landmarks" / f"{name}.glb" for name in (*names, "sea_horizon", "sea_lookout")]
@@ -93,6 +130,21 @@ def main():
           "max_vertices", max(row["vertices"] for row in catalog),
           "max_triangles", max(row["triangles"] for row in catalog),
           "surfaces", sum(row["surfaces"] for row in catalog))
+    if args.vault_exports:
+        with (args.vault_exports / "model.json").open(encoding="utf-8") as manifest:
+            vault = json.load(manifest)
+        expected = {name: (vertices, None) for name, vertices in vault["export_vertices"].items()}
+        parts = {part for assembly in vault["glb_assembly"].values() for part in assembly}
+        if not parts <= expected.keys():
+            raise ValueError("Vault assembly references missing exports")
+        rows = review_exports(args.vault_exports / "glb", expected)
+        (OUTPUT.parent / "vault_exports.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    if args.fluid_exports:
+        with (args.fluid_exports / "manifest.json").open(encoding="utf-8") as manifest:
+            fluid = json.load(manifest)
+        expected = {row["asset"]: (row["vertices"], row["motion_channels"]) for row in fluid}
+        rows = review_exports(args.fluid_exports, expected, ASSETS / "monetary_fluid")
+        (OUTPUT.parent / "fluid_exports.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

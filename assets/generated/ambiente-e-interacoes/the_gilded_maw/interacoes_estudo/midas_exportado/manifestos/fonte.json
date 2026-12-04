@@ -1,0 +1,171 @@
+{
+  "family": "fonte",
+  "source": "Midas_Ponte_e_Fonte.blend",
+  "atlas_size": 256,
+  "states": [
+    {
+      "id": "fonte_01",
+      "blender_scene": "Fonte 1 · Original.001",
+      "parts": [
+        {
+          "file": "fonte_01_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_01_02.glb",
+          "vertices": 1968,
+          "triangles": 1056,
+          "surfaces": 3,
+          "source_objects": 25
+        }
+      ]
+    },
+    {
+      "id": "fonte_02",
+      "blender_scene": "Fonte 2 · Veios.001",
+      "parts": [
+        {
+          "file": "fonte_02_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_02_02.glb",
+          "vertices": 2448,
+          "triangles": 1314,
+          "surfaces": 4,
+          "source_objects": 28
+        }
+      ]
+    },
+    {
+      "id": "fonte_03",
+      "blender_scene": "Fonte 3 · Incrustação.001",
+      "parts": [
+        {
+          "file": "fonte_03_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_03_02.glb",
+          "vertices": 2928,
+          "triangles": 1578,
+          "surfaces": 5,
+          "source_objects": 34
+        },
+        {
+          "file": "fonte_03_03.glb",
+          "vertices": 640,
+          "triangles": 352,
+          "surfaces": 2,
+          "source_objects": 8
+        }
+      ]
+    },
+    {
+      "id": "fonte_04",
+      "blender_scene": "Fonte 4 · Expansão.001",
+      "parts": [
+        {
+          "file": "fonte_04_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_04_02.glb",
+          "vertices": 2928,
+          "triangles": 1578,
+          "surfaces": 5,
+          "source_objects": 34
+        },
+        {
+          "file": "fonte_04_03.glb",
+          "vertices": 816,
+          "triangles": 444,
+          "surfaces": 2,
+          "source_objects": 9
+        }
+      ]
+    },
+    {
+      "id": "fonte_05",
+      "blender_scene": "Fonte 5 · Deformação.001",
+      "parts": [
+        {
+          "file": "fonte_05_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_05_02.glb",
+          "vertices": 2900,
+          "triangles": 1550,
+          "surfaces": 5,
+          "source_objects": 27
+        },
+        {
+          "file": "fonte_05_03.glb",
+          "vertices": 150,
+          "triangles": 86,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "fills_mouth"
+        },
+        {
+          "file": "fonte_05_04.glb",
+          "vertices": 256,
+          "triangles": 136,
+          "surfaces": 2,
+          "source_objects": 2
+        }
+      ]
+    },
+    {
+      "id": "fonte_06",
+      "blender_scene": "Fonte 6 · Assimilação.001",
+      "parts": [
+        {
+          "file": "fonte_06_01.glb",
+          "vertices": 2850,
+          "triangles": 1470,
+          "surfaces": 6,
+          "source_objects": 11
+        },
+        {
+          "file": "fonte_06_02.glb",
+          "vertices": 2900,
+          "triangles": 1550,
+          "surfaces": 5,
+          "source_objects": 27
+        },
+        {
+          "file": "fonte_06_03.glb",
+          "vertices": 150,
+          "triangles": 86,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "fills_mouth"
+        },
+        {
+          "file": "fonte_06_04.glb",
+          "vertices": 1516,
+          "triangles": 776,
+          "surfaces": 2,
+          "source_objects": 7
+        }
+      ]
+    }
+  ]
+}

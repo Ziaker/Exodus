@@ -48,6 +48,52 @@ Para reabrir, testar e capturar, use `blender -b <Cofres_Encaixados.blend> --pyt
 
 O conjunto fechado mede 2,98 × 1,49 × 2,47 unidades e cabe na planta de 5 × 5 do Survival. O teste de interseção mede as folhas, e o passo do jogador por um portal instalado depende da posição e da altura livre no mapa. A folha interna fica pouco visível na câmera geral quando a externa está aberta. A captura aproximada mostra a abertura em duas posições. Senhas, preços e consumo de chaves permanecem pendentes. [Vistas e detalhe com o filtro](../../../../../captures/gilded_recursive_locks/cofres.png).
 
+### Fechaduras animadas no Godot
+
+As três modalidades e o cofre duplo têm cenas nativas com malhas, texturas e movimentos embutidos. O pacote todo pesa 2,26 MB.
+
+| Modelo | Vértices exportados | Dobradiças |
+|---|---:|---:|
+| [Chave dentária](fechaduras_exportadas/native/chave.scn) | 722 | 1 |
+| [Inscrição gravada](fechaduras_exportadas/native/inscricao.scn) | 1.654 | 1 |
+| [Pagamento](fechaduras_exportadas/native/pagamento.scn) | 576 | 1 |
+| [Cofres encaixados](fechaduras_exportadas/native/cofres_encaixados.scn) | 2.412 | 2 |
+
+As três portas reproduzem os 58 quadros dos estudos do Blender. Os cofres encaixados conservam os dois controles de abertura: a folha externa leva a estrutura interna e cada dobradiça tem sua própria faixa `abertura`. Para examinar uma posição do cofre no Godot, use a faixa da dobradiça correspondente entre 0 e 1. Esse intervalo representa a abertura do estudo. A definição de senhas, custos, consumo de chaves, colisões e localização das portas segue em aberto.
+
+Um projeto isolado do Godot 4.7.2 com Compatibility reabriu as quatro cenas e conferiu **192 poses** e **3.064 triângulos**. A comparação com o Blender em 12 poses mediu erro espacial máximo inferior a 0,000001 unidade. O teste também confirmou que a dobradiça interna acompanha o movimento da externa e que as duas conservam controles locais independentes. O auditor rejeitou uma alteração simulada na pose aberta da dobradiça interna. [Manifesto](fechaduras_exportadas/manifesto.json) · [Relatório](../../../../../captures/gilded_locks_native/report.json) · [Comparação com o Blender](../../../../../captures/gilded_locks_native/shape_check.log) · [Controle negativo](../../../../../captures/gilded_locks_native/negative.log).
+
+O vídeo mostra os modelos nativos com o filtro misto em uma cena de inspeção. A última tomada passa do cofre inteiro para o detalhe da folha interna. [Vídeo no Godot](../../../../../captures/gilded_locks_native/fechaduras_em_movimento.mp4) · [Quadros selecionados](../../../../../captures/gilded_locks_native/fechaduras_filtradas.png).
+
+Para reproduzir na base local `9560e7ba9e45093429d486953187f5f8b259075c`, use [pack_gilded_lock_models.gd](../../../../../tools/pack_gilded_lock_models.gd) como `pack.gd` em um projeto Godot vazio com Compatibility. Passe o caminho absoluto do manifesto. Para verificar a independência dos recursos, copie as quatro cenas para `res://native/` de um projeto separado e rode o segundo comando do Godot com uma cópia do manifesto.
+
+```powershell
+$d03Blender = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Locks = Join-Path $PWD 'captures/gilded_locks_native'
+& $d03Blender -b --factory-startup --python-exit-code 4 --python tools/export_gilded_lock_models.py -- --atlas-size 256 --output "$d03Locks/glb"
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Locks/godot_pack" --script res://pack.gd -- pack "$d03Locks/glb/manifesto.json"
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Locks/godot_verificar" --script res://pack.gd -- verify "$d03Locks/somente_manifesto/manifesto.json"
+```
+
+### Fechaduras e acessos laterais na planta
+
+A auditoria fechou cada uma das 59 passagens e cada um dos 1.711 pares na planta atual. Ela repetiu cada caso célula por célula e cruzou o resultado com o grafo das 50 salas. Uma passagem de um circuito lateral fechada deixa a outra entrada disponível. Dos 435 pares que preservam o eixo principal, 20 isolam uma sala lateral e 10 isolam as duas salas de um circuito. As 29 passagens do eixo ficam fora dessa condição. Em 19 delas, fechar a passagem impede chegar à arena. Nas outras 10, o desvio usa um circuito lateral. [Exemplo na Catedral](../../../../../captures/gilded_lock_access/circuito_catedral.png).
+
+O relatório lista, por par, as salas inalcançáveis enquanto as duas passagens estão fechadas. Pistas ou chaves necessárias para abrir essas passagens precisam ficar em salas acessíveis nesse estado. A posição e o modo de abertura das fechaduras continuam sujeitos à decisão autoral.
+
+As 200 sementes do teste de mapa produziram três arranjos de escadas. O ensaio repetiu os 465 cenários de fechamento lateral com cada arranjo, tratando as células das escadas como ocupadas. Os 1.395 cruzamentos preservaram o mesmo conjunto de salas alcançáveis. [Saída da amostragem das escadas](../../../../../captures/gilded_lock_access/escadas_godot.log).
+
+Na árvore de trabalho em `fa1d8aacdd272ffdbd57cf121d8d72881b483374`, o Godot mediu **1,00 × 1,45** de largura e altura no corte de cada corredor. Na reabertura do Blender, o cofre encaixado manteve **2,98 × 1,49 × 2,47** de largura, profundidade e altura, com 2.412 vértices exportados. O modelo completo ultrapassa o corredor no tamanho atual. [Log do Godot](../../../../../captures/gilded_lock_access/vãos_godot.log) · [Log do Blender](../../../../../captures/gilded_lock_access/cofres_blender.log).
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_vault_modules/profile/lock_access').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --path . --position -7000,-7000 --quit-after 600 --script res://tools/export_gilded_vault_grid.gd -- --grid-label=lock_access
+.\Godot_v4.7.2-stable_win64_console.exe --path . --position -7000,-7000 --quit-after 500 --script res://captures/gilded_lock_access/medir_escadas.gd
+python tools/audit_gilded_lock_access.py --grid captures/gilded_vault_modules/grid_lock_access.json --stairs captures/gilded_lock_access/escadas.json
+```
+
+[Relatório com todos os fechamentos](../../../../../captures/gilded_lock_access/acessos.json) · [Saída da auditoria](../../../../../captures/gilded_lock_access/auditoria.log).
+
 ## Midas na ponte e na fonte
 
 [Midas_Ponte_e_Fonte.blend](Midas_Ponte_e_Fonte.blend) contém os seis estágios de cada objeto, com as duas câmeras e a iluminação fixas dentro de cada estudo. Na ponte, a crosta invade o canal e se une numa faixa contínua entre as margens. Na fonte, o reservatório começa com uma boca aberta. Os jatos engrossam, a crosta ocupa a boca e o reservatório termina fundido ao contraforte. As mudanças estão na malha, nos veios de superfície e nas massas adicionadas. Os estados são experimentos de arte.
@@ -57,6 +103,28 @@ As duas pranchas de `captures/gilded_midas_landscape/` mostram os seis estágios
 Para reproduzir, execute `runpy.run_path(path)["build"]()` no Blender MCP com o caminho de `tools/model_gilded_midas_landscape.py`. Abra a biblioteca em `captures/gilded_midas_landscape/` e execute o mesmo script com `-- --render-study`. O filtro recebe as visões com `tools/filter_gilded_study_matrix.gd -- gilded_midas_landscape fonte_1_pov fonte_6_pov ponte_1_pov ponte_6_pov`. Rode `python tools/sheet_gilded_midas_landscape.py` para remontar as pranchas.
 
 Na base `f0d8bf051f9bd4bf3a9df99e371770c60a4a36c5`, o Blender reabriu o arquivo final com `-- --verify-study` e registrou `MIDAS LANDSCAPE VERIFIED 12 2524`. A contagem inclui cada cena inteira. O máximo ficou abaixo de 3.000. Foram conferidas 12 vistas comparáveis e quatro vistas de exploração filtradas. A verificação geométrica identifica a travessia contínua nos dois últimos estados, sem testar jogabilidade ou colisão.
+
+### Estados exportados para Godot
+
+Os modelos da [porta](midas_exportado/native/porta_01.scn), da [ponte](midas_exportado/native/ponte_01.scn) e da [fonte](midas_exportado/native/fonte_01.scn) têm seis cenas nativas cada, com a mesma origem dentro de cada família. O pacote contém os objetos da transformação. A base neutra, as ruínas de enquadramento, as câmeras e as luzes do estúdio permanecem nos arquivos Blender. Cada estado é carregável sozinho, com cor e relevo embutidos.
+
+São **46 peças em 18 cenas**, com máximo de **2.996 vértices por peça**, incluindo emendas e normais. A folha da porta, a faixa solidificada que une as margens e a obstrução mineral da boca da fonte mantêm a marcação dos modelos. As duas últimas marcas só aparecem nos estados 05 e 06 dos respectivos objetos. O auditor mede a extensão da travessia entre as margens. O acionamento e a colisão continuam sujeitos à definição das interações.
+
+A comparação dos estados inicial e final de cada objeto usou a mesma câmera e iluminação do Blender. Os atlas de 256 × 256 suavizam o grão mais fino, sobretudo na ponte e na fonte. Com eles, as 18 cenas nativas somam 11,01 MB, ante 37,60 MB na versão de 512 × 512. [Prancha com o filtro do jogo](../../../../../captures/gilded_midas_native/midas_estados_filtrados.png) · [Comparação das resoluções](../../../../../captures/gilded_midas_native/comparacao_textura.json).
+
+Na base local `9560e7ba9e45093429d486953187f5f8b259075c`, a comparação Blender–GLB verificou as posições dos vértices e a contagem dos 39.726 triângulos nos 18 estados. Um projeto separado do Godot 4.7.2 em Compatibility reabriu as 18 cenas e registrou todos os triângulos no renderizador, com os GLBs ausentes do projeto e da pasta de manifestos usada no teste. Um controle que retirou a marca da primeira travessia completa foi rejeitado com código 1. [Comparação Blender–GLB](../../../../../captures/gilded_midas_native/shape_check.log) · [Verificação no Godot](../../../../../captures/gilded_midas_native/report256.json) · [Controle da travessia](../../../../../captures/gilded_midas_native/negative.log).
+
+Para reproduzir, execute o Blender para cada família. Em um projeto vazio com Compatibility, use [pack_gilded_midas_models.gd](../../../../../tools/pack_gilded_midas_models.gd) como `pack.gd`. A linha do Godot recebe um diretório absoluto com os GLBs e seus manifestos e grava as cenas em `res://native/`.
+
+```powershell
+$d03Blender = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Midas = Join-Path $PWD 'captures/gilded_midas_native'
+foreach ($d03Family in 'porta','ponte','fonte') {
+    & $d03Blender -b --factory-startup --python-exit-code 4 --python tools/export_gilded_midas_models.py -- --family $d03Family --atlas-size 256 --output "$d03Midas/glb256"
+}
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Midas/godot_pack256" --script res://pack.gd -- pack "$d03Midas/glb256"
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Midas/godot_verify256" --script res://pack.gd -- verify "$d03Midas/somente_manifestos"
+```
 
 ## Midas nas figuras e nos cartões
 
@@ -77,18 +145,47 @@ Ambas as possibilidades deixam em aberto a origem, o limite, o efeito de cada ac
 
 Capturas locais em `captures/gilded_midas_characters/`. A prancha `comparacao.png` reúne os quatro momentos da figura e os três layouts. O vídeo `midas_em_movimento.mp4` mostra a progressão contínua no Survival. O launcher usa o perfil de teste `captures/gilded_midas_characters/profile`.
 
+## Prévia da arena da Mandíbula
+
+[Arena_da_Mandibula.blend](Arena_da_Mandibula.blend) reaproveita os 243 objetos da maquete D, com as massas suspensas, anéis, canais e dentes em forma de cofre. A câmera mantém o campo vertical do estudo e adota a proporção do HUD. O deslocamento vertical da câmera alinha a última laje da passarela à linha dos pés das figuras. A altura e o tamanho das silhuetas vêm das caixas do HUD.
+
+O seletor de cenas alterna entre o ambiente e a composição com figuras 2D. As figuras usam a formação de referência registrada na auditoria econômica do Survival, com Lakshmi, Orobas e Vritra. A escolha do palco para o encontro de Ophaniel continua em revisão. [Ambiente](../../../../../captures/gilded_battle_stage/ambiente.png) · [Composição com figuras](../../../../../captures/gilded_battle_stage/figuras.png).
+
+No Blender 5.2.2, sobre a árvore de trabalho em `9560e7ba9e45093429d486953187f5f8b259075c`, a reabertura encontrou duas cenas e três silhuetas incorporadas. O verificador confirmou a linha comum dos pés, a posição dentro da câmera e o espaço entre as silhuetas. Os dois quadros de 816 × 624 saíram do Blender. [Log da reabertura e dos renders](../../../../../captures/gilded_battle_stage/verify_render.log).
+
+```powershell
+$d03Blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Art='assets/generated/ambiente-e-interacoes/the_gilded_maw'
+$d03Arena="$d03Art/interacoes_estudo/Arena_da_Mandibula.blend"
+& $d03Blender -b --factory-startup "$d03Art/malhas_3000/The_Gilded_Maw_3000.blend" --python-exit-code 4 --python tools/model_gilded_battle_stage.py -- --output $d03Arena
+& $d03Blender -b --factory-startup $d03Arena --python-exit-code 4 --python tools/model_gilded_battle_stage.py -- --verify
+```
+
+### Exportação da arena
+
+A [cena nativa do Godot](arena_exportada/Mandibula.scn) reúne quatro módulos do ambiente, com 528, 2.163, 2.650 e 2.456 vértices exportados. As contagens incluem as separações de normais e UVs. A arena inteira tem 7.797 vértices, 4.736 triângulos e 16 superfícies com texturas. Os quatro GLBs estão descritos no [manifesto](arena_exportada/manifest.json). O [enquadramento](arena_exportada/enquadramento.json) registra a câmera e as luzes do modelo de origem.
+
+As texturas de cor e relevo têm 512 × 512 por superfície. A reimportação com a mesma câmera e iluminação do Blender preservou a composição, com grão mais suave no piso. Os quatro GLBs somam 2,96 MB e a cena nativa pesa 3,04 MB. [Quadro reimportado no Blender](../../../../../captures/gilded_battle_stage/export/reimportada_512.png).
+
+O Godot 4.7.2 reabriu a cena em um projeto isolado, sem os GLBs de origem, e desenhou os 4.736 triângulos em 16 chamadas. Esse pacote contém a geometria e os materiais. O teste usou a câmera do enquadramento e a instalação do palco no Survival segue em revisão. [Log do empacotamento](../../../../../captures/gilded_battle_stage/export/godot_512.log) · [Log da renderização](../../../../../captures/gilded_battle_stage/export/godot_reopen.log).
+
+```powershell
+& $d03Blender -b --factory-startup $d03Arena --python-exit-code 4 --python tools/export_gilded_battle_stage.py -- --output "$d03Art/interacoes_estudo/arena_exportada"
+```
+
 ## Auditoria de entrega do prompt mestre
 
 | Seções | Evidência atual | O que falta verificar ou entregar |
 |---|---|---|
 | 1–11 · Direção, ferramentas e referências | Blender 5.2.2 conectado por MCP. A [ficha principal](../LEIA-ME.md) cataloga direção e referências. As fichas de ferragens e minerais abaixo registram aplicação e limites de cada peça. | Verificar a leitura dos mecanismos à distância da câmera do jogo antes de aprovar uma revisão das malhas. |
 | 12–13, 27, 29 · Operadores e materiais | Geradores reproduzíveis, geometrias de Midas, [gravador da Catedral](#gravador-da-catedral), [cofres encaixados](#cofres-encaixados-da-catedral), [abóbadas modulares](../CATALOGO_TECNICO.md#abóbadas-modulares-na-escala-do-survival), [monólitos da Cunhagem](../CATALOGO_TECNICO.md#monólitos-da-casa-da-cunhagem), [dentição da Mandíbula](../CATALOGO_TECNICO.md#dentição-da-mandíbula), [compressão do tesouro](../CATALOGO_TECNICO.md#compressão-do-tesouro) e [biblioteca Blender de materiais](../materiais/LEIA-ME.md) com dez amostras e os materiais de origem. | Conferir os parâmetros dos demais operadores. As placas de teste aguardam a definição das senhas. |
-| 12.3, 14 zona II · Fluxo invertido | [Fontes de Midas em movimento](../CATALOGO_TECNICO.md#fontes-de-midas-em-movimento) nas dez salas do Survival. As moedas sobem das bacias aos reservatórios invertidos e os reflexos percorrem os jatos. | Implementar e verificar os demais modos e parâmetros do operador de fluido monetário. |
-| 14, 26 · Cinco zonas e percurso | Planta autoral D-212 a D-215 e [atlas dos 50 centros com teto](../CATALOGO_TECNICO.md#tetos-aberturas-e-focos-dourados) nas quatro direções, além dos dois mirantes. | Aprovação visual do autor. A repetição dos modelos aproxima a leitura de salas principais e laterais, como `V-P3` e `V-L3` voltadas a leste. |
-| 15–16, 20–22 · Interações e VFX | Seis estados de porta, ponte e fonte, três fechaduras com os dois estados de abertura, prévia de Midas no HUD e [elenco e eventos levantados no Godot](ELENCO_E_EVENTOS.md). | Validar o visual com o autor e fechar as regras de Midas, dos papéis e das fechaduras antes de integração. |
-| 17–19, 32 · Economia | A auditoria reproduziu roubo, recuperação, absorção, fuga, Continue e recarga de baú mímico no controlador real. A recarga após roubo preservou o débito e perdeu a quantia recuperável. | Fechar a regra de recuperação após interrupção e fuga do grupo. Medir o saldo ao longo de uma run e testar o resultado de uma eliminação simultânea com dois ladrões naturais caso essa formação seja adotada. |
-| 23–25, 28 · Apresentação | Quatro maquetes, filtros experimentais e as oito vistas por estudo da matriz do §28, catalogados na ficha principal. As quatro primeiras pessoas da matriz usam o filtro misto do Godot. | Aprovação visual do autor e avaliação das opções de apresentação em movimento. |
-| 30–36 · Integração e entrega | Fontes, planta, 18 GLBs e cenas nativas conferidos no [catálogo técnico](../CATALOGO_TECNICO.md). Sete poses e uma sequência real de passos e giros medidos no Godot, com comparação MultiMesh. | Verificar o carregamento a frio e o desempenho com patrulhas em outra GPU, confirmar o restante das regressões e obter aprovação visual. Ophaniel segue planejado. |
+| 12.3, 14 zona II · Fluido monetário | [Fontes de Midas em movimento](../CATALOGO_TECNICO.md#fontes-de-midas-em-movimento) nas dez salas do Survival. [Nove formas com 12 controles](../oceano_estudo/LEIA-ME.md#fluido-monetário) no Blender e [nove cenas animadas](../oceano_estudo/LEIA-ME.md#cenas-animadas-no-godot) verificadas no Godot. | Aprovação visual, verificação da iluminação no mapa e encaixe das peças novas nas salas e nos circuitos do Survival. |
+| 14, 26 · Cinco zonas e percurso | Planta autoral D-212 a D-215, [atlas dos 50 centros com teto](../CATALOGO_TECNICO.md#tetos-aberturas-e-focos-dourados) e [auditoria da travessia exportada](../CATALOGO_TECNICO.md#travessia-do-cenário-exportado) com 59 passagens, dez retornos e dois mirantes. | Aprovação visual do autor. A repetição dos modelos aproxima a leitura de salas principais e laterais, como `V-P3` e `V-L3` voltadas a leste. |
+| 15–16, 20–22 · Interações e VFX | [Seis estados nativos de cada objeto de Midas](#estados-exportados-para-godot), [três fechaduras e um cofre duplo animados](#fechaduras-animadas-no-godot), prévia de Midas no HUD e [elenco e eventos levantados no Godot](ELENCO_E_EVENTOS.md). | Validar o visual com o autor e fechar as regras de Midas, dos papéis e das fechaduras antes de integração. |
+| 17–19, 32 · Economia | A [auditoria da D-238](#recarga-e-reencontro-na-d-238) confirmou a recuperação do roubo no reencontro. A [curva de saldo](#curva-de-saldo-até-a-boca-dourada) mediu recompensas em 16 sementes por percurso. | Definir a regra da fuga voluntária do grupo e testar a eliminação simultânea de dois ladrões naturais caso essa formação seja adotada. |
+| 23–24, 28 · Apresentação | Quatro maquetes, filtros experimentais e as oito vistas por estudo da matriz do §28, catalogados na ficha principal. As quatro primeiras pessoas da matriz usam o filtro misto do Godot. Os [reflexos dourados nas Fontes](../CATALOGO_TECNICO.md#reflexos-nos-focos-dourados) modulam os 20 focos das bacias em duas fases. | Aprovação visual do autor e avaliação dos reflexos nas outras zonas. |
+| 25 · Som | [Direção sonora conceitual](../LEIA-ME.md#direção-sonora-conceitual) com as fontes do pedido mestre e os estudos que dão referência a cada uma. | Produção de áudio condicionada à autorização específica prevista no §25. |
+| 30–36 · Integração e entrega | Fontes, planta, 18 GLBs e cenas nativas conferidos no [catálogo técnico](../CATALOGO_TECNICO.md). Sete poses e uma sequência real de passos e giros medidos no Godot, com comparação MultiMesh. O [carregamento isolado](../CATALOGO_TECNICO.md#carregamento-isolado-dos-modelos) abriu os 18 modelos em cinco processos novos. | Medir a primeira abertura no jogo e o desempenho com patrulhas em outra GPU, confirmar o restante das regressões e obter aprovação visual. Ophaniel segue planejado. |
 
 Referências complementares verificadas para a revisão de volumes:
 
@@ -140,4 +237,39 @@ Na main atualizada para `5af701c0dba3156f256c31fac130f436d631d8e0`, com `0 0` fr
 | Interrupção após roubo | Antes de fechar a cena, o slot já continha saldo 90 e a batalha tinha 10 recuperáveis. A recarga manteve 90, mas a nova batalha teve zero recuperável. Vencer não gerou nenhum registro de recuperação. |
 | Mímicos | Em 8.192 seeds por condição, o estrato 3 autoral deu 2.045 resultados positivos (24,96%). O estrato 3 legado deu 2.867 (35,00%) e o estrato 2 autoral deu 2.882 (35,18%). O baú real `s3_c01` da seed 0 manteve a identidade do mímico na primeira recarga. Depois da vitória e de outra recarga, o baú permaneceu aberto uma única vez e interagir novamente manteve o saldo em 259. |
 
-A origem da perda é a gravação imediata do saldo em `SurvivalState.patch` combinada com `_gilded_stolen` em memória no controlador de batalha. A recuperação acontece ao processar a vitória e depende desse registro. A correção precisa definir se uma saída de processo conserva o saque com o mesmo ladrão ou reverte o roubo junto com o restante da luta. A fuga voluntária do grupo também precisa de uma definição própria. Essas opções ainda aguardam decisão.
+A origem da perda observada era a gravação imediata do saldo em `SurvivalState.patch` combinada com `_gilded_stolen` em memória no controlador de batalha. A D-238 confirmou que o ladrão que ainda estava em combate conserva o dinheiro roubado ao recarregar o save. O encontro original mantém a formação e a vitória recupera o valor associado a cada ladrão derrotado. A fuga voluntária do grupo segue como questão de design separada.
+
+### Recarga e reencontro na D-238
+
+O Godot 4.7.2 registrou `GILDED ECONOMY AUDIT checks=51 failures=0` com renderização gráfica e perfil de save isolado. Na reprodução, o saldo carregou em 90 Macca, a patrulha original apareceu no mapa e o reencontro manteve os 10 Macca com o ladrão. A vitória registrou uma recuperação e o saldo terminou em 240, composto pelos 100 iniciais e pelos 140 de recompensa normal. Outra patrulha da mesma espécie ficou sem o registro do roubo. Um ladrão que já tinha fugido continuou ausente do combate após recarregar. O teste também cobriu a identidade da onda por sala de desafio, o reencontro de uma emboscada interrompida e a leitura de um save sem os campos da D-238.
+
+O ensaio rodou na árvore de trabalho da `main` em `fa1d8aacdd272ffdbd57cf121d8d72881b483374` com a correção local. Os cinco commits exclusivos de `origin/main` afetavam apenas `docs/`. [Log completo](../../../../../captures/gilded_economy_audit/graphical_current.log).
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_economy_audit/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --path . --position -7000,-7000 --fixed-fps 60 --quit-after 2400 --script res://tools/audit_gilded_maw_economy.gd
+```
+
+No mesmo modo e em perfil separado, `verify_d170_saves.gd` concluiu 63 verificações com zero falhas, `verify_survival_gilded_maw.gd` confirmou 50 salas e 1.585 células alcançáveis e `verify_survival_gilded_maw_world.gd` confirmou 50 salas cobertas e 100 focos dourados. Os três encerraram com código 0.
+
+A regressão geral `verify_survival_fortune.gd` concluiu 237.504 verificações e zero falhas de regra. Ao encerrar, o Compatibility registrou 16 avisos de texturas ainda alocadas. A reprodução isolada abriu e fechou três lutas até a fase de planejamento por estrato. A Necrópole reproduziu quatro avisos e a Boca Dourada encerrou sem avisos. [Regressão geral](../../../../../captures/gilded_economy_audit/graphical_verify_survival_fortune.log) · [Necrópole](../../../../../captures/gilded_economy_audit/fortune_stage_plan_1.log) · [Boca Dourada](../../../../../captures/gilded_economy_audit/fortune_stage_plan_3.log).
+
+### Curva de saldo até a Boca Dourada
+
+Foram simuladas 16 sementes nos dois percursos, com saldo inicial de 40 Macca e vitórias resolvidas pelo controlador real. O percurso com patrulhas acionou dois intervalos de surgimento em cada estrato e venceu as quatro patrulhas geradas. O ensaio mediu recompensas disponíveis em condições controladas, com vitórias forçadas e sem incorporar gastos, saques de baú, uso de relíquias de ganho ou escolhas da escada.
+
+| Percurso | Saldo ao entrar na Boca Dourada | Faixa de Greed na entrada | Saldo ao vencer o guardião do terceiro estrato |
+|---|---:|---:|---:|
+| Guardiões | 310 (295–360) | 20% em 16/16 sementes | 550 (520–650) |
+| Guardiões e quatro patrulhas por estrato | 800 (645–995) | 30% em 16/16 sementes | 1.437,5 (1.170–1.670) |
+
+Os saldos são medianas, com mínimos e máximos entre parênteses. Na Boca Dourada, cada vitória de patrulha rendeu em média 114,30 Macca. Foram registrados 42 roubos de 40 Macca, todos recuperados nas vitórias desse ensaio. Deduzir uma relíquia de 117 e uma cura de 45 das amostras de entrada levaria todas as 16 runs de guardiões à faixa de 10% e deixaria 15 das 16 runs com patrulhas na faixa de 30%.
+
+Em uma amostra independente dos 16 mapas da Boca Dourada, 33 dos 144 baús comuns eram mímicos. O saque comum sem mímico teve mediana de 42 Macca. A mediana dos 32 baús raros foi 69, e a parte do saque de mímico atribuída ao baú teve mediana de 66, além da recompensa de batalha.
+
+O ensaio de saldo iniciou na revisão `60e767539a20205ee84c74376175aac9b7dd79e1` e produziu `MACCA CURVE | 32 runs, 96 stratum snapshots, 0 failures`. A evidência bruta está em `captures/gilded_macca_curve/curve.log`, `measurements.json` e `chests.json`. Para repetir o ensaio em perfil isolado, use `tools/audit_gilded_macca_curve.gd`.
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_macca_curve/profile').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --fixed-fps 60 -s res://tools/audit_gilded_macca_curve.gd
+```

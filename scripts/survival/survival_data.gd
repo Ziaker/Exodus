@@ -1082,6 +1082,20 @@ static func follow_hero(stats: UnitStats, hero_sp: int, par_sp: int) -> void:
 	match_sp(stats, maxi(own / 2, own + hero_sp - par_sp))
 
 
+## Criador 2026-12-03: contra o Anpu, os inimigos do 1º estrato eram fracos demais; o SP deles sobe para um valor
+## entre 75 e 105 (sorteado por inimigo, determinístico pela semente da run). É um piso: nunca reduz quem já passa.
+const ANPU_S1_SP_MIN := 75
+const ANPU_S1_SP_MAX := 105
+
+
+static func anpu_stratum1_floor(stats: UnitStats, run_seed: int, instance_id: String, slot: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (absi(run_seed) * 1543 + absi(instance_id.hash()) * 71 + slot * 104729 + 17) % 2147483647
+	var floor_sp := rng.randi_range(ANPU_S1_SP_MIN, ANPU_S1_SP_MAX)
+	if stats.sp_value() < floor_sp:
+		match_sp(stats, floor_sp)
+
+
 ## O SP do principal que um inimigo comum "enxerga" (o argumento de `follow_hero`). D-208 (criador
 ## 2026-11-30): na run do Anpu só conta o que ele cresceu desde o início; na do Fallen, o SP dele (D-101).
 static func foe_reference_sp(hero_sp: int, par_sp: int) -> int:

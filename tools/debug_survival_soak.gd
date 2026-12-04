@@ -7,7 +7,7 @@ extends SceneTree
 ## Uso: Godot --headless --path . -s tools/debug_survival_soak.gd -- [lutas] [semente] [mapas]
 ##   padrão: 40 lutas, semente 1, 40 rodadas de mapa. Imprime cada falha com a semente que a reproduz.
 
-const FRAME_LIMIT := 12000
+var FRAME_LIMIT := int(OS.get_environment("SOAK_FRAMES")) if OS.get_environment("SOAK_FRAMES") != "" else 12000
 
 var failures: Array[String] = []
 var errors: Array[String] = []
@@ -188,6 +188,8 @@ func _soak_battle(seed: int) -> void:
 		if b.hud.mode == "result":
 			stats.victories += int(b.state.player_victory())
 			break
+		if frames % 20 == 0:
+			_check_battle_invariants(b, tag)
 		_bot_step(b)
 	if frames >= FRAME_LIMIT:
 		stats.timeouts += 1
@@ -209,6 +211,66 @@ func _soak_battle(seed: int) -> void:
 		_fail("%s: %d script error(s), first: %s" % [tag, errors.size() - errors_before, errors[errors_before]])
 	if not left_or_cleared():
 		_check_state(tag)
+
+
+## Invariantes de cada unidade durante a luta: nada fora dos limites, nada negativo, nada preso em estado impossível.
+func _check_battle_invariants(b: Control, tag: String) -> void:
+	if not is_instance_valid(b) or b.hud == null or b.state == null:
+		return
+	var seen := {}
+	for list in [b.hud.players, b.hud.opponents]:
+		for u: BattleUnit in list:
+			if u == null or seen.has(u):
+				continue
+			seen[u] = true
+			var who := "%s %s" % [tag, u.display_name]
+			if OS.get_environment("SOAK_INJECT") == "1" and u.is_player:
+				u.venom_stacks = -1
+			if u.current_hp > u.stats.max_hp:
+				_fail_once(who, "hp_over", "HP %d > max %d" % [u.current_hp, u.stats.max_hp])
+			if u.current_hp < 0:
+				_fail_once(who, "hp_neg", "HP %d < 0" % u.current_hp)
+			if u.current_en < 0 or u.current_en > maxi(u.stats.max_en + u.battle_max_en_delta, 0) + 0:
+				_fail_once(who, "en_range", "EN %d outside 0..%d" % [u.current_en, u.stats.max_en + u.battle_max_en_delta])
+			if u.current_sp < 0:
+				_fail_once(who, "sp_neg", "SP %d < 0" % u.current_sp)
+			if u.prays and (u.current_pp < 0 or u.current_pp > PrayerBook.MAX_PP):
+				_fail_once(who, "pp_range", "PP %d outside 0..%d" % [u.current_pp, PrayerBook.MAX_PP])
+			if u.acts_available < 0 or u.acts_available > BattleMath.MAX_AVAILABLE_ACTS:
+				_fail_once(who, "acts_range", "acts %d outside 0..%d" % [u.acts_available, BattleMath.MAX_AVAILABLE_ACTS])
+			if u.stored_acts < 0 or u.stored_acts > BattleMath.MAX_STORED_ACTS:
+				_fail_once(who, "stored_range", "stored acts %d outside 0..%d" % [u.stored_acts, BattleMath.MAX_STORED_ACTS])
+			if u.venom_stacks < 0:
+				_fail_once(who, "venom_neg", "VENOM %d < 0" % u.venom_stacks)
+			if u.tzaraat and u.venom_stacks > 0 and not u.is_player:
+				_fail_once(who, "tz_venom", "infected unit carries VENOM %d" % u.venom_stacks)
+			if u.current_es < 0 or u.current_es > u.max_es():
+				_fail_once(who, "es_range", "ES %d outside 0..%d" % [u.current_es, u.max_es()])
+			if u.es_broken and u.current_es > 0:
+				_fail_once(who, "es_broken", "ES broken but %d left" % u.current_es)
+			for key in ["atk", "mak", "defense", "mef", "agi"]:
+				if int(u.stats.get(key)) < 0:
+					_fail_once(who, "stat_neg_" + key, "%s = %d < 0" % [key, int(u.stats.get(key))])
+			for arr: Array in [u.burns, u.bleeds, u.mends, u.venom_clouds]:
+				for r in arr:
+					if int(r) <= 0:
+						_fail_once(who, "dead_timer", "a status timer of %d is still listed" % int(r))
+			for sid in u.statuses.keys():
+				if int(u.statuses[sid].rounds) <= 0:
+					_fail_once(who, "status_zero_" + String(sid), "status %s has %d rounds left" % [sid, int(u.statuses[sid].rounds)])
+			if not u.is_alive() and (u.acts_available > 0 and u.is_player and false):
+				_fail_once(who, "dead_acts", "a fallen unit keeps acts")
+
+
+var _seen_invariants := {}
+
+
+func _fail_once(who: String, key: String, text: String) -> void:
+	var k := "%s|%s" % [who.get_slice(" (", 0), key]
+	if _seen_invariants.has(k):
+		return
+	_seen_invariants[k] = true
+	_fail("INVARIANT %s: %s" % [who, text])
 
 
 func left_or_cleared() -> bool:

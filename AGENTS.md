@@ -22,6 +22,9 @@ o autor decidir explicitamente.
    no mínimo: **correção, fidelidade ao design, bugs, omissões, regressões e riscos**, com
    **pelo menos um problema concreto** por implementação. Recomendações e melhorias são
    apresentadas ao autor; nenhuma se torna regra sem decisão explícita dele.
+   **Atualização D-236 (2026-12-03):** é proibido entregar com problema conhecido. A lista de
+   "problemas encontrados" não existe mais: o agente corrige tudo antes de entregar; o que
+   depender do autor vira pergunta. Prevalece sobre o "pelo menos um problema concreto" acima.
 5. **Evidência anexada, não auto-declarada.** Toda alegação de verificação traz o comando
    executado, o resultado real e `git diff --stat` (ou `git status --short`); quando já
    houver commit, incluir também `git rev-parse HEAD`. "Auditei" sem evidência não conta
@@ -64,6 +67,12 @@ o autor decidir explicitamente.
 
 14. **Versão do jogo (D-228).** Toda atualização do jogo incrementa `GameVersion.BUILD` em
     `scripts/core/game_version.gd` em +1 (exibida no topo da tela principal; começou em .0008).
+
+15. **Decisão visual exige referência visual (D-239).** Toda pergunta ao criador sobre algo
+    visual (aparência, layout, posição, tamanho, texto na tela, efeito, sobreposição, cor,
+    movimento) só pode ser feita depois de anexar imagens lado a lado de **cada opção**
+    (captura real ou mock fiel, rotuladas A/B/C, mesmo enquadramento e escala). Proibido
+    perguntar só em texto ou com medidas (px, limites, nomes de função) no lugar da imagem.
 
 ## Evidência mínima por tipo de trabalho
 

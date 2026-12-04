@@ -51,7 +51,8 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	# Teste do teto de 5 minutos: multiplicador global de todo dano (1,0 = jogo normal). Só o laboratório o liga.
-	BattleUnit.damage_multiplier = float(OS.get_environment("AI_LAB_DAMAGE_MULT")) if OS.get_environment("AI_LAB_DAMAGE_MULT") != "" else 1.0
+	if OS.get_environment("AI_LAB_DAMAGE_MULT") != "":
+		BattleUnit.damage_multiplier = float(OS.get_environment("AI_LAB_DAMAGE_MULT"))  # experimento; sem a variável vale o padrão do jogo
 	var battles := int(args[0]) if args.size() > 0 else 30
 	var seed := int(args[1]) if args.size() > 1 else 1
 	bot = String(args[2]).to_upper() if args.size() > 2 else "BALANCED"

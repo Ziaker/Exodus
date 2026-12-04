@@ -9,7 +9,6 @@ const STARTING_MACCA := 100
 
 var checks := 0
 var failures := 0
-var gaps := 0
 
 
 func _initialize() -> void:
@@ -172,6 +171,8 @@ func _escape_cases(fixture: Dictionary) -> void:
 		% [_balance(), uncleared, _held(battle, thief)])
 	await _close(battle)
 	battle = await _open()
+	_check(_held(battle, battle.hud.opponents[0]) == 0 and _balance() == 90,
+		"party flee retains its existing behavior when the encounter is reopened")
 	print("PARTY_REENCOUNTER balance=%d recoverable=%d" % [_balance(), _held(battle, battle.hud.opponents[0])])
 	await _close(battle)
 
@@ -194,10 +195,37 @@ func _continue_case(fixture: Dictionary) -> void:
 	await _close(battle)
 
 
+func _save_before_theft_tracking() -> void:
+	SurvivalState.reset(true)
+	var save := SurvivalState.patch({"macca": STARTING_MACCA})
+	save.erase("gilded_theft")
+	save.erase("encounter_trap")
+	SurvivalState.save_to_file()
+	Engine.remove_meta(SurvivalState.META_KEY)
+	_check(SurvivalState.load_from_file(), "a save from before theft tracking can still be loaded")
+	var loaded := SurvivalState.data()
+	_check(int(loaded.macca) == STARTING_MACCA and loaded.gilded_theft.is_empty()
+		and String(loaded.encounter_trap).is_empty(), "legacy saves retain their balance and start with no theft record")
+
+
 func _interrupt_and_load(fixture: Dictionary) -> void:
+	var baseline := await _open(fixture)
+	_kill_remaining(baseline)
+	baseline._show_result()
+	var expected_balance := _balance()
+	await _close(baseline)
 	var battle := await _open(fixture)
+	var saved_encounter := String(fixture.encounter_instance)
+	var patrol_cell: Vector2i = MAP.entrance() + Vector2i.DOWN
+	SurvivalState.patch({
+		"spawned": [{"id": saved_encounter, "species": String(fixture.encounter_id),
+			"cell": [patrol_cell.x, patrol_cell.y]}],
+	})
+	var original_formation: Array[String] = battle.encounter_ids.duplicate()
 	var thief: BattleUnit = battle.hud.opponents[0]
 	battle._gilded_thief_after_turn(thief)
+	# Uma vitória em outro encontro pode alterar as escoltas normalmente sorteadas.
+	SurvivalState.patch({"defeated": [original_formation[1]]})
 	var held := _held(battle, thief)
 	var slot := SurvivalState.slot()
 	var persisted := SurvivalState.read_slot(slot)
@@ -206,18 +234,122 @@ func _interrupt_and_load(fixture: Dictionary) -> void:
 	await _close(battle)
 	Engine.remove_meta(SurvivalState.META_KEY)
 	_check(SurvivalState.load_from_file(), "the interrupted run can be reloaded from its slot")
+	SurvivalState.patch({"encounter_instance": String(fixture.encounter_instance) + "@unrelated"})
+	var other := await _open()
+	_check(other._gilded_stolen.is_empty() and _balance() == 90,
+		"another instance of the same species has no claim and does not pay on entry")
+	await _close(other)
+	var world := await _world()
+	var patrol: Dictionary = world._enemy_by_id(saved_encounter)
+	_check(not patrol.is_empty(), "the original patrol is present on the map after loading")
+	world._begin_battle(patrol)
+	await _close(world)
 	battle = await _open()
 	var after := _held(battle, battle.hud.opponents[0])
 	var after_balance := _balance()
+	_check(after_balance == 90 and after == 10 and battle.encounter_ids == original_formation,
+		"the original thief holds the exact debit on reentry without refunding at load")
 	_kill_remaining(battle)
 	battle._show_result()
 	var recovered_events := _inspect_logs(battle, "Recovered ")
-	print("THEFT_RELOAD before_balance=%d before_recoverable=%d loaded_balance=%d loaded_recoverable=%d recovery_events=%d"
-		% [int(persisted.macca), held, after_balance, after, recovered_events])
-	if after_balance == 90 and after == 0 and recovered_events == 0:
-		gaps += 1
-		print("AUDIT_GAP save keeps a debit whose thief and recovery balance are lost on reload")
+	_check(_balance() == expected_balance and recovered_events == 1,
+		"defeating the original thief pays the full debit once, alongside the ordinary reward")
+	persisted = SurvivalState.read_slot(slot)
+	_check(int(persisted.get("macca", -1)) == expected_balance
+		and (persisted.get("gilded_theft", {}) as Dictionary).is_empty(),
+		"the payout and removal of the claim are both persisted")
+	print("THEFT_RELOAD before_recoverable=%d loaded_balance=%d loaded_recoverable=%d recovery_events=%d final_balance=%d"
+		% [held, after_balance, after, recovered_events, _balance()])
 	await _close(battle)
+
+
+func _escaped_before_reload(fixture: Dictionary) -> void:
+	var battle := await _open(fixture)
+	var thief: BattleUnit = battle.hud.opponents[0]
+	for _turn in RULES.THIEF_ESCAPE_TURN:
+		battle._gilded_thief_after_turn(thief)
+	_check(thief.fled and _balance() == 72, "the active thief escaped before the interruption")
+	await _close(battle)
+	Engine.remove_meta(SurvivalState.META_KEY)
+	_check(SurvivalState.load_from_file(), "the run reloads with the original foe marked as escaped")
+	battle = await _open()
+	thief = battle.hud.opponents[0]
+	_check(thief.fled and not thief.is_alive() and _held(battle, thief) == 0 and _balance() == 72,
+		"an escaped thief cannot be fought again or repay the stolen amount")
+	_kill_remaining(battle)
+	battle._show_result()
+	_check(_inspect_logs(battle, "Recovered ") == 0, "finishing that encounter never refunds an escaped thief")
+	await _close(battle)
+
+
+func _challenge_identity(fixture: Dictionary) -> void:
+	var species := String(fixture.encounter_id)
+	var waves := [species, species]
+	var instance_id := "%s@challenge0" % species
+	var encounter := fixture.merged({
+		"encounter_instance": instance_id, "challenge": {"id": "audit_challenge_a", "wave": 0, "waves": waves},
+	}, true)
+	var battle := await _open(encounter)
+	battle._gilded_thief_after_turn(battle.hud.opponents[0])
+	await _close(battle)
+	var world := await _world()
+	_check((SurvivalState.data().challenge as Dictionary).is_empty(),
+		"returning to the map still resets the interrupted challenge sequence")
+	await _close(world)
+	SurvivalState.patch({"challenge": {"id": "audit_challenge_b", "wave": 0, "waves": waves}})
+	battle = await _open()
+	_check(battle._gilded_stolen.is_empty(), "the same wave in a different room cannot pay the claim")
+	await _close(battle)
+	SurvivalState.patch({"challenge": encounter.challenge})
+	battle = await _open()
+	_check(_held(battle, battle.hud.opponents[0]) == 10,
+		"the same room and wave restore the original theft")
+	await _close(battle)
+
+
+func _ambush_on(cell: Vector2i, trap_id: String) -> Control:
+	var world := await _world()
+	world.cell = cell
+	world.traps = [{"id": trap_id, "cell": cell, "trap": "ambush"}]
+	return world
+
+
+func _ambush_reencounter() -> void:
+	const TRAP_ID := "audit_trap"
+	var seed := 1
+	while seed < 128:
+		var instance_id := SurvivalFortune.stratum_foe(seed, 3, TRAP_ID) + "@trap"
+		if not SurvivalFortune.is_treasure(seed, instance_id) and RULES.role(seed, instance_id, 0) == &"thief":
+			break
+		seed += 1
+	_check(seed < 128, "a deterministic ambush fixture has an eligible thief")
+	if seed == 128:
+		return
+	var at := MAP.entrance()
+	SurvivalState.reset(true)
+	SurvivalState.patch({"stratum": 3, "seed": seed, "macca": STARTING_MACCA, "cell": [at.x, at.y]})
+	var world := await _ambush_on(at, TRAP_ID)
+	_check(world._spring_trap(), "the original ambush begins from the map")
+	await _close(world)
+	var battle := await _open()
+	var thief: BattleUnit = battle.hud.opponents[0]
+	_check(battle._gilded_roles.get(thief.id) == &"thief", "the original ambush spawned the actual thief")
+	battle._gilded_thief_after_turn(thief)
+	await _close(battle)
+	Engine.remove_meta(SurvivalState.META_KEY)
+	_check(SurvivalState.load_from_file() and _balance() == 90, "the interrupted ambush keeps the debit")
+	world = await _ambush_on(at, TRAP_ID)
+	_check(world._spring_trap(), "the interrupted ambush offers its original encounter again")
+	await _close(world)
+	battle = await _open()
+	_check(_held(battle, battle.hud.opponents[0]) == 10, "the ambush restores the original theft")
+	_kill_remaining(battle)
+	battle._show_result()
+	_check(_inspect_logs(battle, "Recovered ") == 1, "defeating the ambush thief recovers the debit once")
+	await _close(battle)
+	world = await _ambush_on(at, TRAP_ID)
+	_check(not world._spring_trap(), "the settled ambush stays consumed")
+	await _close(world)
 
 
 func _world() -> Control:
@@ -314,8 +446,12 @@ func _run() -> void:
 	await _two_thieves(fixture)
 	await _escape_cases(fixture)
 	await _continue_case(fixture)
+	_save_before_theft_tracking()
 	await _interrupt_and_load(fixture)
+	await _escaped_before_reload(fixture)
+	await _challenge_identity(fixture)
+	await _ambush_reencounter()
 	await _mimics()
 	SurvivalState.clear()
-	print("GILDED ECONOMY AUDIT checks=%d failures=%d persistence_gaps=%d" % [checks, failures, gaps])
-	quit(1 if failures else (2 if gaps else 0))
+	print("GILDED ECONOMY AUDIT checks=%d failures=%d" % [checks, failures])
+	quit(1 if failures else 0)

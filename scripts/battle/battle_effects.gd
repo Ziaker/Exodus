@@ -289,6 +289,8 @@ func play(kind: String, unit: BattleUnit, amount: int = 0, source: BattleUnit = 
 
 ## Creator 2026-11-25: the damage animation (hit effect, flashes, numbers) plays 2x faster.
 const PLAY_SPEED := 2.0
+## Criador 2026-12-04: os números de dano (heróis e inimigos) demoram 0,35 s (reais) a mais para sumir.
+const NUMBER_EXTRA_SECONDS := 0.35
 
 
 func _process(real_delta: float) -> void:
@@ -305,6 +307,7 @@ func _process(real_delta: float) -> void:
 					"dying": effect.dying}
 				if effect.unit != null and effect.unit.is_player:
 					number.duration = float(effect.duration) * HERO_NUMBER_TIME
+				number.duration = float(number.duration) + NUMBER_EXTRA_SECONDS * PLAY_SPEED  # +0,35 s reais
 				for key in ["lines", "label_rect", "ink", "offset"]:
 					if effect.has(key): number[key] = effect[key]
 				numbers.append(number)

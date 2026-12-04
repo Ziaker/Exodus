@@ -105,6 +105,8 @@ var _c: CanvasItem
 var _base := Transform2D.IDENTITY
 var _shesasa_flare_at: float = -10.0
 var _metut_rain_at: Dictionary = {}
+var _zahav_trim := false
+var _anpu_gfx_inst: AnpuGlyphFX = null
 
 
 func _ready() -> void:
@@ -164,6 +166,16 @@ func play_peseh_metut(caster: BattleUnit, target: BattleUnit) -> float:
 	return _add({"kind": "peseh_metut", "caster": caster, "unit": target, "dur": PESEH_DUR})
 
 
+## Rezas hieroglíficas do Anpu (Seti/Sesher, Hema/Aton Hema, Talqa Kora). opts: point (ponteiro no POINT), rep (Talqa repetida).
+func play_anpu_prayer(skill: StringName, caster: BattleUnit, target: BattleUnit, opts: Dictionary = {}) -> float:
+	if target == null:
+		return -1.0
+	var rep := bool(opts.get("rep", false))
+	return _add({"kind": "anpu_prayer", "skill": skill, "caster": caster, "unit": target, "rep": rep,
+		"z": bool(SkillBook.def(skill).get("zahav", false)), "point": bool(opts.get("point", false)),
+		"dur": AnpuGlyphFX.duration(skill, rep)})
+
+
 func trigger_metut_rain(unit: BattleUnit) -> void:
 	if unit != null:
 		_metut_rain_at[unit.id] = time
@@ -188,6 +200,7 @@ func hit_age(skill: StringName) -> float:
 		&"metut_iguep": return HIT_METUT
 		&"kha_heka": return HIT_KHA_HEKA
 		&"peseh_metut": return HIT_PESEH
+		&"seti", &"sesher", &"hema", &"aton_hema", &"talqa_kora": return AnpuGlyphFX.hit_time(skill)
 	return HIT_SEGER
 
 
@@ -342,6 +355,7 @@ func _compose() -> void:
 			"metut_iguep": _compose_metut_iguep(ops, e, age)
 			"kha_heka": _compose_kha_heka(ops, e, age)
 			"peseh_metut": _compose_peseh_metut(ops, e, age)
+			"anpu_prayer": _compose_anpu_prayer(ops, e, age)
 	# D-142: camadas persistentes em inimigos (Shesasa unificada) e cartões aliados com recorte estrito por cartão.
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
@@ -521,6 +535,7 @@ func draw_back(canvas: CanvasItem) -> void:
 			"metut_iguep": _draw_metut_foe_back(e, t)
 			"kha_heka": _draw_kha_heka_foe_back(e, t)
 			"peseh_metut": _draw_peseh_foe_back(e, t)
+			"anpu_prayer": _draw_anpu_foe_back(e, t)
 	if hud != null:
 		var bound_foes: Array[BattleUnit] = []
 		for foe: BattleUnit in hud.opponents:
@@ -622,11 +637,14 @@ func _text(s: String, at: Vector2, color: Color, px: int, bold: bool, align: int
 	_c.draw_string(font, Vector2(x, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 
 
-func _dark_tag(center: Vector2, tag: String, color: Color) -> void:
+func _dark_tag(center: Vector2, tag: String, color: Color, alpha: float = 1.0) -> void:
+	if alpha <= 0.0:
+		return
 	var font: Font = hud.ui_bold
 	var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	var r := Rect2(center.x - (width + 12.0) / 2.0, center.y - 8.0, width + 12.0, 15.0)
-	_c.draw_rect(r, Color(0.039, 0.024, 0.031, 0.92))
+	color.a *= alpha
+	_c.draw_rect(r, Color(0.039, 0.024, 0.031, 0.92 * alpha))
 	_c.draw_rect(r, color, false, 1.0)
 	_c.draw_string(font, Vector2(center.x - width / 2.0, center.y + 3.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 
@@ -643,6 +661,9 @@ func _border(x: float, y: float, w: float, h: float, pal: Dictionary) -> void:
 			_c.draw_rect(Rect2(bx, y + 1.0, bw, maxf(1.0, h - 2.0)), colors[i % 4])
 		i += 1
 		bx += step
+	if _zahav_trim:
+		_c.draw_rect(Rect2(x, y, w, 1.0), STAT_YELLOW)
+		_c.draw_rect(Rect2(x, y + h - 1.0, w, 1.0), STAT_YELLOW)
 
 
 func _cartouche(box: Rect2, unfold: float, pal: Dictionary, ally: bool, min_unfold: float = 0.25) -> void:
@@ -665,8 +686,9 @@ func _cartouche(box: Rect2, unfold: float, pal: Dictionary, ally: bool, min_unfo
 	_border(x, y + h - bh, w, bh, pal)
 	_c.draw_rect(Rect2(x, y, 3.0, h), INK)
 	_c.draw_rect(Rect2(x + w - 3.0, y, 3.0, h), INK)
-	_c.draw_rect(Rect2(x + 1.0, y + bh, 1.5, h - bh * 2.0), pal.light)
-	_c.draw_rect(Rect2(x + w - 2.5, y + bh, 1.5, h - bh * 2.0), pal.light)
+	var edge: Color = STAT_YELLOW if _zahav_trim else pal.light
+	_c.draw_rect(Rect2(x + 1.0, y + bh, 1.5, h - bh * 2.0), edge)
+	_c.draw_rect(Rect2(x + w - 2.5, y + bh, 1.5, h - bh * 2.0), edge)
 
 
 # ------------------------------------------------------------------ SEGER
@@ -2188,3 +2210,101 @@ func _compose_peseh_metut(ops: Array, e: Dictionary, t: float) -> void:
 	# Voo + chegada estritamente FORA do Battle Log.
 	ops.append([top_strip, _pm_flight_and_arrival.bind(bite, dest, ally, box, t)])
 	ops.append([bot_strip, _pm_flight_and_arrival.bind(bite, dest, ally, box, t)])
+
+
+# ------------------------------------------------------------------ REZAS DO ANPU: Seti, Hema, Talqa Kora (glifos NewGardiner)
+# Protótipos aprovados pelo criador em 2026-12-03 (docs/vfx_refs/anpu_prayers/). O desenho vive em AnpuGlyphFX.
+
+func _anpu_gfx() -> AnpuGlyphFX:
+	if _anpu_gfx_inst == null:
+		_anpu_gfx_inst = AnpuGlyphFX.new(self)
+	return _anpu_gfx_inst
+
+
+static func _anpu_unfold(t: float, dur: float) -> float:
+	if t < 0.16:
+		return _kh_ease_out(_kh_seg(t, 0.0, 0.16))
+	if t > dur - 0.45:
+		return 1.0 - _kh_ease_io(_kh_seg(t, dur - 0.45, dur - 0.1))
+	return 1.0
+
+
+## Geometria compartilhada: o conjurador é sempre a origem (cartão aliado ou figura inimiga).
+func _anpu_scene(e: Dictionary) -> Dictionary:
+	var target: BattleUnit = e.unit
+	var caster: BattleUnit = e.get("caster")
+	var ally := target.is_player
+	var box := _card_shake_box(target) if ally else _kha_heka_foe_box(target)
+	if box.size == Vector2.ZERO:
+		return {}
+	var aim := box.get_center() if ally else (_pm_target_center(target) + Vector2(0.0, -4.0))
+	var origin := _kha_heka_dest(caster, ally)
+	var caster_is_card := caster != null and caster.is_player
+	var mark := origin
+	if caster != null and not caster_is_card and _unit_rect(caster).size != Vector2.ZERO:
+		var cr := _scale_rect(_unit_rect(caster))
+		mark = cr.get_center() + Vector2(cr.size.x * 0.62 + 10.0, -10.0)
+	if caster == null or caster == target:
+		origin = aim + Vector2(0.0, -120.0)
+		mark = origin
+	return {"ally": ally, "kc": 0.62 if ally else 1.0, "aim": aim, "origin": origin, "box": box, "mark": mark,
+		"caster_is_card": caster_is_card}
+
+
+func _anpu_foe_back(e: Dictionary, t: float) -> void:
+	var box := _kha_heka_foe_box(e.unit)
+	if box.size == Vector2.ZERO:
+		return
+	_zahav_trim = bool(e.get("z", false))
+	_cartouche(box, _anpu_unfold(t, float(e.dur)), AnpuGlyphFX.palette(e.skill), false, 0.02)
+	_zahav_trim = false
+
+
+func _draw_anpu_foe_back(e: Dictionary, t: float) -> void:
+	_anpu_foe_back(e, t)
+
+
+func _anpu_draw(e: Dictionary, sc: Dictionary, t: float, layer: String) -> void:
+	_anpu_gfx().draw(e, sc, t, layer)
+	# Flash papiro (hit-stop) sobre a figura atingida.
+	var hit := AnpuGlyphFX.hit_time(e.skill)
+	if not bool(sc.ally) and layer == "all" and t >= hit and t < hit + 0.09 and hud != null and not hud.silhouettes.is_empty():
+		var idx: int = hud.opponents.find(e.unit)
+		if idx >= 0:
+			var tex: Texture2D = hud.silhouettes[idx % hud.silhouettes.size()]
+			_draw_kha_heka_silhouette_echo(tex, _scale_rect(hud.enemy_sprite_rect(idx)), PAPYRUS, false)
+
+
+func _anpu_card_layer(e: Dictionary, sc: Dictionary, t: float, unfold: float) -> void:
+	_zahav_trim = bool(e.get("z", false))
+	_cartouche(sc.box, unfold, AnpuGlyphFX.palette(e.skill), true, 0.02)
+	_zahav_trim = false
+	_anpu_gfx().draw(e, sc, t, "impact")
+
+
+func _anpu_marks(e: Dictionary, sc: Dictionary, t: float) -> void:
+	_anpu_gfx().draw_marks(e, sc, t)
+
+
+func _compose_anpu_prayer(ops: Array, e: Dictionary, t: float) -> void:
+	var sc := _anpu_scene(e)
+	if sc.is_empty():
+		return
+	var log_top: float = hud.BATTLE_LOG_RECT.position.y * DESIGN_SCALE if hud != null else 450.0
+	var log_bot: float = hud.BATTLE_LOG_RECT.end.y * DESIGN_SCALE if hud != null else 504.0
+	var top_strip := Rect2(0.0, 0.0, 544.0 * DESIGN_SCALE, log_top)
+	var bot_strip := Rect2(0.0, log_bot, 544.0 * DESIGN_SCALE, 416.0 * DESIGN_SCALE - log_bot)
+	if bool(sc.ally):
+		# Cartão aliado: o impacto fica estritamente recortado ao cartão; carga e voo fora do Battle Log.
+		ops.append([sc.box, _anpu_card_layer.bind(e, sc, t, _anpu_unfold(t, float(e.dur)))])
+		ops.append([top_strip, _anpu_draw.bind(e, sc, t, "travel")])
+		ops.append([bot_strip, _anpu_draw.bind(e, sc, t, "travel")])
+	else:
+		ops.append([top_strip, _anpu_draw.bind(e, sc, t, "all")])
+		ops.append([bot_strip, _anpu_draw.bind(e, sc, t, "all")])
+	if (e.skill == &"hema" or e.skill == &"aton_hema") and bool(e.get("point", false)):
+		var caster: BattleUnit = e.get("caster")
+		if caster != null and caster.is_player:
+			ops.append([_card_shake_box(caster), _anpu_marks.bind(e, sc, t)])
+		else:
+			ops.append([top_strip, _anpu_marks.bind(e, sc, t)])

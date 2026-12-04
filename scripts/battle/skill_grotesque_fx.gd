@@ -612,7 +612,7 @@ func _warp_step() -> void:
 		var unit: BattleUnit = entry.unit
 		if entry.sprite != null:
 			var index: int = hud.opponents.find(unit)
-			if index < 0:
+			if index < 0 or not unit.is_alive():  # morreu no dano: a silhueta do warp some e a morte do HUD toca
 				_stop_warp(id)
 				continue
 			var art: Rect2 = hud.enemy_sprite_rect(index)

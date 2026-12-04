@@ -20,6 +20,10 @@ assets/**
 # Generated overworld art (original, not third-party placeholder)
 !assets/generated/
 !assets/generated/**
+# D-237: fonte NewGardiner (OFL 1.1) das rezas hieroglificas de Anpu
+!assets/fonts/
+!assets/fonts/newgardiner/
+!assets/fonts/newgardiner/**
 data/extracted/
 captures/
 

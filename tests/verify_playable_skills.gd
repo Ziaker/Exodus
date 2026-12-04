@@ -25,6 +25,7 @@ var checks := 0
 const R := BattleMath.RhythmResult
 
 func _initialize() -> void:
+	BattleUnit.damage_multiplier = 1.0  # fórmulas exatas: o +20% global de dano tem teste próprio (verify_damage_multiplier)
 	GameSettings.disable_turn_cut_for_tests()
 	SANDBOX.begin()
 	call_deferred("_run")

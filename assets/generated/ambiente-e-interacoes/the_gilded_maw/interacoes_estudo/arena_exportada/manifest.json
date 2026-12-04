@@ -1,0 +1,34 @@
+[
+  {
+    "file": "mandibula_01.glb",
+    "vertices": 528,
+    "triangles": 264,
+    "surfaces": 2,
+    "collection": "D - The Gilded Maw | Ground and horizons",
+    "parts": 22
+  },
+  {
+    "file": "mandibula_02.glb",
+    "vertices": 2163,
+    "triangles": 1527,
+    "surfaces": 5,
+    "collection": "D - The Gilded Maw | Procedural assemblies",
+    "parts": 71
+  },
+  {
+    "file": "mandibula_03.glb",
+    "vertices": 2650,
+    "triangles": 1513,
+    "surfaces": 6,
+    "collection": "D - The Gilded Maw | Procedural assemblies",
+    "parts": 99
+  },
+  {
+    "file": "mandibula_04.glb",
+    "vertices": 2456,
+    "triangles": 1432,
+    "surfaces": 3,
+    "collection": "D - The Gilded Maw | Procedural assemblies",
+    "parts": 74
+  }
+]

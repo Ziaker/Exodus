@@ -4,6 +4,81 @@ O modelo `Sea_Of_Hoards.blend` contém duas cenas editáveis. **Drowned horizon*
 
 Os dois mirantes usam as salas laterais **III-L2** e **III-L3**, que já existem na Espinha Deformada. Seus parapeitos externos ficam abaixo da linha dos olhos. As células externas continuam bloqueadas na grade, e as duas salas permanecem nos mesmos circuitos. A geometria distante é cenográfica.
 
+## Fluido monetário
+
+O arquivo reúne as nove formas do §12.3 em cenas editáveis salvas pelo Blender MCP. A **cascata** desce de uma boca de pedra para uma calha. O **redemoinho** leva as moedas por sulcos espirais em direção ao vão. No **rio parcialmente solidificado**, duas crostas deixam um canal para o metal corrente. No **túnel**, uma onda suspensa cobre a passagem e as moedas percorrem sua face interna. [Fluido_Monetario.blend](Fluido_Monetario.blend)
+
+A **fonte ascendente**, o **reservatório invertido** e a **corrente monetária** usam as malhas de `Midas_Ponte_e_Fonte.blend`. O controle de solidificação escolhe entre os seis estados artísticos desse estudo. As **ondas** e o **oceano de moedas** usam as duas superfícies e as quatro cristas de `Sea_Of_Hoards.blend`. As duas cenas trazem as 14 trajetórias exportadas do Survival, do salto acima do metal até o pouso na pedra. A direção ajustável da corrente mantém o destino das moedas nos parapeitos. Cada cena tem uma câmera geral e outra de exploração.
+
+O gerador recebe um JSON que mapeia cada nome de cena aos controles a substituir. As propriedades personalizadas das cenas registram os valores usados na geração. `densidade`, `proporcao_moedas` e `escala_moedas` controlam a distribuição das moedas. `velocidade_visual` e `direcao` controlam o percurso, `turbulencia` e `amplitude` deformam a superfície, `altura`, `largura` e `comprimento` definem o volume, `brilho` controla a emissão e `solidificacao` expande as crostas. A altura atua nas formas com queda, vórtice ou cobertura. Uma variação de densidade pede nova contagem na exportação.
+
+```powershell
+$blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+& $blender -b --python-exit-code 4 --python tools/model_gilded_monetary_fluid.py -- --controls /caminho/controles.json --output /caminho/variante.blend
+```
+
+| Peça | Vértices após exportar e abrir no Godot |
+|---|---:|
+| Cascata | 2.543 |
+| Redemoinho | 2.331 |
+| Rio parcialmente solidificado | 2.123 |
+| Túnel de ondas suspensas | 2.448 |
+| Fonte ascendente | 2.784 |
+| Reservatório invertido | 2.784 |
+| Corrente monetária | 1.788 |
+| Ondas | 2.602 |
+| Oceano de moedas | 2.602 |
+
+A auditoria cruzou o Blender com o Godot na `main` em `60e767539a20205ee84c74376175aac9b7dd79e1`. Cada peça tem vinte moedas em movimento e a linha central do túnel ficou livre na altura dos olhos. Com o filtro, o arco continua visível, mas as moedas no teto perdem o brilho e aparecem sobretudo como silhuetas. A exportação de conferência usa um quadro por peça. O `.blend` guarda as animações e os materiais procedurais. A integração dessas quatro peças na planta do Survival segue pendente.
+
+Nas cinco cenas reaproveitadas, o Blender confirmou movimento das 22 moedas da fonte, das 22 da vista do reservatório e das 20 da corrente. Nas duas cenas marítimas, as 14 moedas passaram pelo ar e chegaram à borda seca. O piso dos dois mirantes usa a planta do Survival. As moedas do oceano mantêm fases independentes, e a linha do tempo cobre o ciclo completo mais longo. Os GLBs de conferência registram um quadro. [Cinco vistas novas](../../../../../captures/gilded_fluid_presets/presets.png) · [Salto até o parapeito](../../../../../captures/gilded_fluid_presets/pouso.mp4) · [Comandos e resultados](../../../../../captures/gilded_fluid_presets/evidencia.txt).
+
+Para atualizar as trajetórias com os ajustes atuais do Survival, rode o exportador a partir da raiz do projeto, em um perfil Godot separado.
+
+```powershell
+$env:APPDATA=(New-Item -ItemType Directory -Force 'captures/gilded_fluid_presets/profile_export').FullName
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 600 -s res://tools/export_gilded_fluid_sea_tracks.gd
+```
+
+[Vistas da cascata, redemoinho, rio e túnel](../../../../../captures/gilded_monetary_operator/fluido_monetario.png) · [Redemoinho em movimento](../../../../../captures/gilded_monetary_operator/redemoinho.mp4) · [Auditoria das quatro primeiras peças](../../../../../captures/gilded_monetary_operator/evidencia.txt).
+
+### Cenas animadas no Godot
+
+O pacote `assets/generated/survival/the_gilded_maw/monetary_fluid/` contém nove cenas nativas de 1,91 MB no total. As ações do Blender levam posição e escala das moedas, rotação dos saltos e alvos de deformação das ondas. O material do fluxo usa as UVs de percurso, acompanha o relógio da animação e mantém um estado independente por instância. As cenas marítimas reproduzem a janela de movimento exportada do Blender. Os saltos contínuos durante a exploração do Survival usam o controlador já existente.
+
+Na `main` em `60e767539a20205ee84c74376175aac9b7dd79e1`, o teste das cenas empacotadas registrou zero falhas. Todas as moedas se deslocaram, as ondas deformaram e as 14 moedas de cada cena marítima chegaram às bordas secas. A abertura e a renderização no Compatibility confirmaram o teto de 3.000 vértices por peça. A regulação da profundidade de sombra ainda precisa da luz das salas. Na prévia isolada com o filtro, o metal fica mais escuro e mais avermelhado que no Blender, especialmente nas moedas e nas ondas distantes. A planta aprovada deixa pendente a distribuição das peças novas.
+
+```powershell
+$blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$arquivo='assets/generated/ambiente-e-interacoes/the_gilded_maw/oceano_estudo/Fluido_Monetario.blend'
+& $blender -b $arquivo --python-exit-code 4 --python tools/export_gilded_monetary_fluid.py -- --output captures/gilded_fluid_game/glb
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 900 -s res://tools/pack_gilded_monetary_fluid.gd
+.\Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 900 -s res://tests/verify_gilded_monetary_fluid.gd
+```
+
+[Vistas gerais](../../../../../captures/gilded_fluid_game/painel.png) · [Primeira pessoa com filtro](../../../../../captures/gilded_fluid_game/primeira_pessoa.png) · [Cascata em movimento](../../../../../captures/gilded_fluid_game/cascata_godot.mp4) · [Oceano em movimento](../../../../../captures/gilded_fluid_game/oceano_godot.mp4) · [Auditoria](../../../../../captures/gilded_fluid_game/evidencia.txt).
+
+### Encaixe na planta aprovada
+
+As 50 salas medem 5 × 5 unidades. O estudo mediu a parte visível de cada peça acima do piso e percorreu as trajetórias de todas as moedas na linha do tempo. Ele calculou o menor quadrado em que cada contorno pode caber com uma rotação livre. As quatro peças originais ultrapassam a câmara de 5 × 5 mesmo nesse ângulo de menor largura. [Prancha de comparação](../../../../../captures/gilded_fluid_placement/comparacao_encaixes.png).
+
+| Peça | Largura × comprimento acima do piso | Lado mínimo do quadrado | Altura máxima |
+|---|---:|---:|---:|
+| Cascata de moedas | 4,18 × 5,48 | 5,47 | 2,93 |
+| Redemoinho | 5,41 × 6,98 | 6,24 | 1,80 |
+| Rio parcialmente solidificado | 4,18 × 5,13 | 5,11 | 0,71 |
+| Túnel de ondas suspensas | 4,09 × 5,26 | 5,26 | 2,93 |
+
+Entre as 48 salas inteiramente cobertas, 20 têm um ponto de teto que alcança a altura da cascata ou do túnel. A altura do redemoinho passa por esse critério em 40 salas. O rio passa nas 48. O encaixe de uma futura peça adaptada ainda depende da altura do teto ao longo do modelo e da posição dos acessos.
+
+Na árvore de trabalho em `fa1d8aacdd272ffdbd57cf121d8d72881b483374`, o Blender avaliou as 50 câmaras e a geometria das quatro peças. O teste gráfico do Godot leu as quatro cenas nativas e confirmou as dimensões da malha fixa com diferença inferior a 0,001 unidade. [Medições em JSON](../../../../../captures/gilded_fluid_placement/encaixes.json) · [Log do Blender](../../../../../captures/gilded_fluid_placement/encaixes.log) · [Log do Godot](../../../../../captures/gilded_fluid_placement/encaixes_godot.log).
+
+```powershell
+$d03Blender='C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$d03Fluido='assets/generated/ambiente-e-interacoes/the_gilded_maw/oceano_estudo/Fluido_Monetario.blend'
+& $d03Blender -b --factory-startup $d03Fluido --python-exit-code 4 --python tools/audit_gilded_fluid_placement.py
+```
+
 ## Corrente em jogo
 
 O Godot usa `gold_current.gdshader` na superfície dos lados leste e oeste e nas quatro cristas. As ondulações maiores deslocam os vértices dos modelos exportados. Ondas mais estreitas e reflexos avançam pela superfície em coordenadas do mundo, inclusive com o jogador parado. O perfil das cristas abaixa e oscila para manter a leitura de água corrente. Torres e parapeitos mantêm o enquadramento da costa.
@@ -15,6 +90,23 @@ O vídeo `captures/gilded_sea_current/mar_de_ouro.mp4` mostra quatro segundos de
 `sea_coin_jumps.gd` usa as 14 moedas 3D do arquivo do horizonte. Elas partem debaixo da superfície, giram e brilham no ar e caem na parte seca dos mirantes leste e oeste. Cada moeda tem fase, arco, rotação e pausa próprios. Há um pequeno quique na pedra e uma pausa antes de a moeda desaparecer abaixo da borda para repetir o salto. As moedas são parte da paisagem.
 
 O vídeo `captures/gilded_sea_coins/moedas_fora_do_mar.mp4` mostra seis segundos em cada lado, com o filtro do jogo. O mesmo comando de captura aceita `--coin-clip` para gravar os 360 quadros. A câmera baixa deixa as moedas deitadas quase de perfil na pedra. A forma circular fica mais legível no ar.
+
+### Visita costeira com cenário 3D completo
+
+[Boca_Dourada_Visita.scn](../interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) reúne os **109 módulos** da planta exportada, o céu animado, duas superfícies e quatro cristas do mar, o filtro misto e os **14 saltos de moedas**. A cena nativa pesa 2,38 MB e abre sozinha. Para mudar o ponto de observação no Godot, mova `Olho`. A rotação da câmera `Olho/Visao` permite virar sem girar o céu junto.
+
+As moedas usam faixas de animação individuais, amostradas do controlador existente a 60 Hz. A forma das ondas continua no shader do mar e o céu conserva a animação de origem. No Godot 4.7.2, a cena foi reaberta em projeto vazio, com o arquivo nativo e o auditor. Os testes confirmaram **sete moedas pousando no parapeito leste e sete no oeste**, com interseção na pedra seca. O controle sem os parapeitos foi recusado com código 1. [Log do Godot](../../../../../captures/gilded_coast_review/verify_approach.log) · [Controle negativo](../../../../../captures/gilded_coast_review/negative.log).
+
+O vídeo de **20 segundos** percorre os corredores cobertos de `III-P3` e `III-P4` até os mirantes `III-L2` e `III-L3`. A câmera para em cada borda para mostrar as ondas e os saltos. A gravação usa o filtro do jogo sobre a cena isolada. [Vídeo da travessia](../../../../../captures/gilded_coast_review/visita_ao_oceano.mp4) · [Quadros da aproximação](../../../../../captures/gilded_coast_review/travessia_mirantes.png).
+
+Para reproduzir a partir da árvore local `9560e7ba9e45093429d486953187f5f8b259075c`, copie a [planta `Abobadas.scn`](../interacoes_estudo/abobadas_exportadas/Abobadas.scn) para o projeto isolado. Mantenha os arquivos do céu, do horizonte, do controlador de moedas e do filtro em seus caminhos originais no projeto. Abra [pack_gilded_coast_review.gd](../../../../../tools/pack_gilded_coast_review.gd) como `pack.gd`. Copie a cena gerada para um segundo projeto com [audit_gilded_coast_review.gd](../../../../../tools/audit_gilded_coast_review.gd) como `audit.gd`.
+
+```powershell
+$d03Coast = Join-Path $PWD 'captures/gilded_coast_review'
+$d03Grid = Join-Path $PWD 'captures/gilded_vault_modules/grid_tetos.json'
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/pack" --script res://pack.gd -- $d03Grid
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/verify" --script res://audit.gd -- $d03Grid "$d03Coast/approach_frames"
+```
 
 ## Reprodução
 

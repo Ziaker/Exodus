@@ -80,6 +80,7 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		## Semente da run: reproduz recompensas, labirintos e posições.
 		"seed": seed,
 		"macca": SurvivalData.STARTING_MACCA,
+		"gilded_theft": {},
 		"bead": SurvivalData.STARTING_BEADS,
 		"chakra": SurvivalData.STARTING_CHAKRAS,
 		"medicine": 0,
@@ -103,6 +104,7 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		"spawn_clock": 0.0,
 		"encounter_id": "",
 		"encounter_instance": "",
+		"encounter_trap": "",
 		## D-189: ghoul que entra na luta junto com o inimigo que ele combatia.
 		"encounter_ghoul": "",
 		## D-194: postos já usados na run e a armadilha "inimigos agem primeiro" pendente.
@@ -285,6 +287,8 @@ static func _valid_state(s: Dictionary) -> bool:
 			return false
 	if not s.authored_second is bool:
 		return false
+	if not (s.encounter_trap is String) or not _valid_gilded_theft(s.gilded_theft):
+		return false
 	if not (s.get("skill_upgrades") is Dictionary):
 		return false
 	for skill: Variant in (s.skill_upgrades as Dictionary).keys():
@@ -402,7 +406,7 @@ static func _valid_state(s: Dictionary) -> bool:
 	var rows := maze_rows(s)
 	if not SurvivalStrata.is_floor(rows, Vector2i(int((cell as Array)[0]), int((cell as Array)[1]))):
 		return false
-	var known := {}
+	var known := {SurvivalData.NECROPOLE_WARDEN_ID: true}
 	if bool(s.get("authored_second", false)):
 		known[SurvivalData.SANCTUARY_TWINS] = true
 	for demon in SurvivalData.DEMONS:
@@ -851,6 +855,35 @@ static func has_room() -> bool:
 	return party().size() < SurvivalAllies.PARTY_MAX or reserve().size() < SurvivalAllies.RESERVE_MAX
 
 
+## Troca: o novo aliado ocupa o lugar de `old_uid` (grupo ou reserva) e o antigo vai embora
+## (as relíquias dele voltam ao baú). Funciona com grupo e reserva cheios. Devolve "party",
+## "reserve" ou "" (uid inexistente).
+static func replace_member(old_uid: String, m: Dictionary) -> String:
+	var p: Array = (data().get("party", []) as Array).duplicate(true)
+	var r: Array = (data().get("reserve", []) as Array).duplicate(true)
+	var where := ""
+	for i in p.size():
+		if String(p[i].get("uid", "")) == old_uid:
+			p[i] = m
+			where = "party"
+			break
+	if where.is_empty():
+		for i in r.size():
+			if String(r[i].get("uid", "")) == old_uid:
+				m["relics"] = []
+				r[i] = m
+				where = "reserve"
+				break
+	if where.is_empty():
+		return ""
+	var changes := {"party": p, "reserve": r}
+	var kind := String(m.get("kind", ""))
+	if kind in ["yoch", "anubis", "fallen"]:
+		changes[kind + "_joined"] = true
+	patch(changes)
+	return where
+
+
 static func find_member(uid: String) -> Dictionary:
 	if uid == HERO_UID:
 		return hero_member() if anpu_run() else {}
@@ -1020,6 +1053,66 @@ static func total_items() -> int:
 	return total
 
 
+static func _valid_gilded_theft(ledger: Variant) -> bool:
+	if not (ledger is Dictionary):
+		return false
+	for encounter in ledger:
+		if not (encounter is String) or encounter.is_empty():
+			return false
+		var entry: Variant = ledger[encounter]
+		if not (entry is Dictionary) or not (entry.get("formation") is Array) \
+				or not (entry.get("accounts") is Dictionary) or entry.accounts.is_empty():
+			return false
+		for species in entry.formation:
+			if not (species is String) or SurvivalData.demon_by_id(species).is_empty():
+				return false
+		for slot in entry.accounts:
+			var amount: Variant = entry.accounts[slot]
+			if not (slot is String) or not slot.is_valid_int() or str(int(slot)) != slot \
+					or int(slot) < 0 or int(slot) >= entry.formation.size():
+				return false
+			if not (amount is int or amount is float) or not is_finite(float(amount)) \
+					or float(amount) < 0.0 or float(amount) != floorf(float(amount)):
+				return false
+	return true
+
+
+static func gilded_theft_key(instance_id: String, challenge_id: String, trap_id: String) -> String:
+	if not challenge_id.is_empty():
+		return "challenge/%s/%s" % [challenge_id, instance_id]
+	if not trap_id.is_empty():
+		return "trap/%s/%s" % [trap_id, instance_id]
+	return instance_id
+
+
+static func gilded_theft_at(key: String) -> Dictionary:
+	return data().get("gilded_theft", {}).get(key, {})
+
+
+static func record_gilded_theft(key: String, formation: Array[String], foe_slot: int,
+		balance: int, stolen: int, escaped: bool) -> void:
+	var s := data()
+	var ledger: Dictionary = s.gilded_theft
+	if not ledger.has(key):
+		ledger[key] = {"formation": formation.duplicate(), "accounts": {}}
+	# Zero identifica um ladrão que fugiu, mesmo se já não havia Macca para roubar.
+	ledger[key].accounts[str(foe_slot)] = 0 if escaped else stolen
+	s["macca"] = balance
+	_commit(s)
+
+
+static func settle_gilded_theft(key: String, defeated_slots: Array[int]) -> void:
+	var s := data()
+	var ledger: Dictionary = s.gilded_theft
+	if not ledger.has(key):
+		return
+	var accounts: Dictionary = ledger[key].accounts
+	for foe_slot in defeated_slots:
+		s["macca"] = int(s.macca) + int(accounts.get(str(foe_slot), 0))
+	ledger.erase(key)
+	_commit(s)
+
+
 static func record_victory(demon_id: String, macca_reward: int, instance_id: String = "") -> void:
 	var s := data()
 	var defeated: Array = s.get("defeated", [])
@@ -1138,7 +1231,7 @@ static func _transition_stratum(destination: int) -> void:
 	})
 	history.erase(str(destination))
 	arrival.merge({"stratum": destination, "stratum_history": history,
-		"encounter_instance": ""}, true)
+		"encounter_instance": "", "encounter_trap": ""}, true)
 	patch(arrival)
 
 
@@ -1203,7 +1296,7 @@ static func max_rarity(a: String, b: String) -> String:
 ## Helpers puros: devolve os deltas a aplicar sobre {"power", "en", "act"} já acumulados.
 ## `en`/`act` são reduções (nunca negativas). Só o +4 de COMMON exige magia com dano.
 static func skill_upgrade_delta(skill: StringName, rarity: String, current: Dictionary,
-		rng: RandomNumberGenerator = null) -> Dictionary:
+		rng: RandomNumberGenerator = null, force_act: int = -1) -> Dictionary:
 	var delta := {"power": 0, "en": 0, "act": 0}
 	var base: Dictionary = SkillBook.DEFS.get(skill, {})
 	if base.is_empty() and PrayerBook.is_prayer(skill):
@@ -1238,7 +1331,7 @@ static func skill_upgrade_delta(skill: StringName, rarity: String, current: Dict
 
 ## Grava o upgrade no estado da run e ativa os valores efetivos na batalha atual.
 static func commit_skill_upgrade(skill: StringName, rarity: String,
-		rng: RandomNumberGenerator = null, force_act: int = -1) -> Dictionary:
+		rng: RandomNumberGenerator = null) -> Dictionary:
 	var id := String(skill)
 	var all := skill_upgrades().duplicate(true)
 	var record: Dictionary = all.get(id, {"power": 0, "en": 0, "act": 0}).duplicate()

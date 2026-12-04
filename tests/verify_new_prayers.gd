@@ -20,6 +20,7 @@ var checks := 0
 
 
 func _initialize() -> void:
+	BattleUnit.damage_multiplier = 1.0  # fórmulas exatas: o +20% global de dano tem teste próprio (verify_damage_multiplier)
 	call_deferred("_run")
 
 

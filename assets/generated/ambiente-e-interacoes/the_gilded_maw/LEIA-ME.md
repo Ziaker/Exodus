@@ -84,11 +84,16 @@ Em **estudos.py**, os parâmetros dos conjuntos controlam contagem e altura das 
 | Referência | Fonte e período | Aplicação nos estudos |
 | --- | --- | --- |
 | Zdzisław Beksiński, pinturas do período fantástico | [Museu Histórico de Sanok, fim dos anos 1970 e início dos 1980](https://muzeum.sanok.pl/zbiory-muzealne/zdzislaw-beksinski/malarstwo/) | Silhuetas deslocadas, arquitetura fossilizada contra um horizonte iluminado e matéria entre metal e osso |
+| Atlus, *Shin Megami Tensei II* | [Nintendo, jogo original de 1994 e guia de exploração](https://www.nintendo.co.jp/wii/vc/vc_smt2/vc_smt2_05.html) | A perspectiva interna torna legíveis o vão no fim do corredor, a direção do próximo passo e a silhueta de quem ocupa o centro da cena. São pontos de comparação para as câmeras de exploração do Survival. |
 | Moshe Safdie, Habitat 67 | [Arquivo Moshe Safdie, McGill, Expo 67](https://cac.mcgill.ca/moshesafdie/exhibitions.html) | Empilhamento desencontrado, saliências e vazios entre blocos |
+| William Pereira, Geisel Library | [UC San Diego Library, 1970](https://library.ucsd.edu/_files/about/documents/geisel-building-guide.pdf#page=2) | Apoios inclinados estreitos sob uma massa mais larga. O contraste serve para avaliar os blocos suspensos da Cunhagem e o espaço livre sob eles. |
+| Kallmann McKinnell & Knowles, Boston City Hall | [Arquivo municipal de Boston, 1968](https://www.boston.gov/sites/default/files/file/2024/01/224.07%20Boston%20City%20Hall%20Study%20Report%20AMENDED%20DRAFT%20with%20Petition.pdf#page=25) | Volumes em balanço e reentrâncias fundas sob as projeções. A relação entre as massas serve para ler as entradas da Catedral sob as coberturas de pedra. |
+| Denys Lasdun, Royal National Theatre | [Historic England, 1969–1976](https://historicengland.org.uk/listing/the-list/list-entry/1272324#details) | Lajes sobrepostas, passarelas exteriores e torres que interrompem os planos horizontais. São referências para distinguir a travessia coberta da abertura para o Oceano dos Tesouros. |
 | Giovanni Battista Piranesi, *The Giant Wheel* | [Metropolitan Museum of Art, c. 1749–50](https://www.metmuseum.org/art/collection/search/362675) | Escala da roda e sobreposição de mecanismos |
 | Pieter van der Heyden, a partir de Pieter Bruegel, *Avaritia* | [Metropolitan Museum of Art, 1558](https://www.metmuseum.org/art/collection/search/338698) | Acúmulo material e estruturas híbridas em volta de uma passagem |
 | Hieronymus Bosch, *Death and the Miser* | [National Gallery of Art, c. 1485/1490](https://www.nga.gov/artworks/41645-death-and-miser) | Valor da riqueza como tentação e perda de função na transformação de Midas |
 | Toshio Shibata, *Shimogo Town, Fukushima Prefecture* | [MoMA, 1990](https://www.moma.org/collection/works/51207) | Relação entre um canal, um fluxo e grandes superfícies minerais |
+| Tesouro de Hoxne, autores individuais desconhecidos | [Suffolk Heritage Explorer, depósito romano tardio com moedas de 407–408](https://heritage.suffolk.gov.uk/Monument/MSF16162) | Moedas de ouro, prata e bronze junto a recipientes encaixados e ferragens. A variedade de materiais e de formas de armazenamento serve de referência para os estudos de tesouro compactado e de cofres. |
 
 ## Integração no jogo
 
@@ -98,6 +103,19 @@ Em **estudos.py**, os parâmetros dos conjuntos controlam contagem e altura das 
 - Acumuladores recebem bônus por Macca do grupo nas faixas 0% / 10% / 20% / 30%, somente em ATK, MAK, DEF e MEF. Ladrões retiram 10% do saldo atual, com mínimo possível de 5 e teto de 40 por turno, devolvem o acumulado ao morrer e escapam definitivamente com ele após o terceiro turno.
 - No jogo, a planta alimenta as malhas navegáveis. As salas instanciam os modelos de `The_Gilded_Maw_Monuments.blend`, produzidos via Blender MCP. O arquivo contém 15 variações de sala e a paisagem externa da zona III. Os GLBs em `assets/generated/survival/the_gilded_maw/landmarks/` têm até 2.940 vértices exportados por modelo. O filtro misto, o céu animado e o retrato 2D de altura fixa aparecem nas capturas do Godot.
 - Ophaniel continua planejado. Não existe battler local identificado para ele e o briefing proíbe redesenhar sua arte ou alterar suas mecânicas sem autorização; por isso a integração mantém o guardião atual do sistema até uma decisão específica.
+
+## Direção sonora conceitual
+
+O Oceano dos Tesouros deve soar como ondas formadas por dinheiro. A corrente, as cristas e as moedas que saltam e caem sobre pedra seca já têm movimento no modelo. As formas atuais servem de referência para o som das ondas monetárias, da cascata e da queda de moedas em profundidade. [Fluido monetário e trajetória das moedas](oceano_estudo/LEIA-ME.md).
+
+| Matéria sonora do §25 | Referência disponível no projeto |
+|---|---|
+| Correntes, fechaduras, trancas e ressonâncias metálicas | Os estudos de ferragens mostram encaixes, folhas que giram e duas dobradiças independentes nos cofres. [Cofres e fechaduras](interacoes_estudo/LEIA-ME.md#cofres-encaixados-da-catedral). |
+| Rangidos dentários | A dentição foi modelada com fendas e contatos entre peças de metal mineralizado. [Dentição da Mandíbula](CATALOGO_TECNICO.md#dentição-da-mandíbula). |
+| Pedra tensionada e impactos de massas gigantescas | Os monólitos deslocados e suspensos dão a referência para material e escala. [Monólitos da Casa da Cunhagem](CATALOGO_TECNICO.md#monólitos-da-casa-da-cunhagem). |
+| Sons de contagem, ecos metálicos e ruídos de estruturas invisíveis | O §25 indica esses motivos para exploração conceitual. Fonte, momento e alcance seguem abertos. |
+
+Esta etapa documenta o conceito. A busca pelos componentes de áudio nas cenas e nos scripts da Boca Dourada encontrou os movimentos dos modelos e nenhuma reprodução sonora própria do estrato. A produção de áudio depende de autorização específica, conforme o §25.
 
 ## Reprodução e revisão
 

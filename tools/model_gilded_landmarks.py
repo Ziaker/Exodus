@@ -91,15 +91,18 @@ def crust(mat):
 
 def surface_uv(scene):
     for obj in scene.objects:
-        if obj.type != "MESH":
-            continue
-        uv = obj.data.uv_layers.new(name="Mineral projection")
-        for face in obj.data.polygons:
-            dominant = max(range(3), key=lambda axis: abs(face.normal[axis]))
-            axes = [axis for axis in range(3) if axis != dominant]
-            for loop in face.loop_indices:
-                v = obj.data.vertices[obj.data.loops[loop].vertex_index].co
-                uv.data[loop].uv = (v[axes[0]] * .9, v[axes[1]] * 1.14)
+        if obj.type == "MESH":
+            project_mineral_uv(obj.data)
+
+
+def project_mineral_uv(mesh, origin=(0, 0, 0)):
+    uv = mesh.uv_layers.new(name="Mineral projection")
+    for face in mesh.polygons:
+        dominant = max(range(3), key=lambda axis: abs(face.normal[axis]))
+        u, v = [axis for axis in range(3) if axis != dominant]
+        for loop in face.loop_indices:
+            vertex = mesh.vertices[mesh.loops[loop].vertex_index].co
+            uv.data[loop].uv = ((vertex[u] + origin[u]) * .9, (vertex[v] + origin[v]) * 1.14)
 
 
 def swell(name, path, mat):

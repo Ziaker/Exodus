@@ -62,9 +62,14 @@ func _run() -> void:
 	check(battle.active_actor == before, "Confirm must not skip an unfinished impact effect")
 	# Real time, not a frame count: the number now shows after the hit animation.
 	var waited := 0.0
+	var shortest_number := INF
 	while fx.is_busy() and waited < 5.0:
 		await process_frame
 		waited += root.get_process_delta_time()
+		for n in fx.numbers:
+			shortest_number = minf(shortest_number, float(n.duration))
+	# Criador 2026-12-04: todo número de dano dura 0,35 s reais (a 2x do jogo) a mais.
+	check(shortest_number >= fx.NUMBER_EXTRA_SECONDS * fx.PLAY_SPEED, "Damage numbers live at least the extra 0.35 s longer (got %s)" % shortest_number)
 	check(fx.played_cells > 0, "Real spritesheet cells must have been rendered")
 	check(fx.applied_flashes > 0, "Original RGSS flash timings must have reached the renderer")
 	check(fx.find_children("*", "AudioStreamPlayer", true, false).is_empty(), "Combat effects must never create audio players")

@@ -92,9 +92,21 @@ func _verify_fountains(visual: GildedMawVisual) -> void:
 	var rooms := visual.find_children("RoomArchitecture_II-*", "Node3D", false, false)
 	var coins: Array[Node] = []
 	var streams: Array[Node] = []
+	var spots := visual.find_children("GoldenSpot*", "SpotLight3D", false, false)
+	var fountain_spots := {}
+	var baseline := {}
+	var samples := {}
+	var phase_origins := {}
 	for room: Node3D in rooms:
 		coins.append_array(room.find_children("Caught coin*", "MeshInstance3D", true, false))
 		streams.append_array(room.find_children("Ascending money spine*", "MeshInstance3D", true, false))
+		for spot: SpotLight3D in spots:
+			var offset := (spot.global_position - room.global_position).abs()
+			if offset.x < 2.5 and offset.z < 2.5:
+				fountain_spots[spot] = true
+				samples[spot] = PackedFloat64Array()
+	for spot: SpotLight3D in spots:
+		baseline[spot] = spot.light_energy
 	check(rooms.size() == 10, "all ten fountain rooms were sampled")
 	check(not coins.is_empty() and not streams.is_empty(), "the sculpted fountain contains jet meshes and coins")
 	var upward_highlights := 0
@@ -103,16 +115,26 @@ func _verify_fountains(visual: GildedMawVisual) -> void:
 		if material != null and material.shader == GildedMawVisual.CURRENT_SHADER \
 				and material.get_shader_parameter("ascending") == true:
 			upward_highlights += 1
+			phase_origins[material.get_shader_parameter("fountain_origin_y")] = true
 	check(upward_highlights == streams.size(), "the original jet meshes carry ascending reflections")
+	check(phase_origins.size() >= 2, "different reservoir heights set different reflection phases")
 	var rises := {}
 	var wraps := {}
 	var ghosts := 0
+	var flicker := {}
 	visual.advance(cell, 0.0)
 	for _i in 120:
 		var prior := {}
 		for coin: MeshInstance3D in coins:
 			prior[coin] = [coin.global_position.y, coin.visible]
 		visual.advance(cell, 0.04)
+		for spot: SpotLight3D in spots:
+			if not is_equal_approx(spot.light_energy, baseline[spot]):
+				flicker[spot] = true
+		for spot: SpotLight3D in samples:
+			var history: PackedFloat64Array = samples[spot]
+			history.append(spot.light_energy)
+			samples[spot] = history
 		for coin: MeshInstance3D in coins:
 			var change := coin.global_position.y - float(prior[coin][0])
 			if change > 0.0001 and coin.visible:
@@ -123,8 +145,21 @@ func _verify_fountains(visual: GildedMawVisual) -> void:
 					ghosts += 1
 	check(rises.size() == coins.size(), "each authored coin rises in the fountain")
 	check(wraps.size() == coins.size() and ghosts == 0, "the return is concealed by the basin and reservoir")
+	check(fountain_spots.size() == 20 and flicker.size() == fountain_spots.size()
+			and flicker.keys().all(func(spot: SpotLight3D) -> bool: return fountain_spots.has(spot)),
+		"only the twenty existing fountain spots follow the moving reflections")
+	var phase_profiles := {}
+	for history: PackedFloat64Array in samples.values():
+		var peak: float = Array(history).max()
+		var profile := PackedInt32Array()
+		for energy: float in history:
+			profile.append(roundi(100.0 * energy / peak))
+		phase_profiles[profile] = true
+	check(phase_profiles.size() >= 2, "the two reservoirs do not pulse in lockstep")
 	print("GILDED FOUNTAINS | streams=%d ascending=%d cycles=%d visible wraps=%d" % [
 		upward_highlights, rises.size(), wraps.size(), ghosts])
+	print("GILDED FOUNTAIN SPOTS | fountain spots=%d changing=%d phase profiles=%d" % [
+		fountain_spots.size(), flicker.size(), phase_profiles.size()])
 
 
 func _run() -> void:

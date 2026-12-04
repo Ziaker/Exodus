@@ -75,6 +75,7 @@ var _sanctuary_twins := false
 ## Boca Dourada: papel de cada inimigo, Macca roubada ainda recuperável e turnos dos ladrões.
 var _gilded_roles: Dictionary = {}
 var _gilded_stolen: Dictionary = {}
+var _gilded_theft_key := ""
 var _gilded_turns: Dictionary = {}
 
 
@@ -254,6 +255,15 @@ func _create_units() -> void:
 	if treasure_fight or mimic_fight:
 		encounter_ids.assign([SurvivalData.species_of(encounter_instance)])
 	challenge_fight = not duel and not (s.get("challenge", {}) as Dictionary).is_empty()
+	_gilded_theft_key = ""
+	var theft_accounts := {}
+	if gilded_active and not duel:
+		_gilded_theft_key = SurvivalState.gilded_theft_key(encounter_instance,
+				String(s.get("challenge", {}).get("id", "")), String(s.get("encounter_trap", "")))
+		var theft := SurvivalState.gilded_theft_at(_gilded_theft_key)
+		if not theft.is_empty():
+			encounter_ids.assign(theft.formation)
+			theft_accounts = theft.accounts
 	var moon := SurvivalFortune.moon_now(s)
 	demon_def = SurvivalData.demon_by_id(encounter_ids[0])
 
@@ -331,6 +341,8 @@ func _create_units() -> void:
 			# D-208: na run do Anpu, só o que ele cresceu desde o início.
 			var par := SurvivalStrata.par_sp(maxi(1, stats_stratum))
 			SurvivalData.follow_hero(enemy_stats, SurvivalData.foe_reference_sp(_fallen.stats.sp_value(), par), par)
+			if SurvivalState.anpu_run() and stats_stratum == 1 and not _sanctuary_twins:
+				SurvivalData.anpu_stratum1_floor(enemy_stats, run_seed, encounter_instance, i)  # SP 90..100 no 1º estrato do Anpu
 			# D-111: na luta-teste o candidato vem "como na luta" (sem elite, guardião nem OMEN).
 			if not duel:
 				var power_id := encounter_instance if (i == 0 and not SurvivalData.is_human_id(String(def.id))) else String(def.id)
@@ -422,6 +434,13 @@ func _create_units() -> void:
 		# D-193: Guardiões e anjos têm ES (somado à ficha: o SP sobe).
 		if enemy.is_boss_class():
 			enemy.enable_es()
+		if theft_accounts.has(str(i)):
+			var held := int(theft_accounts[str(i)])
+			if held == 0:
+				enemy.fled = true
+				enemy.current_hp = 0
+			else:
+				_gilded_stolen[enemy.id] = held
 		state.add_unit(enemy)
 		paths.append(enemy.sprite_path)
 
@@ -852,13 +871,17 @@ func _gilded_thief_after_turn(unit: BattleUnit) -> void:
 	var result := GILDED_RULES.resolve_thief_turn(balance, int(_gilded_stolen.get(unit.id, 0)),
 			int(_gilded_turns.get(unit.id, 0)))
 	var stolen := int(result.taken)
+	var escaped := bool(result.escape) and unit.is_alive()
 	_gilded_turns[unit.id] = int(result.turns)
 	_gilded_stolen[unit.id] = int(result.stolen_total)
+	if stolen > 0 or escaped:
+		var foe_slot := int(String(unit.id).trim_prefix("foe_"))
+		SurvivalState.record_gilded_theft(_gilded_theft_key, encounter_ids, foe_slot,
+				int(result.balance), int(result.stolen_total), escaped)
 	if stolen > 0:
-		SurvivalState.patch({"macca": int(result.balance)})
 		_append_log("%s steals %d MACCA (%d recoverable)." % [unit.display_name, stolen, int(_gilded_stolen[unit.id])])
 		_event("-%d MACCA" % stolen)
-	if bool(result.escape) and unit.is_alive():
+	if escaped:
 		_append_log("%s escapes with %d stolen MACCA." % [unit.display_name, int(_gilded_stolen.get(unit.id, 0))])
 		_event("THIEF ESCAPES")
 		_execute_flee(unit)
@@ -1460,6 +1483,8 @@ var _reward_title := ""
 func _wait_absorb_choice(options: Array[Dictionary], title: String = "", owned: Array = []) -> int:
 	_reward_title = title
 	absorb_options = options.duplicate(true)
+	for o in absorb_options:
+		o["detail"] = SurvivalAbsorb.option_detail(o, owned)
 	absorb_index = 0
 	# A mensagem de seleção de alvo ficava presa no log durante a recompensa.
 	hud.message = ""
@@ -1586,6 +1611,11 @@ func _draw_absorb_overlay() -> void:
 			font_px -= 1
 		_draw_centered(_absorb_panel, hud.ui_font, text, rect.get_center().x,
 				rect.position.y + 44.0, font_px, Color.WHITE if active else Color("f7f3ed"))
+	# O que a opção selecionada FAZ: uma faixa larga sob os cartões, fonte grande e branca.
+	var detail := String(absorb_options[clampi(absorb_index, 0, count - 1)].get("detail", ""))
+	if detail != "":
+		_absorb_panel.draw_multiline_string(hud.ui_font, Vector2(bounds.position.x + 16.0, bounds.position.y + 124.0),
+				detail, HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 32.0, 13, 3, Color.WHITE)
 	_draw_centered(_absorb_panel, bold, "Z / Enter: choose    Left / Right: select",
 			bounds.get_center().x, bounds.end.y - 12.0, 10, Color("f7f3ed"))
 
@@ -1605,8 +1635,6 @@ func _play_death() -> void:
 	hud.feedback = ""
 	_refresh_all()
 
-	for o in absorb_options:
-		o["detail"] = SurvivalAbsorb.option_detail(o, owned)
 	_survival_gameover = (left <= 0)
 	_show_continue_overlay(left)
 	continue_prompt_open = true
@@ -1732,11 +1760,6 @@ func _show_result() -> void:
 		_finish_flee()
 		return
 	var offer_ready := false
-	# O que a opção selecionada FAZ: uma faixa larga sob os cartões, fonte grande e branca.
-	var detail := String(absorb_options[clampi(absorb_index, 0, count - 1)].get("detail", ""))
-	if detail != "":
-		_absorb_panel.draw_multiline_string(hud.ui_font, Vector2(bounds.position.x + 16.0, bounds.position.y + 124.0),
-				detail, HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 32.0, 13, 3, Color.WHITE)
 	if state.player_victory() and not _result_recorded:
 		_result_recorded = true
 		var reward := 0
@@ -1753,6 +1776,11 @@ func _show_result() -> void:
 		macca_mult *= SurvivalFortune.macca_mult(int(s0.get("stratum", 1)), SurvivalFortune.moon_now(s0))
 		var elite_beaten := false
 		var warden_beaten := false
+		var defeated_thieves: Array[int] = []
+		for u in state.units:
+			if not u.is_player and not u.fled and int(_gilded_stolen.get(u.id, 0)) > 0:
+				defeated_thieves.append(int(String(u.id).trim_prefix("foe_")))
+		SurvivalState.settle_gilded_theft(_gilded_theft_key, defeated_thieves)
 		for i in encounter_ids.size():
 			# A dupla tem uma recompensa e um selo.
 			if _sanctuary_twins and i > 0:
@@ -1800,7 +1828,7 @@ func _show_result() -> void:
 			if _sanctuary_twins:
 				record_id = SurvivalData.SANCTUARY_TWINS
 			var inst_id := encounter_instance if i == 0 else record_id
-			SurvivalState.record_victory(record_id, gain + recovered, inst_id)
+			SurvivalState.record_victory(record_id, gain, inst_id)
 		var skill_names: Array[String] = []
 		for sk in _fallen.skills:
 			skill_names.append(String(sk))
@@ -1847,7 +1875,7 @@ func _show_result() -> void:
 			return
 	super._show_result()
 	if hud != null:
-		hud.feedback = "Wave cleared. Z / Enter: the next challenger." if next_wave 				else "Battle finished. Z / Enter: return to the Survival Arena."
+		hud.feedback = "Wave cleared. Z / Enter: the next challenger." if next_wave else "Battle finished. Z / Enter: return to the Survival Arena."
 
 
 ## D-143: prêmios do tesouro (7.3), do mímico (3.5) e do desafio (3.3). Devolve a Macca extra.
@@ -1909,6 +1937,7 @@ func _fortune_rewards(macca_mult: float, meta_unlocked: Array, loot_rng: RandomN
 func _finish_flee() -> void:
 	if not _result_recorded:
 		_result_recorded = true
+		SurvivalState.settle_gilded_theft(_gilded_theft_key, [])
 		var s0 := SurvivalState.data()
 		var skill_names: Array[String] = []
 		for sk in _fallen.skills:
@@ -1959,6 +1988,7 @@ func _unit_from_member(m: Dictionary, slot: int, s: Dictionary) -> BattleUnit:
 	var u := BattleUnit.new(StringName("ally_%d" % slot), String(m.name), st, true)
 	u.set_meta("ally_id", String(m.id))
 	u.set_meta("ally_kind", String(m.kind))
+	u.tzaraat = bool(m.get("tzaraat", false))  # D-147: desligado até a D-226 infectar a Yoch
 	u.sprite_path = String(m.get("picture", ""))
 	var skills: Array[StringName] = []
 	for sk in m.get("skills", []):
@@ -1991,7 +2021,6 @@ func _unit_from_member(m: Dictionary, slot: int, s: Dictionary) -> BattleUnit:
 	return u
 
 
-	u.tzaraat = bool(m.get("tzaraat", false))  # D-147: desligado até a D-226 infectar a Yoch
 ## D-205: o uid da ficha salva de quem usa o DUAT (o Anpu principal usa HERO_UID).
 func member_uid_of(unit: BattleUnit) -> String:
 	if unit == _fallen and SurvivalState.anpu_run():
@@ -2578,8 +2607,20 @@ func _apply_auto(u: BattleUnit, on: bool) -> void:
 
 func overlay_key(keycode: int) -> void:
 	if offer_open:
+		if offer_pick:
+			_offer_pick_key(keycode)
+			return
 		match keycode:
-			KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: answer_offer(true)
+			KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				if SurvivalState.has_room():
+					answer_offer(true)
+				else:
+					# Grupo e reserva cheios: escolhe quem sai para o novato entrar.
+					offer_pick = true
+					offer_pick_index = 0
+					offer_pick_target = ""
+					if _offer_panel != null:
+						_offer_panel.queue_redraw()
 			KEY_X, KEY_ESCAPE: answer_offer(false)
 		return
 	if not party_open:
@@ -2777,6 +2818,11 @@ signal offer_answered
 var offer_unit: BattleUnit = null
 var offer_open := false
 var offer_accepted := false
+## Troca na oferta pós-luta (grupo e reserva cheios): lista de quem pode sair.
+var offer_pick := false
+var offer_pick_index := 0
+var offer_pick_target := ""
+var offer_swap_uid := ""
 ## "party", "reserve", "refused" ou "" (sem oferta).
 var offer_result := ""
 var _offer_layer: CanvasLayer
@@ -2801,7 +2847,7 @@ func _offer_flow() -> void:
 	var number := int(s.get("battles", 0))
 	var seed := int(s.get("seed", 1))
 	var chance := SurvivalFortune.offer_chance(int(s.get("stratum", 1)), SurvivalFortune.moon_now(s))
-	if not SurvivalAllies.offer_rolls(seed, number, chance) or not SurvivalState.has_room():
+	if not SurvivalAllies.offer_rolls(seed, number, chance):
 		return
 	var pool := offer_pool()
 	var pick := SurvivalAllies.offer_pick(seed, number, pool)
@@ -2809,6 +2855,9 @@ func _offer_flow() -> void:
 		return
 	offer_unit = pool[pick]
 	offer_accepted = false
+	offer_pick = false
+	offer_pick_target = ""
+	offer_swap_uid = ""
 	offer_open = true
 	hud.mode = "offer"
 	hud.message = ""
@@ -2820,7 +2869,10 @@ func _offer_flow() -> void:
 	hud.mode = "busy"
 	var name := offer_name()
 	if offer_accepted:
-		var where := SurvivalState.add_member(member_from_foe(offer_unit))
+		var newcomer := member_from_foe(offer_unit)
+		var where := SurvivalState.replace_member(offer_swap_uid, newcomer) if not offer_swap_uid.is_empty() else SurvivalState.add_member(newcomer)
+		if where.is_empty():
+			where = "reserve"
 		offer_result = where
 		_append_log("%s joins the %s." % [name, where])
 		_event("%s  JOINS %s" % [NameCase.of(name), "PARTY" if where == "party" else "RESERVE"])
@@ -2834,6 +2886,41 @@ func offer_name() -> String:
 	if offer_unit == null:
 		return ""
 	return String(SurvivalData.demon_by_id(String(offer_unit.kind)).get("name", offer_unit.display_name))
+
+
+func offer_roster() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for m in SurvivalState.party():
+		rows.append({"where": "PARTY", "member": m})
+	for m in SurvivalState.reserve():
+		rows.append({"where": "RESERVE", "member": m})
+	return rows
+
+
+func _offer_pick_key(keycode: int) -> void:
+	var rows := offer_roster()
+	if rows.is_empty():
+		offer_pick = false
+		return
+	match keycode:
+		KEY_UP: offer_pick_index = posmod(offer_pick_index - 1, rows.size())
+		KEY_DOWN: offer_pick_index = posmod(offer_pick_index + 1, rows.size())
+		KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			var uid := String(rows[clampi(offer_pick_index, 0, rows.size() - 1)].member.uid)
+			if offer_pick_target != uid:
+				offer_pick_target = uid
+			else:
+				offer_swap_uid = uid
+				offer_pick = false
+				answer_offer(true)
+				return
+		KEY_X, KEY_ESCAPE:
+			if not offer_pick_target.is_empty():
+				offer_pick_target = ""
+			else:
+				offer_pick = false
+	if _offer_panel != null:
+		_offer_panel.queue_redraw()
 
 
 func answer_offer(yes: bool) -> void:
@@ -2889,8 +2976,43 @@ func _hide_offer_overlay() -> void:
 	_offer_panel = null
 
 
+func _draw_offer_pick() -> void:
+	var b := Rect2(22, 20, 500, 376)
+	var bold: Font = hud.ui_bold
+	var regular: Font = hud.ui_font
+	var ledger := TextFit.Ledger.new()
+	_offer_panel.draw_rect(Rect2(Vector2.ZERO, HUD_SCRIPT.SCREEN), Color(0.02, 0.01, 0.03, 0.9))
+	_offer_panel.draw_rect(b, Color(0.06, 0.03, 0.05, 0.98))
+	_offer_panel.draw_rect(b, Color("81e6a8"), false, 1.5)
+	TextFit.draw(_offer_panel, bold, "%s JOINS - WHO LEAVES?" % NameCase.of(offer_name()), Rect2(b.position.x + 12, b.position.y + 8, b.size.x - 24, 22),
+			13, Color("81e6a8"), HORIZONTAL_ALIGNMENT_CENTER, 9, false, ledger, "title")
+	var rows := offer_roster()
+	for i in rows.size():
+		var m: Dictionary = rows[i].member
+		var y := b.position.y + 40 + i * 28
+		var selected := i == offer_pick_index
+		var target := String(m.uid) == offer_pick_target
+		if selected or target:
+			_offer_panel.draw_rect(Rect2(b.position.x + 8, y, b.size.x - 16, 26), Color(1, 1, 1, 0.24 if target else 0.14))
+		var st := SurvivalState.member_stats(m)
+		TextFit.draw(_offer_panel, bold, ("> " if selected else "  ") + String(m.name), Rect2(b.position.x + 14, y + 2, 212, 22), 12,
+				Color.WHITE if selected else Color("d8cfc4"), HORIZONTAL_ALIGNMENT_LEFT, 9, false, ledger, "name%d" % i)
+		TextFit.draw(_offer_panel, regular, "%sHP %d/%d  SP %d" % ["DOWN  " if bool(m.get("down", false)) else "", SurvivalState.member_hp(m), st.max_hp, st.sp_value()],
+				Rect2(b.position.x + 232, y + 2, 170, 22), 10, Color("d8cfc4"), HORIZONTAL_ALIGNMENT_LEFT, 8, false, ledger, "stat%d" % i)
+		TextFit.draw(_offer_panel, bold, String(rows[i].where), Rect2(b.end.x - 100, y + 2, 86, 22), 10,
+				Color("81e6a8") if String(rows[i].where) == "PARTY" else Color("7fb4ff"), HORIZONTAL_ALIGNMENT_RIGHT, 8, false, ledger, "where%d" % i)
+	var hint := "Z: pick (Z again: confirm)   X: back"
+	if not offer_pick_target.is_empty():
+		hint = "%s leaves for good. Z: confirm   X: back" % String(SurvivalState.find_member(offer_pick_target).get("name", "?"))
+	TextFit.draw(_offer_panel, bold, hint, Rect2(b.position.x + 12, b.end.y - 30, b.size.x - 24, 24), 11, Color("f7f3ed"),
+			HORIZONTAL_ALIGNMENT_CENTER, 8, true, ledger, "hint")
+
+
 func _draw_offer() -> void:
 	if _offer_panel == null or offer_unit == null:
+		return
+	if offer_pick:
+		_draw_offer_pick()
 		return
 	var b := OFFER_BOUNDS
 	_offer_panel.draw_rect(Rect2(Vector2.ZERO, HUD_SCRIPT.SCREEN), Color(0.02, 0.01, 0.03, 0.72))
@@ -2903,8 +3025,10 @@ func _draw_offer() -> void:
 		var dst := Rect2(box.get_center() - sz * k * 0.5, sz * k)
 		_offer_panel.draw_texture_rect(_offer_texture, dst, false)
 	var bold: Font = hud.ui_bold
-	_draw_centered(_offer_panel, bold, "%s wants to join you." % offer_name(), b.get_center().x, b.position.y + 150, 12, Color("f7f3ed"))
-	_draw_centered(_offer_panel, bold, "Z: ACCEPT    X: REFUSE", b.get_center().x, b.position.y + 174, 11, Color("81e6a8"))
+	TextFit.draw(_offer_panel, bold, "%s wants to join you." % offer_name(), Rect2(b.position.x + 10, b.position.y + 136, b.size.x - 20, 20),
+			12, Color("f7f3ed"), HORIZONTAL_ALIGNMENT_CENTER, 8, false)
+	TextFit.draw(_offer_panel, bold, "Z: ACCEPT    X: REFUSE" if SurvivalState.has_room() else "Z: SWAP FOR SOMEONE    X: REFUSE",
+			Rect2(b.position.x + 10, b.position.y + 160, b.size.x - 20, 20), 11, Color("81e6a8"), HORIZONTAL_ALIGNMENT_CENTER, 8, false)
 
 
 # ---- Luta-teste do mapa
@@ -2940,9 +3064,13 @@ func _finish_duel(won: bool) -> void:
 				break
 		var m := SurvivalAllies.new_member(SurvivalState.new_uid(), String(d.get("candidate", "")),
 				d.get("stats", {}), int(s.get("seed", 1)), duel_kit)
-		var where := SurvivalState.add_member(m)
+		var swap_uid := String(d.get("replace", ""))
+		var where := SurvivalState.replace_member(swap_uid, m) if not swap_uid.is_empty() else SurvivalState.add_member(m)
+		if where.is_empty():
+			# Quem ia sair já não existe: tenta o lugar livre; sem lugar, o candidato some.
+			where = SurvivalState.add_member(m)
 		offer_result = where
-		_event("%s  JOINS %s" % [NameCase.of(name), "PARTY" if where == "party" else "RESERVE"])
+		_event("%s  JOINS %s" % [NameCase.of(name), "PARTY" if where == "party" else "RESERVE"] if not where.is_empty() else "%s  LEAVES  NO ROOM" % NameCase.of(name))
 	else:
 		_event("%s  LEAVES  TEST LOST" % NameCase.of(name))
 	Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)

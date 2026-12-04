@@ -195,7 +195,7 @@ func _run() -> void:
 	var narrow_cue: Dictionary = battle.hud.hero_role_cue(0)
 	var narrow_card0: Rect2 = battle.hud.status_rect(0)
 	var narrow_inner0 := Rect2(narrow_card0.position + Vector2.ONE, narrow_card0.size - Vector2(2.0, 2.0))
-	check(not narrow_cue.is_empty() and narrow_inner0.grow(0.01).encloses(narrow_cue.strip_rect) and not bool(narrow_cue.show_label), "D-136: narrow 3-hero card keeps the left strip and hides the bottom-right label cleanly (%s)" % str(narrow_cue))
+	check(not narrow_cue.is_empty() and narrow_inner0.grow(0.01).encloses(narrow_cue.strip_rect) and (not bool(narrow_cue.show_label) or float(narrow_cue.label_right) <= narrow_inner0.end.x), "D-136: 3-hero card keeps the left strip; the bottom-right label is hidden or fits inside the card (cards are wider since 2026-12-03) (%s)" % str(narrow_cue))
 	battle.hud.players.pop_back()
 	for i in 120:
 		if not battle.fx.is_busy(): break

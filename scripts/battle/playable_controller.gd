@@ -541,6 +541,7 @@ func can_be_absorbed(foe: BattleUnit) -> bool:
 ## D-185: segurar Shift acelera animações e pausas de resultado; nunca as barras de tempo, o
 ## aperto do ABSORB, o contra-ataque nem a cena de morte.
 const FAST_SPEED := 2.5
+const GameSpeed := preload("res://scripts/core/game_speed.gd")
 const FAST_MODES := ["busy", "continue", "announce"]
 var _fast := false
 
@@ -554,7 +555,7 @@ func sync_fast_forward() -> void:
 			and (rhythm == null or not rhythm._running) and (counter == null or not counter.running)
 	if want != _fast:
 		_fast = want
-		Engine.time_scale = FAST_SPEED if want else 1.0
+		Engine.time_scale = GameSpeed.scaled(FAST_SPEED if want else 1.0)
 
 
 func _process(_delta: float) -> void:
@@ -564,7 +565,7 @@ func _process(_delta: float) -> void:
 func _exit_tree() -> void:
 	if _fast:
 		_fast = false
-		Engine.time_scale = 1.0
+		Engine.time_scale = GameSpeed.scaled()
 	super._exit_tree()
 
 
@@ -1820,19 +1821,45 @@ func _enemy_counter_roll(enemy: BattleUnit) -> bool:
 var _counter_white_seconds: float = BattleMath.RHYTHM_FIXED_SECONDS
 
 
-## Overridable by tests: the random moment the enemy AI presses on its red rail.
-## When counter_ai_waits is ON (default, D-222), 85% of presses wait until after t_cross + 0.08s
-## so both pointers stay alive through the crossing; 15% feint early. Legacy uniform when OFF.
+var _counter_red_half: float = BattleMath.POINT_HALF_WIDTH
+## Habilidade do inimigo no contra-ataque (0..1): media da parte dele em AGI e em SP contra o heroi.
+var _counter_ai_skill := 0.5
+## Plano da IA nesta troca: se vai tentar a interrupcao perfeita (aperta no encontro dos ponteiros) e,
+## se sim, onde apertaria na marca caso o heroi aperte antes e o encontro deixe de valer (-1 = sem plano B).
+var _counter_ai_perfect_ok := false
+var _counter_ai_mark_time := -1.0
+
+
+static func counter_ai_skill(enemy: BattleUnit, hero: BattleUnit) -> float:
+	var e_agi := float(maxi(1, enemy.effective_agi()))
+	var h_agi := float(maxi(1, hero.effective_agi()))
+	var e_sp := float(maxi(1, enemy.current_sp))
+	var h_sp := float(maxi(1, hero.current_sp))
+	return 0.5 * e_agi / (e_agi + h_agi) + 0.5 * e_sp / (e_sp + h_sp)
+
+
+## Overridable by tests: the moment the enemy AI presses on its red rail.
+## Strategic (counter_ai_waits ON, default). Per exchange the AI chooses between two plans:
+##  - GO FOR THE INTERRUPT (chance 20% weaker .. 60% stronger, by AGI+SP share): presses at the crossing
+##    of the two pointers (perfect interruption + POINT) with an error of 1.0 .. 0.5 zones; if the hero
+##    presses first, the crossing stops mattering and it presses at its POINT mark instead.
+##  - PLAY THE MARK: waits for its red pointer to reach its POINT mark with an error of 1.8 .. 0.8 zones
+##    and never keeps an accidental perfect (it delays the press out of the alignment).
+## Rough perfect-interruption rate: ~10% weaker, ~30% equal, ~50% stronger. Legacy random when OFF.
 func _counter_ai_time(red_seconds: float) -> float:
+	var skill := clampf(_counter_ai_skill, 0.0, 1.0)
+	_counter_ai_mark_time = -1.0
 	if not GameSettings.counter_option("counter_ai_waits"):
+		_counter_ai_perfect_ok = true
 		return rng.randf_range(0.0, red_seconds)
-	var t_cross := BattleMath.counter_crossing_time(_counter_white_seconds, red_seconds)
-	if rng.randf() < 0.85:
-		var lo := minf(red_seconds, t_cross + 0.08)
-		return rng.randf_range(lo, red_seconds)
-	return rng.randf_range(0.0, minf(red_seconds, t_cross))
-
-
+	var zone := _counter_red_half * red_seconds
+	var t_mark := 0.5 * red_seconds
+	_counter_ai_perfect_ok = rng.randf() < lerpf(0.2, 0.6, skill)
+	if _counter_ai_perfect_ok:
+		var t_cross := BattleMath.counter_crossing_time(_counter_white_seconds, red_seconds)
+		_counter_ai_mark_time = clampf(t_mark + rng.randfn(0.0, zone * lerpf(1.8, 0.8, skill)), 0.0, red_seconds)
+		return clampf(t_cross + rng.randfn(0.0, zone * lerpf(1.0, 0.5, skill)), 0.0, red_seconds)
+	return clampf(t_mark + rng.randfn(0.0, zone * lerpf(1.8, 0.8, skill)), 0.0, red_seconds)
 ## `fast_side`: "white" (the hero's pointer) or "red" (the enemy's) runs 20% faster when that side's
 ## attack is HIGH SPEED (D-124); "" keeps both at the normal speed.
 func _counter_exchange(hero: BattleUnit, enemy: BattleUnit, kind: String, fast_side: String = "") -> Dictionary:
@@ -1849,6 +1876,8 @@ func _counter_exchange(hero: BattleUnit, enemy: BattleUnit, kind: String, fast_s
 	var white_seconds := SkillBook.bar_seconds(BattleMath.RHYTHM_FIXED_SECONDS, fast_side == "white")
 	red_seconds = SkillBook.bar_seconds(red_seconds, fast_side == "red")
 	_counter_white_seconds = white_seconds
+	_counter_red_half = red_half
+	_counter_ai_skill = counter_ai_skill(enemy, hero)
 	var hero_skill := _current_skill if kind == "enemy" else &""
 	var foe_skill := _announced_skill if kind == "panel" else &""
 	var white_blast := BattleMath.unit_blast_half(hero, enemy, kind == "panel", SkillBook.blast_mult(hero_skill))
@@ -1856,12 +1885,13 @@ func _counter_exchange(hero: BattleUnit, enemy: BattleUnit, kind: String, fast_s
 	var white_ptr_px := BattleMath.unit_pointer_px(hero, enemy, SkillBook.pointer_px_bonus(hero_skill))
 	var red_ptr_px := BattleMath.unit_pointer_px(enemy, hero, SkillBook.pointer_px_bonus(foe_skill))
 	counter.start(kind, rails[0], rails[1], white_seconds, red_seconds, white_half, red_half, _counter_ai_time(red_seconds), {
+		"ai_perfect_ok": _counter_ai_perfect_ok,
+		"ai_mark_time": _counter_ai_mark_time,
 		"white_blast_half": white_blast,
 		"red_blast_half": red_blast,
 		"white_ptr_px": white_ptr_px,
 		"red_ptr_px": red_ptr_px,
 		"wide_clash": GameSettings.counter_option("counter_wide_clash"),
-		"cross_marker": GameSettings.counter_option("counter_cross_marker"),
 		"slow_mo": GameSettings.counter_option("counter_slow_mo"),
 	})
 	_refresh_all()
@@ -3325,6 +3355,19 @@ func _skill_hit_fx(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	_hit_mods = {}
 	if applied < 0:
 		return applied
+	# D-237 Hema / Aton Hema: POINT da +N estagios de MAK ao conjurador (ate o fim do proximo round).
+	if int(fxd.get("mak_point", 0)) > 0 and attack == BattleMath.RhythmResult.POINT and attacker.is_alive():
+		for _s in int(fxd.mak_point):
+			_add_mak_stage(attacker)
+		_append_log("%s gains +%d MAK stage(s)." % [attacker.display_name, int(fxd.mak_point)])
+		_event("%s  MAK +%d" % [short_name(attacker), int(fxd.mak_point)])
+	# D-237 Talqa Kora: usada de novo no round seguinte, o espeto causa tambem 15 PHYS (+ATK) no contato.
+	if float(fxd.get("repeat_phys", 0)) > 0.0:
+		if _anpu_repeats(attacker, skill) and defender.is_alive():
+			_hit_mods = {"mult": 1.0}
+			_skill_hit(attacker, defender, int(fxd.repeat_phys), reacting, attack, defense, false)
+			_hit_mods = {}
+		attacker.skill_last_round[skill] = state.round_number
 	# D-222 VENOM BITE / Peseh Metut: the target's VENOM is ripped at the bite; the heal (+10 HP per stack) and the
 	# user's own 2 VENOM land when the orbs reach the user (`_finish_venom_drain`), always in that order.
 	if bool(fxd.get("venom_drain", false)):
@@ -3623,6 +3666,17 @@ func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 
 
 ## D-125: starts the grotesque choreography of `skill` on `victims` and returns its start time (-1 = none).
+## D-237: o ponteiro do golpe que vai tocar o VFX caiu no POINT (Hema marca o MAK so no POINT).
+var _gfx_point := false
+
+
+## D-237 Talqa Kora: a reza foi usada no round anterior (o espeto causa tambem o dano fisico).
+func _anpu_repeats(attacker: BattleUnit, skill: StringName) -> bool:
+	if float(SkillFx.fx_of(skill).get("repeat_phys", 0)) <= 0.0:
+		return false
+	return int(attacker.skill_last_round.get(skill, -99)) == state.round_number - 1
+
+
 func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> float:
 	if egyptian_fx != null and not victims.is_empty() and bool(SkillBook.def(skill).get("egyptian", false)):
 		var aim: BattleUnit = victims[0]
@@ -3640,6 +3694,10 @@ func _gfx_start(attacker: BattleUnit, skill: StringName, victims: Array) -> floa
 			return egyptian_fx.play_kha_heka(attacker, aim)
 		if skill == &"peseh_metut":
 			return egyptian_fx.play_peseh_metut(attacker, aim)
+		# Rezas do Anpu (criador 2026-12-04: "corrige"): Seti/Sesher, Hema/Aton Hema e Talqa Kora tocam o VFX
+		# aprovado em 2026-12-03 (AnpuGlyphFX), nascendo em quem conjura; antes caíam no visual do Seger.
+		if bool(SkillFx.fx_of(skill).get("anpu_prayer", false)):
+			return egyptian_fx.play_anpu_prayer(skill, attacker, aim, {"point": _gfx_point, "rep": _anpu_repeats(attacker, skill)})
 		var lost := &""
 		if aim == _announcing_unit and SkillBook.blocked_by_silence(_announced_skill):
 			lost = _announced_skill
@@ -3917,6 +3975,7 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		second = null
 		defense = await _skill_defense_timing(defender, attacker, marks, defense_paid)
 	_defender_defending = defense_paid
+	_gfx_point = not attack.is_empty() and attack[0] == BattleMath.RhythmResult.POINT
 	var gstart := _gfx_start(attacker, skill, [defender, second if second != null else defender])
 	var prev := -1
 	for i in marks.size():

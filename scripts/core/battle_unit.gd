@@ -59,6 +59,8 @@ var mends: Array[int] = []
 var def_stages: Array[int] = []
 ## D-129 Floater Eye buffs (1 full round each, {"round": cast round, "owner": turn owner id}).
 var mak_stages: Array[Dictionary] = []
+## D-237: ultimo round em que cada reza/skill foi usada (Talqa Kora: repetir no round seguinte).
+var skill_last_round: Dictionary = {}
 var def_round_stages: Array[Dictionary] = []
 var mef_stages: Array[Dictionary] = []
 var agi_buffs: Array[Dictionary] = []
@@ -528,7 +530,7 @@ static var enemy_hp_floor: int = 0
 ## `same_blow`: acréscimo do mesmo golpe (Marca do Sol, parte % do Drain Claw, detonação).
 ## Devolve o dano causado (no ES ou no HP).
 func take_damage(amount: int, same_blow: bool = false) -> int:
-	amount = maxi(0, amount)
+	amount = scale_damage(amount)
 	if same_blow:
 		if es_just_broke:
 			return 0
@@ -555,11 +557,29 @@ func take_damage(amount: int, same_blow: bool = false) -> int:
 	if es_vulnerable:
 		es_vulnerable = false
 		amount += int(floor(float(amount) * ES_BREAK_BONUS))
-	return take_hp_damage(amount)
+	return _apply_hp_loss(amount)
+
+
+## Multiplicador global de TODO dano (ES e HP, golpes, magias, preces, queimadura, veneno, sangramento), de qualquer
+## lado. Criador 2026-12-04: todo dano +20% (teto de 5 minutos por luta). O laboratório pode sobrescrevê-lo por
+## `AI_LAB_DAMAGE_MULT` (experimentos); sem a variável, vale este padrão.
+const DAMAGE_MULTIPLIER_DEFAULT := 1.2
+static var damage_multiplier: float = DAMAGE_MULTIPLIER_DEFAULT
+
+
+static func scale_damage(amount: int) -> int:
+	amount = maxi(0, amount)
+	if amount <= 0 or damage_multiplier == 1.0:
+		return amount
+	return maxi(1, int(round(float(amount) * damage_multiplier)))
 
 
 ## Dano contínuo (queimadura, veneno): ignora o ES e vai direto ao HP.
 func take_hp_damage(amount: int) -> int:
+	return _apply_hp_loss(scale_damage(amount))
+
+
+func _apply_hp_loss(amount: int) -> int:
 	last_hit_es = false
 	var max_loss := current_hp
 	if not is_player and enemy_hp_floor > 0 and current_hp >= enemy_hp_floor:

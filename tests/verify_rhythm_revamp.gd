@@ -103,7 +103,7 @@ func _run() -> void:
 	root.add_child(cbar)
 	await process_frame
 	cbar.start("enemy", Rect2(100, 100, 200, 14), Rect2(100, 120, 200, 14), 1.0, 1.0, 0.05, 0.05, 0.9, {
-		"slow_mo": true, "wide_clash": true, "cross_marker": true, "white_ptr_px": 10, "red_ptr_px": 10,
+		"slow_mo": true, "wide_clash": true, "white_ptr_px": 10, "red_ptr_px": 10,
 	})
 	cbar.elapsed = 0.46 # white=0.46, red=0.54 -> diff=0.08 <= 0.11 -> slow_mo active
 	check(cbar.in_slow_mo(), "Counter bar activates slow-mo near crossing")
@@ -111,22 +111,54 @@ func _run() -> void:
 	check(cbar.elapsed < 0.46 + 0.07, "Slow-mo slows elapsed progression by ~0.55x (got %.3f)" % cbar.elapsed)
 	cbar.queue_free()
 
-	# 8. _counter_ai_time waits past t_cross most of the time when ON vs early hits when OFF
+	# 8. IA estrategica: ora tenta a interrupcao (encontro), ora joga a marca; chance sobe com a habilidade
 	var ctrl: Control = load("res://scripts/battle/playable_controller.gd").new()
 	ctrl.rng.seed = 2026
-	ctrl._counter_white_seconds = 1.0
-	var after_cross := 0
 	GameSettings.set_counter_option("counter_ai_waits", true)
+	var go_rate := func(skill: float) -> int:
+		ctrl._counter_ai_skill = skill
+		ctrl._counter_white_seconds = 1.0
+		var n := 0
+		for _i in 600:
+			ctrl._counter_ai_time(1.0)
+			if ctrl._counter_ai_perfect_ok:
+				n += 1
+		return n
+	var weak: int = go_rate.call(0.0)
+	var strong: int = go_rate.call(1.0)
+	check(weak > 600 * 0.12 and weak < 600 * 0.3 and strong > 600 * 0.5 and strong < 600 * 0.7,
+			"AI goes for the interrupt 20%%..60%% by skill (weak %d/600, strong %d/600)" % [weak, strong])
+	ctrl._counter_ai_skill = 0.5
+	var plan_b := 0
 	for _i in 200:
-		if ctrl._counter_ai_time(1.0) >= 0.50:
-			after_cross += 1
-	check(after_cross > 150, "AI waits past crossing most of the time when counter_ai_waits ON (got %d/200)" % after_cross)
+		ctrl._counter_ai_time(1.0)
+		if ctrl._counter_ai_perfect_ok and ctrl._counter_ai_mark_time >= 0.0:
+			plan_b += 1
+		check(ctrl._counter_ai_perfect_ok or ctrl._counter_ai_mark_time < 0.0, "Plan B only exists when going for the crossing")
+	check(plan_b > 0, "Going for the crossing carries a plan B at the mark")
+	# a barra: IA sem permissao de perfeita adia o aperto ate sair do alinhamento
+	var rbar: Control = load("res://scripts/battle/counter_rhythm_bar.gd").new()
+	root.add_child(rbar)
+	await process_frame
+	rbar.start("enemy", Rect2(100, 100, 200, 14), Rect2(100, 120, 200, 14), 1.0, 1.0, 0.05, 0.05, 0.5, {"ai_perfect_ok": false})
+	rbar.elapsed = 0.49
+	rbar._process(0.0)
+	check(rbar.running and rbar.red_stop < 0.0, "AI without perfect permission waits while pointers are aligned")
+	for _i in 30:
+		rbar._process(0.01)
+	check(rbar.red_stop >= 0.0 and not rbar.red_perfect, "AI then presses without a perfect interruption")
+	# plano B: heroi aperta antes do encontro, a IA mira a marca
+	rbar.start("enemy", Rect2(100, 100, 200, 14), Rect2(100, 120, 200, 14), 1.0, 1.0, 0.05, 0.05, 0.3, {"ai_perfect_ok": true, "ai_mark_time": 0.5})
+	rbar.elapsed = 0.1
+	rbar.press_player()
+	check(rbar.running and absf(rbar.ai_press_time - 0.5) < 0.001, "Hero pressed first: AI retargets its mark (%.3f)" % rbar.ai_press_time)
+	rbar.queue_free()
 	GameSettings.set_counter_option("counter_ai_waits", false)
 	var early_count := 0
 	for _i in 200:
 		if ctrl._counter_ai_time(1.0) < 0.50:
 			early_count += 1
-	check(early_count > 70, "AI spreads uniformly when counter_ai_waits OFF (early %d/200)" % early_count)
+	check(early_count > 70, "Legacy random AI when counter_ai_waits OFF (early %d/200)" % early_count)
 	ctrl.free()
 
 	print("VERIFY_RHYTHM_REVAMP: %d checks, FAILURES: %d" % [checks, failures])

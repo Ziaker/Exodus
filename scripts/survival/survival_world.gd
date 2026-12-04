@@ -75,6 +75,11 @@ var menu_tab := 0
 var heal_index := 0
 var heal_target := -1
 var codex_index := 0
+## Criador 2026-12-04: a aba CODEX troca entre DEMONS e SPELLS (Z). SPELLS lista só as magias já vistas.
+var codex_mode := "demons"
+## Codex de magias: aba de origem (Tab) e filtro de função (F).
+var spell_origin: StringName = &"prayer"
+var spell_function: StringName = &"all"
 var _step_counter := 0
 ## D-143 (5): passos para a lua (persistidos a cada troca de fase e ao salvar).
 var _moon_steps := 0
@@ -302,7 +307,6 @@ func _process(delta: float) -> void:
 	_update_stairs_seal()
 	_floater_time += delta
 	_update_floater_sprites()
-	_keep_sprite_size()
 	_hide_props_underfoot()
 	_tick_spawn(delta)
 	_tick_fights(delta)
@@ -1559,11 +1563,13 @@ func _put_chest_back() -> void:
 ## Criador 2026-11-27 ("virar pra frente quando perto de uma parede quebra o visual, não é pra não conseguir ver nada"):
 ## a câmera fica na borda de trás da célula; na Necrópole, quando a célula de TRÁS é parede, a rocha entra nessa borda e,
 ## ao virar para a frente, a tela enche de rocha (preto). Nesse caso a câmera recua para o centro da célula (suave).
-func _pull_camera_from_rock(delta: float) -> void:
+func _pull_camera_from_rock(_delta: float) -> void:
+	# Criador 2026-12-03: a câmera NUNCA se mexe com o jogador parado (o recuo animado de 0,5 tile fazia NPCs e cenário
+	# mudarem de tamanho e de lugar). Na Necrópole ela fica sempre no centro da célula, onde nunca há rocha (era o que o
+	# recuo conseguia só quando havia parede atrás).
 	if camera == null or SurvivalState.stratum() != 1:
 		return
-	var target := 0.0 if is_wall(cell - DIRS[facing]) else 0.5
-	camera.position.z = move_toward(camera.position.z, target, delta * 2.5)
+	camera.position.z = 0.0
 
 
 ## Posiciona cada Floater Eye flutuando ao lado e acima do humano/Mazik acompanhado,
@@ -1610,33 +1616,6 @@ func _update_floater_sprites() -> void:
 			var side := 0.28 if eyes.size() == 1 else (-0.30 if i == 0 else 0.30)
 			var hover_y := 0.17 + sin(_floater_time * 3.0 + float(i) * 2.2) * 0.025
 			eye.position = host.position + right * side + Vector3(0.0, hover_y, 0.0)
-
-
-## Os sprites 3D (inimigos, NPCs, Floater Eyes) mudavam de tamanho quando o jogador parava em frente
-## a eles: `_pull_camera_from_rock` recua a câmera de 0,5 tile (parede atrás), o que muda a profundidade
-## até o sprite e o faz encolher/crescer. Aqui a escala compensa esse recuo, e o sprite fica sempre
-## do tamanho que teria com a câmera na posição padrão (borda de trás da célula).
-func _keep_sprite_size() -> void:
-	if camera == null or not is_instance_valid(camera):
-		return
-	var back: Vector3 = camera.get_parent().global_transform.basis.z
-	var nominal: Vector3 = camera.global_position + back * (0.5 - camera.position.z)
-	var forward: Vector3 = -camera.global_transform.basis.z
-	var sprites: Array = enemy_sprites.values() + npc_sprites.values()
-	for eyes: Array in floater_sprites.values():
-		sprites.append_array(eyes)
-	for sprite: Sprite3D in sprites:
-		if sprite == null or not is_instance_valid(sprite):
-			continue
-		if not sprite.has_meta("base_scale"):
-			sprite.set_meta("base_scale", sprite.scale)
-		var depth_now: float = (sprite.global_position - camera.global_position).dot(forward)
-		var depth_nominal: float = (sprite.global_position - nominal).dot(forward)
-		var base: Vector3 = sprite.get_meta("base_scale")
-		if depth_nominal < 0.05 or depth_now < 0.05:
-			sprite.scale = base
-		else:
-			sprite.scale = base * (depth_now / depth_nominal)
 
 
 func _can_step(from: Vector2i, to: Vector2i) -> bool:
@@ -2245,7 +2224,37 @@ var _trimmed_pictures := {}
 ## As figuras dos eventos (D-074) não têm todas 185 px como as do VX: a do Jack Frost
 ## mercador tem 216 px com espaço vazio embaixo e flutuava. Aqui a figura é recortada
 ## na parte opaca e os pés ficam na mesma linha de chão de uma figura de 185 px.
+## Criador 2026-12-03: a figura 2D ao chegar ao tile ao lado tem de ter o MESMO tamanho e lugar que o sprite 3D tinha
+## (antes mudava de 96 a 278 px conforme o NPC e descia ~90 px). Mesma região recortada, mesmo retângulo projetado.
 func _show_picture(npc: Dictionary) -> void:
+	_place_picture(npc)
+	_fit_picture_to_sprite(npc)
+
+
+func _fit_picture_to_sprite(npc: Dictionary) -> void:
+	var sprite: Sprite3D = npc_sprites.get(_npc_key(npc))
+	if sprite == null or not is_instance_valid(sprite) or sprite.texture == null or camera == null:
+		return
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sprite.texture
+	atlas.region = sprite.region_rect if sprite.region_enabled else Rect2(Vector2.ZERO, sprite.texture.get_size())
+	var up: Vector3 = camera.global_transform.basis.y
+	var right: Vector3 = camera.global_transform.basis.x
+	var half_h: float = atlas.region.size.y * sprite.pixel_size * sprite.scale.y * 0.5
+	var half_w: float = atlas.region.size.x * sprite.pixel_size * sprite.scale.x * 0.5
+	var mid: Vector3 = sprite.global_position + up * (sprite.offset.y * sprite.pixel_size * sprite.scale.y) + right * (sprite.offset.x * sprite.pixel_size * sprite.scale.x)
+	var corner_a: Vector3 = mid + up * half_h - right * half_w
+	var corner_b: Vector3 = mid - up * half_h + right * half_w
+	if not camera.is_inside_tree() or camera.is_position_behind(corner_a) or camera.is_position_behind(corner_b):
+		return  # câmera ainda fora da árvore ou NPC atrás dela: fica a figura original
+	var top_left: Vector2 = camera.unproject_position(corner_a)
+	var bottom_right: Vector2 = camera.unproject_position(corner_b)
+	npc_picture.texture = atlas
+	npc_picture.position = top_left.floor()
+	npc_picture.size = (bottom_right - top_left).round()
+
+
+func _place_picture(npc: Dictionary) -> void:
 	var role := String(npc.get("role", ""))
 	if _is_cut_out(npc):
 		# D-111: o candidato aparece de frente como os eventos (figura recortada, pés no chão);
@@ -3019,6 +3028,15 @@ func ui_font_regular() -> Font:
 
 func _text(font: Font, text: String, x: float, y: float, px: int, color: Color,
 		align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	# Rede de segurança: texto que passaria da borda da tela é reduzido/cortado com "..." (TextFit).
+	var room := SCREEN.x - x
+	if align == HORIZONTAL_ALIGNMENT_CENTER:
+		room = 2.0 * minf(x, SCREEN.x - x)
+	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
+		room = x
+	var fitted := TextFit.fit_line(font, text, px, maxf(8.0, room - 4.0))
+	text = fitted.text
+	px = fitted.px
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var dx := x
 	if align == HORIZONTAL_ALIGNMENT_CENTER:
@@ -3392,6 +3410,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						move_menu(1)
 				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: confirm_menu()
+				KEY_TAB:
+					if menu_tab == 2 and codex_mode == "spells":
+						cycle_spell_origin(1)
+				KEY_F:
+					if menu_tab == 2 and codex_mode == "spells":
+						cycle_spell_function()
 				KEY_N:
 					if menu_tab == 0 and menu_target < 0 and menu_sub == "" and not map_duat.active():
 						SurvivalState.set_ai_no_kill(not SurvivalState.ai_no_kill())
@@ -3436,7 +3460,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_X, KEY_ESCAPE:
 					if not reserve_pick.is_empty():
 						reserve_pick = ""
-						reserve_feedback = "CANCELLED."
+						reserve_feedback = "Roster full: choose who leaves for the newcomer (Z). X cancels." if replace_mode else "CANCELLED."
+					elif replace_mode:
+						_cancel_replace()
 					else:
 						reserve_open = false
 					_redraw()
@@ -3518,8 +3544,11 @@ func _draw_choice_bar(title: String, right_text: String, labels: Array[String], 
 	# Fundo opaco: o HUD base desenha o painel antes desta barra e o texto vazaria.
 	hud.draw_rect(bar, Color(0.03, 0.03, 0.04, 1.0))
 	hud.draw_rect(Rect2(bar.position + Vector2(0.5, 0.5), bar.size - Vector2.ONE), Color(1, 1, 1, 0.65), false, 1)
-	_str(title, bar.position.x + 12, bar.position.y + 20, Color.WHITE, 13, true)
-	_str(right_text, bar.end.x - 12, bar.position.y + 20, GOLD_INK, 12, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	# Título à esquerda e dados à direita dividem a faixa sem se tocar (TextFit).
+	var half := (bar.size.x - 36.0) * 0.5
+	var bold_f := ui_bold if ui_bold != null else ui_font
+	TextFit.draw(hud, bold_f, title, Rect2(bar.position.x + 12, bar.position.y + 4, half, 20), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 8, false)
+	TextFit.draw(hud, bold_f, right_text, Rect2(bar.end.x - 12 - half, bar.position.y + 4, half, 20), 12, GOLD_INK, HORIZONTAL_ALIGNMENT_RIGHT, 8, false)
 	hud.draw_line(Vector2(bar.position.x + 10, bar.position.y + 29), Vector2(bar.end.x - 10, bar.position.y + 29), Color(1, 1, 1, 0.28))
 	var opt_count := maxi(1, labels.size())
 	var margin_x := 12.0
@@ -3534,13 +3563,10 @@ func _draw_choice_bar(title: String, right_text: String, labels: Array[String], 
 		hud.draw_rect(cell_rect, Color(1, 1, 1, 0.16) if selected else Color(1, 1, 1, 0.04))
 		hud.draw_rect(cell_rect, Color.WHITE if selected else Color(1, 1, 1, 0.32), false, 1.5 if selected else 1.0)
 		var label := ("> " if selected else "") + labels[i]
-		var px := 12
 		var font := ui_bold if selected and ui_bold != null else ui_font
-		while px > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > cell_w - 6.0:
-			px -= 1
-		_str(label, cell_rect.get_center().x, opt_y + 23.0, Color.WHITE if selected else INK, px, selected, HORIZONTAL_ALIGNMENT_CENTER)
+		TextFit.draw(hud, font, label, cell_rect.grow(-4.0), 12, Color.WHITE if selected else INK, HORIZONTAL_ALIGNMENT_CENTER, 8, true, null, "", true)
 	hud.draw_line(Vector2(bar.position.x + 10, bar.position.y + 84), Vector2(bar.end.x - 10, bar.position.y + 84), Color(1, 1, 1, 0.2))
-	_str(feedback, bar.position.x + 12, bar.position.y + 103, INK, 11)
+	TextFit.draw(hud, ui_font, feedback, Rect2(bar.position.x + 12, bar.position.y + 88, bar.size.x - 24, 26), 11, INK, HORIZONTAL_ALIGNMENT_LEFT, 8, true)
 
 
 ## D-185: relíquias paradas que ainda cabem em alguém do grupo (0 = nada a fazer no RELICS).
@@ -3735,6 +3761,14 @@ func _draw_moon(_at: Vector2, index: int) -> void:
 	hud.draw_texture(_moon_art.texture(index, 22, 2), c - Vector2(22, 22))
 	var col := moon_title_color(index)
 	var x := FRAME_RECT.position.x + 10
+	# Placa atrás do texto da lua: nunca texto solto sobre a arte da parede.
+	var lines: Array[String] = ["%s MOON" % SurvivalFortune.moon_name(index), moon_steps_text(_moon_steps), moon_effect_text(index)]
+	var plate_w := 0.0
+	for i in lines.size():
+		if not lines[i].is_empty():
+			plate_w = maxf(plate_w, ui_bold.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, [12, 9, 10][i]).x)
+	var plate_h := 44.0 if not lines[2].is_empty() else 30.0
+	hud.draw_rect(Rect2(x - 4, c.y + 56, plate_w + 10, plate_h), Color(MOON_PAINT.PLUM, 0.78))
 	_moon_text("%s MOON" % SurvivalFortune.moon_name(index), x, c.y + 68, col, 12)
 	_moon_text(moon_steps_text(_moon_steps), x, c.y + 82, MOON_PAINT.FOG, 9)
 	if not moon_effect_text(index).is_empty():
@@ -3995,11 +4029,21 @@ func _resolve_player_step() -> void:
 func _spring_trap() -> bool:
 	var s := SurvivalState.data()
 	for trap in traps:
-		if trap.cell != cell or (s.get("traps_hit", []) as Array).has(String(trap.id)):
+		if trap.cell != cell:
 			continue
+		var trap_id := String(trap.id)
+		var ambush_id := ""
+		if String(trap.trap) == "ambush":
+			ambush_id = SurvivalFortune.stratum_foe(int(s.get("seed", 1)), SurvivalState.stratum(), trap_id) + "@trap"
 		var hit: Array = (s.get("traps_hit", []) as Array).duplicate()
-		hit.append(String(trap.id))
-		SurvivalState.patch({"traps_hit": hit})
+		if hit.has(trap_id):
+			# Um único disparo, com direito a reencontrar o ladrão da emboscada interrompida.
+			var key := SurvivalState.gilded_theft_key(ambush_id, "", trap_id)
+			if SurvivalState.stratum() != 3 or ambush_id.is_empty() or SurvivalState.gilded_theft_at(key).is_empty():
+				continue
+		else:
+			hit.append(trap_id)
+			SurvivalState.patch({"traps_hit": hit})
 		match String(trap.trap):
 			"wound":
 				_cut_party_hp(SurvivalFortune.TRAP_HP_CUT)
@@ -4010,7 +4054,7 @@ func _spring_trap() -> bool:
 				feedback("TRAP! A cursed toll: -%dM." % lost, [], "trap")
 			"ambush":
 				feedback("TRAP! A demon was waiting in the dark.", [], "trap")
-				_begin_battle({"id": SurvivalFortune.stratum_foe(int(s.get("seed", 1)), SurvivalState.stratum(), String(trap.id)) + "@trap"})
+				_begin_battle({"id": ambush_id, "trap_id": trap_id})
 				return true
 		_redraw()
 		return false
@@ -4116,6 +4160,7 @@ func _begin_battle(enemy: Dictionary) -> void:
 	SurvivalState.patch({
 		"encounter_id": SurvivalData.species_of(id),
 		"encounter_instance": id,
+		"encounter_trap": String(enemy.get("trap_id", "")),
 		"encounter_ghoul": ghoul_id,
 	})
 	super._begin_battle(enemy)
@@ -4217,6 +4262,11 @@ var reserve_open := false
 var reserve_index := 0
 var reserve_pick := ""
 var reserve_feedback := ""
+## Troca por um novato: o painel RESERVE vira "escolha quem sai". `replace_job` = "event" (recrutável do
+## mapa; repete a opção do evento) ou "hire" (santuário); `_swap_uid` = quem sai, consumido pela ação.
+var replace_mode := false
+var replace_job := ""
+var _swap_uid := ""
 var menu_open := false
 var menu_index := 0
 var menu_target := -1
@@ -4287,8 +4337,8 @@ func cutout(path: String, tint: Color = Color(0, 0, 0, 0)) -> Texture2D:
 
 ## Precisa tirar o fundo e a moldura do VX (recrutáveis e personagens desenhados como battler).
 func _is_cut_out(npc: Dictionary) -> bool:
-	return String(npc.get("role", "")) in SurvivalAllies.COMPANION_ROLES \
-			or String(npc.get("picture", "")).begins_with(SurvivalData.BATTLERS_DIR)
+	# Criador 2026-12-03: NENHUM NPC aparece com o quadrado de fundo do VX (verde); toda figura é recortada.
+	return not String(npc.get("picture", "")).is_empty()
 
 
 ## Figura recortada de um recrutável (a do Yoch é pintada de amarelo).
@@ -4370,6 +4420,16 @@ func recruit_text(npc: Dictionary) -> String:
 
 
 func recruit_options(npc: Dictionary) -> Array[Dictionary]:
+	var opts := _recruit_options_base(npc)
+	# Grupo e reserva cheios: a ação principal passa a TROCAR por alguém (nunca bloqueia).
+	if not SurvivalState.has_room():
+		for o in opts:
+			if String(o.id) != "leave":
+				o["label"] = "SWAP: " + String(o.label)
+	return opts
+
+
+func _recruit_options_base(npc: Dictionary) -> Array[Dictionary]:
 	var leave := {"id": "leave", "label": "LEAVE"}
 	if String(npc.get("role", "")) == "yoch":
 		return [{"id": "join", "label": "TAKE YOCH"}, leave]
@@ -4396,13 +4456,15 @@ func _no_room_text() -> String:
 func _confirm_recruit(id: String) -> bool:
 	var npc := active_event
 	var s := SurvivalState.data()
+	var swap_uid := _swap_uid
+	_swap_uid = ""
+	if not SurvivalState.has_room() and swap_uid.is_empty():
+		open_replace("event")
+		return false
 	if id == "duel":
-		if not SurvivalState.has_room():
-			event_feedback = _no_room_text()
-			return false
 		var stats := recruit_stats(String(npc.candidate))
 		SurvivalState.patch({"duel": {"encounter": String(npc.id), "candidate": String(npc.candidate),
-			"stats": stats, "snapshot": {"fallen_hp": int(s.fallen_hp), "fallen_en": int(s.fallen_en),
+			"stats": stats, "replace": swap_uid, "snapshot": {"fallen_hp": int(s.fallen_hp), "fallen_en": int(s.fallen_en),
 				"party": (s.get("party", []) as Array).duplicate(true), "continues": int(s.continues),
 				"gains": (s.get("gains", {}) as Dictionary).duplicate(true),
 				"hero_souls": (s.get("hero_souls", []) as Array).duplicate(true)}}})
@@ -4411,9 +4473,6 @@ func _confirm_recruit(id: String) -> bool:
 		talking_npc = {}
 		npc_picture.visible = false
 		_begin_battle({"id": String(npc.candidate)})
-		return false
-	if not SurvivalState.has_room():
-		event_feedback = _no_room_text()
 		return false
 	var m: Dictionary = {}
 	if String(npc.get("role", "")) == "yoch":
@@ -4437,7 +4496,11 @@ func _confirm_recruit(id: String) -> bool:
 					return false
 				SurvivalState.patch({"macca": int(s.macca) - price})
 		m = SurvivalAllies.new_member(SurvivalState.new_uid(), String(npc.candidate), stats, int(s.get("seed", 1)))
-	var where := SurvivalState.add_member(m)
+	var gone_name := String(SurvivalState.find_member(swap_uid).get("name", ""))
+	var where := SurvivalState.replace_member(swap_uid, m) if not swap_uid.is_empty() else SurvivalState.add_member(m)
+	if where.is_empty():
+		event_feedback = _no_room_text()
+		return false
 	if String(npc.get("role", "")) == "recruit":
 		var done: Array = (SurvivalState.data().get("recruits_done", []) as Array).duplicate()
 		done.append(String(npc.id))
@@ -4447,7 +4510,7 @@ func _confirm_recruit(id: String) -> bool:
 		var joined: Array = (SurvivalState.data().get("recruits_done", []) as Array).duplicate()
 		joined.append("s%d_%s" % [SurvivalState.stratum(), String(npc.role)])
 		SurvivalState.patch({"recruits_done": joined})
-	event_feedback = "%s joins the %s." % [String(m.name), where]
+	event_feedback = "%s joins the %s." % [String(m.name), where] if gone_name.is_empty() else "%s takes the place of %s in the %s." % [String(m.name), gone_name, where]
 	return true
 
 
@@ -4500,15 +4563,20 @@ func confirm_hire() -> bool:
 		return false
 	var row: Dictionary = rows[clampi(hire_index, 0, rows.size() - 1)]
 	var s := SurvivalState.data()
-	if not SurvivalState.has_room():
-		hire_feedback = _no_room_text()
-	elif int(s.get("macca", 0)) < int(row.price):
+	var swap_uid := _swap_uid
+	_swap_uid = ""
+	if int(s.get("macca", 0)) < int(row.price):
 		hire_feedback = "NOT ENOUGH MACCA (need %dM)." % int(row.price)
+	elif not SurvivalState.has_room() and swap_uid.is_empty():
+		hire_open = false
+		open_replace("hire")
+		return false
 	else:
 		var hired: Array = (s.get("hired", []) as Array).duplicate()
 		hired.append("%d:%s" % [SurvivalState.stratum(), String(row.id)])
 		SurvivalState.patch({"macca": int(s.macca) - int(row.price), "hired": hired})
-		var where := SurvivalState.add_member(SurvivalAllies.new_member(SurvivalState.new_uid(), String(row.id), row.stats, int(s.get("seed", 1))))
+		var hired_m := SurvivalAllies.new_member(SurvivalState.new_uid(), String(row.id), row.stats, int(s.get("seed", 1)))
+		var where := SurvivalState.replace_member(swap_uid, hired_m) if not swap_uid.is_empty() else SurvivalState.add_member(hired_m)
 		hire_feedback = "%s joins the %s." % [String(row.name), where]
 		hire_index = 0
 		_sync_party_from_state()
@@ -4528,6 +4596,50 @@ func reserve_rows() -> Array[Dictionary]:
 	return rows
 
 
+## Abre o painel RESERVE em modo troca: Z escolhe quem sai (2º Z confirma), X volta.
+func open_replace(job: String) -> void:
+	replace_mode = true
+	replace_job = job
+	reserve_open = true
+	reserve_index = 0
+	reserve_pick = ""
+	reserve_feedback = "Roster full: choose who leaves for the newcomer (Z). X cancels."
+	_redraw()
+
+
+func _cancel_replace() -> void:
+	var job := replace_job
+	replace_mode = false
+	replace_job = ""
+	reserve_pick = ""
+	reserve_open = false
+	if job == "hire":
+		hire_open = true
+	_redraw()
+
+
+func _confirm_replace(row: Dictionary) -> void:
+	var uid := String(row.member.uid)
+	if reserve_pick != uid:
+		reserve_pick = uid
+		reserve_feedback = "%s leaves for good. Z: confirm   X: back." % String(row.member.name)
+		_redraw()
+		return
+	var job := replace_job
+	_swap_uid = uid
+	replace_mode = false
+	replace_job = ""
+	reserve_pick = ""
+	reserve_open = false
+	if job == "hire":
+		hire_open = true
+		confirm_hire()
+	else:
+		confirm_event()
+		_sync_party_from_state()
+	_redraw()
+
+
 func open_reserve() -> void:
 	close_service()
 	reserve_open = true
@@ -4543,6 +4655,9 @@ func confirm_reserve() -> void:
 		return
 	var row: Dictionary = rows[clampi(reserve_index, 0, rows.size() - 1)]
 	var uid := String(row.member.uid)
+	if replace_mode:
+		_confirm_replace(row)
+		return
 	if not reserve_pick.is_empty():
 		# Segundo Z: o aliado da reserva troca de lugar com este do grupo.
 		if String(row.where) == "party" and SurvivalState.move_member(reserve_pick, uid):
@@ -4683,7 +4798,8 @@ func move_menu(delta: int) -> void:
 		_redraw()
 		return
 	if menu_tab == 2:
-		codex_index = posmod(codex_index + delta, SurvivalData.DEMONS.size())
+		var codex_size: int = SurvivalData.DEMONS.size() if codex_mode == "demons" else maxi(1, spell_codex_view().size())
+		codex_index = posmod(codex_index + delta, codex_size)
 		_redraw()
 		return
 	if menu_sub == "choice":
@@ -4710,6 +4826,8 @@ func confirm_menu() -> void:
 		_confirm_field_heal()
 		return
 	if menu_tab == 2:
+		codex_mode = "spells" if codex_mode == "demons" else "demons"
+		codex_index = 0
 		_redraw()
 		return
 	if menu_sub == "choice":
@@ -4868,10 +4986,64 @@ func inspect_entries(uid: String) -> Array[Dictionary]:
 		spells = m.get("spells", [])
 	for sk in skills:
 		var d := SkillBook.def(StringName(sk))
-		out.append({"name": SkillBook.display_name(StringName(sk)), "text": String(d.get("info", ""))})
+		out.append({"name": SkillBook.display_name(StringName(sk)), "text": String(d.get("info", "")), "id": StringName(sk)})
 	for sp in spells:
-		out.append({"name": PrayerBook.spell_name(StringName(sp)), "text": String(PrayerBook.spell(StringName(sp)).get("info", ""))})
+		out.append({"name": PrayerBook.spell_name(StringName(sp)), "text": String(PrayerBook.spell(StringName(sp)).get("info", "")), "id": StringName(sp)})
 	return out
+
+
+const INFO_LAYOUT := preload("res://scripts/core/skill_info_layout.gd")
+const KEYWORD_INK := preload("res://scripts/ui/keyword_ink.gd")
+const SPELL_TYPES := preload("res://scripts/core/spell_codex_types.gd")
+const SkillPreview := preload("res://scripts/ui/skill_preview.gd")
+const INSPECT_PREVIEW_MIN := 0.3
+const INSPECT_PREVIEW_MAX := 0.62
+var _inspect_preview: Control = null
+
+
+## Palco ao vivo do INSPECT: nasce na primeira vez e só mostra/renderiza com o submenu aberto.
+func _inspect_preview_node() -> Control:
+	if _inspect_preview == null:
+		_inspect_preview = SkillPreview.new()
+		_inspect_preview.is_wanted = func() -> bool: return menu_open and (menu_sub == "inspect" or (menu_tab == 2 and codex_mode == "spells"))
+		_inspect_preview.playing_changed.connect(_redraw)
+		_overlay.add_child(_inspect_preview)
+	return _inspect_preview
+
+
+## Criador 2026-12-04: paleta B (poucas cores por categoria) escolhida para as palavras de mecânica.
+var inspect_palette: StringName = KEYWORD_INK.PALETTE_B
+
+
+## Desenha `text` com quebra de linha por palavra e cada palavra-chave na cor da paleta; devolve a altura usada.
+func _draw_rich(text: String, x: float, baseline: float, width: float, size: int, base: Color) -> float:
+	var line_h := ui_font.get_height(size)
+	var space_w := ui_font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	# Átomos: pedaços coloridos sem espaço; os espaços separam as palavras (que não se partem ao quebrar a linha).
+	var words: Array = [[]]
+	for piece in KEYWORD_INK.runs(text, inspect_palette, base):
+		var parts: PackedStringArray = String(piece.text).split(" ")
+		for k in parts.size():
+			if k > 0:
+				words.append([])
+			if not parts[k].is_empty():
+				words[words.size() - 1].append({"t": parts[k], "c": piece.color})
+	var cx := x
+	var cy := baseline
+	for w in words:
+		if w.is_empty():
+			continue
+		var ww := 0.0
+		for atom in w:
+			ww += ui_font.get_string_size(String(atom.t), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		if cx > x and cx + ww > x + width:
+			cx = x
+			cy += line_h
+		for atom in w:
+			_overlay.draw_string(ui_font, Vector2(cx, cy), String(atom.t), HORIZONTAL_ALIGNMENT_LEFT, -1, size, atom.c)
+			cx += ui_font.get_string_size(String(atom.t), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		cx += space_w
+	return cy - baseline + line_h
 
 
 func _draw_menu_sub(b: Rect2) -> void:
@@ -4911,10 +5083,36 @@ func _draw_menu_sub(b: Rect2) -> void:
 		_text(bold_font(), ("> " if sel else "  ") + String(entries[idx].name), b.position.x + 20, ry, 11, Color.WHITE if sel else BLUE_INK)
 	if entries.size() > rows_visible:
 		_text(ui_font, "%d/%d" % [inspect_index + 1, entries.size()], b.position.x + 232, b.position.y + 34, 10, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	var cur: Dictionary = entries[inspect_index]
-	_text(bold_font(), String(cur.name), b.position.x + 270, b.position.y + 62, 13, GOLD_INK)
-	var body := String(cur.text) if not String(cur.text).is_empty() else "No description yet."
-	_overlay.draw_multiline_string(ui_font, Vector2(b.position.x + 270, b.position.y + 86), body, HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 300.0, 11, -1, INK)
+	_draw_spell_detail(entries[inspect_index], b.position.x + 270.0, b.size.x - 300.0, b.position.y + 62.0, b.end.y - 34.0)
+
+
+## Nome, custo, efeito em linhas e o VFX ao vivo de uma skill/reza: o mesmo painel no INSPECT e no codex de magias.
+## `cur`: {name, text, id}. A coluna vai de `top` (linha do nome) até `bottom`.
+func _draw_spell_detail(cur: Dictionary, rx: float, rw: float, top: float, bottom: float) -> void:
+	_text(bold_font(), String(cur.name), rx, top, 13, GOLD_INK)
+	# Criador 2026-12-04: custo numa linha e o efeito em linhas curtas (mesmo texto, só reorganizado).
+	var lay: Dictionary = INFO_LAYOUT.split(String(cur.text), String(cur.name))
+	var ly := top + 20.0
+	if String(cur.text).is_empty():
+		_text(ui_font, "No description yet.", rx, ly + 4.0, 11, INK)
+	else:
+		if not String(lay.cost).is_empty():
+			ly += _draw_rich(String(lay.cost), rx, ly + 8.0, rw, 10, BLUE_INK) + 6.0
+		for ln in lay.lines:
+			ly += _draw_rich("- " + String(ln), rx, ly + 8.0, rw, 11, INK) + 3.0
+	# VFX ao vivo da skill, no canto inferior da coluna (o mesmo código do combate).
+	var pv := _inspect_preview_node()
+	# O quadro ocupa todo o espaço que o texto deixa livre (no máximo a largura da coluna).
+	var pv_scale := clampf(minf((bottom - ly - 14.0) / SkillPreview.SCREEN.y, rw / SkillPreview.SCREEN.x), INSPECT_PREVIEW_MIN, INSPECT_PREVIEW_MAX)
+	var pv_size := SkillPreview.SCREEN * pv_scale
+	var pv_rect := Rect2(Vector2(rx, bottom - pv_size.y), pv_size)
+	pv.position = pv_rect.position
+	pv.scale = Vector2.ONE * pv_scale
+	pv.show_skill(StringName(cur.get("id", &"")))
+	_overlay.draw_rect(pv_rect.grow(2.0), GOLD_INK, false, 1.0)
+	if not pv.playing:
+		_overlay.draw_rect(pv_rect, Color(0.04, 0.02, 0.04, 1.0))
+		_text(ui_font, "No VFX of its own", pv_rect.get_center().x, pv_rect.get_center().y + 4.0, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_menu() -> void:
@@ -5071,14 +5269,16 @@ func _draw_reserve() -> void:
 		if selected or picked:
 			_overlay.draw_rect(Rect2(b.position.x + 10, y - 12, b.size.x - 20, 26), Color(1, 1, 1, 0.22 if picked else 0.16))
 		var st := SurvivalState.member_stats(m)
-		_text(bold_font(), ("> " if selected else "  ") + String(m.name), b.position.x + 16, y + 5, 12, Color.WHITE if selected else INK)
-		_text(ui_font, "%s   HP %d/%d   SP %d" % ["DOWN" if bool(m.get("down", false)) else "", SurvivalState.member_hp(m), st.max_hp, st.sp_value()],
-				b.position.x + 170, y + 5, 10, INK)
-		_text(bold_font(), "PARTY" if String(row.where) == "party" else "RESERVE", b.end.x - 16, y + 5, 10,
-				GREEN_INK if String(row.where) == "party" else BLUE_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		TextFit.draw(_overlay, bold_font(), ("> " if selected else "  ") + String(m.name), Rect2(b.position.x + 16, y - 8, 206, 20), 12,
+				Color.WHITE if selected else INK, HORIZONTAL_ALIGNMENT_LEFT, 8, false, null, "", true)
+		TextFit.draw(_overlay, ui_font, "%s   HP %d/%d   SP %d" % ["DOWN" if bool(m.get("down", false)) else "", SurvivalState.member_hp(m), st.max_hp, st.sp_value()],
+				Rect2(b.position.x + 228, y - 8, 170, 20), 10, INK, HORIZONTAL_ALIGNMENT_LEFT, 8, false, null, "", true)
+		TextFit.draw(_overlay, bold_font(), "PARTY" if String(row.where) == "party" else "RESERVE", Rect2(b.end.x - 96, y - 8, 80, 20), 10,
+				GREEN_INK if String(row.where) == "party" else BLUE_INK, HORIZONTAL_ALIGNMENT_RIGHT, 8, false, null, "", true)
 	if rows.is_empty():
 		_text(ui_font, "No allies yet.", b.get_center().x, b.position.y + 100, 12, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(ui_font, reserve_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	TextFit.draw(_overlay, ui_font, reserve_feedback, Rect2(b.position.x + 12, b.end.y - 34, b.size.x - 24, 28), 11, INK,
+			HORIZONTAL_ALIGNMENT_CENTER, 8, true)
 
 
 ## Quem pode usar relíquias no painel RELICS (D-182): o Fallen e os aliados do grupo; a reserva não.
@@ -6429,7 +6629,112 @@ func _draw_menu_field_heal(b: Rect2) -> void:
 	_text(ui_font, menu_feedback, b.get_center().x, b.end.y - 14, 11, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
+## Todas as magias do jogo (skills e rezas), cada uma `known` só se já foi vista: está no kit do Fallen ou de um
+## aliado, ou é de um demônio já descoberto no codex. Magia não vista fica como "???".
+func spell_codex_entries() -> Array[Dictionary]:
+	var seen := {}
+	var data := SurvivalState.data()
+	for sk in data.get("skills", []):
+		seen[String(sk)] = true
+	for m in data.get("party", []):
+		for sk in m.get("skills", []):
+			seen[String(sk)] = true
+		for sp in m.get("spells", []):
+			seen[String(sp)] = true
+	var met: Array = meta().get("codex", []).duplicate()
+	for id in data.get("defeated", []):
+		if not met.has(String(id)):
+			met.append(String(id))
+	for d in SurvivalData.DEMONS:
+		if met.has(String(d.id)):
+			for sk in d.get("skills", []):
+				seen[String(sk)] = true
+	var out: Array[Dictionary] = []
+	for id in SkillBook.DEFS:
+		var known := seen.has(String(id))
+		out.append({"id": id, "origin": SPELL_TYPES.origin_of(id), "function": SPELL_TYPES.function_of(id),
+				"name": SkillBook.display_name(id) if known else "???", "known": known,
+				"text": String(SkillBook.def(id).get("info", "")) if known else ""})
+	for id in PrayerBook.SPELLS:
+		var known := seen.has(String(id))
+		out.append({"id": id, "origin": SPELL_TYPES.origin_of(id), "function": SPELL_TYPES.function_of(id),
+				"name": PrayerBook.spell_name(id) if known else "???", "known": known,
+				"text": String(PrayerBook.spell(id).get("info", "")) if known else ""})
+	return out
+
+
+## A lista que o codex mostra: só a aba de origem escolhida, e só a função do filtro (ALL = todas).
+func spell_codex_view() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e in spell_codex_entries():
+		if e.origin == spell_origin and (spell_function == &"all" or e.function == spell_function):
+			out.append(e)
+	return out
+
+
+func cycle_spell_origin(delta: int) -> void:
+	spell_origin = SPELL_TYPES.ORIGINS[posmod(SPELL_TYPES.ORIGINS.find(spell_origin) + delta, SPELL_TYPES.ORIGINS.size())]
+	codex_index = 0
+	_redraw()
+
+
+func cycle_spell_function() -> void:
+	var order: Array[StringName] = [&"all", SPELL_TYPES.ATTACK, SPELL_TYPES.SUPPORT, SPELL_TYPES.UTILITY]
+	spell_function = order[posmod(order.find(spell_function) + 1, order.size())]
+	codex_index = 0
+	_redraw()
+
+
+func _draw_menu_spell_codex(b: Rect2) -> void:
+	var entries := spell_codex_view()
+	var known_n := 0
+	for e in entries:
+		if bool(e.known):
+			known_n += 1
+	_text(bold_font(), "SPELL CODEX — %d/%d SEEN" % [known_n, entries.size()], b.position.x + 18, b.position.y + 52, 12, GOLD_INK)
+	# Abas de origem (Tab) e filtro de função (F).
+	var tab_w := 82.0
+	for t in SPELL_TYPES.ORIGINS.size():
+		var o: StringName = SPELL_TYPES.ORIGINS[t]
+		var tr := Rect2(b.position.x + 14.0 + float(t) * (tab_w + 3.0), b.position.y + 60.0, tab_w, 20.0)
+		var active := o == spell_origin
+		_overlay.draw_rect(tr, Color(1, 1, 1, 0.18) if active else Color(1, 1, 1, 0.04))
+		_overlay.draw_rect(tr, GOLD_INK if active else Color(1, 1, 1, 0.25), false, 1.0)
+		_text(bold_font(), String(SPELL_TYPES.ORIGIN_LABELS[o]), tr.get_center().x, tr.position.y + 14.0, 10, GOLD_INK if active else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(ui_font, "FILTER [F]: %s" % String(SPELL_TYPES.FUNCTION_LABELS[spell_function]), b.position.x + 16.0, b.position.y + 96.0, 10, BLUE_INK)
+	if entries.is_empty():
+		_text(ui_font, "No spell here with this filter.", b.position.x + 16.0, b.position.y + 124.0, 10, INK)
+		codex_index = 0
+		_inspect_preview_node().show_skill(&"")
+		_text(ui_font, "Up/Down: browse   Tab: ORIGIN   F: FILTER   Z: DEMONS   Left/Right: tab   X / C: close", b.get_center().x, b.end.y - 14, 9, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	codex_index = clampi(codex_index, 0, entries.size() - 1)
+	var rows_vis := 13
+	var first := clampi(codex_index - rows_vis / 2, 0, maxi(0, entries.size() - rows_vis))
+	for i in range(first, mini(entries.size(), first + rows_vis)):
+		var sel := i == codex_index
+		var ry := b.position.y + 124 + (i - first) * 21
+		if sel:
+			_overlay.draw_rect(Rect2(b.position.x + 12, ry - 13, 250, 20), Color(1, 1, 1, 0.16))
+		var known := bool(entries[i].known)
+		_text(bold_font() if sel else ui_font, ("> " if sel else "  ") + "%02d. %s" % [i + 1, String(entries[i].name)], b.position.x + 16, ry + 1, 11,
+				Color.WHITE if sel else (BLUE_INK if known else Color(0.55, 0.55, 0.6)))
+	var dx := b.position.x + 280
+	_overlay.draw_line(Vector2(dx - 10, b.position.y + 42), Vector2(dx - 10, b.end.y - 30), Color(1, 1, 1, 0.22))
+	var cur: Dictionary = entries[codex_index]
+	if bool(cur.known):
+		_draw_spell_detail(cur, dx + 10.0, b.size.x - 300.0, b.position.y + 62.0, b.end.y - 34.0)
+	else:
+		_inspect_preview_node().show_skill(&"")
+		_text(bold_font(), "UNSEEN SPELL", dx + 170, b.position.y + 180, 13, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER)
+		_text(ui_font, "Learn it, or defeat a demon that casts it.", dx + 170, b.position.y + 206, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(ui_font, "Up/Down: browse   Tab: ORIGIN   F: FILTER   Z: DEMONS   Left/Right: tab   X / C: close", b.get_center().x, b.end.y - 14, 9, INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+
 func _draw_menu_codex(b: Rect2) -> void:
+	if codex_mode == "spells":
+		_draw_menu_spell_codex(b)
+		return
 	var seen_list: Array = meta().get("codex", []).duplicate()
 	for id in SurvivalState.data().get("defeated", []):
 		if not seen_list.has(String(id)):
@@ -6477,4 +6782,4 @@ func _draw_menu_codex(b: Rect2) -> void:
 	else:
 		_text(bold_font(), "UNDISCOVERED DEMON", dx + 170, b.position.y + 180, 13, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER)
 		_text(ui_font, "Defeat this demon in Survival to record it.", dx + 170, b.position.y + 206, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(ui_font, "Up/Down: browse   Left/Right: switch tab   X / C: close", b.get_center().x, b.end.y - 14, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(ui_font, "Up/Down: browse   Z: SPELLS   Left/Right: switch tab   X / C: close", b.get_center().x, b.end.y - 14, 10, INK, HORIZONTAL_ALIGNMENT_CENTER)

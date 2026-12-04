@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 import json
 import math
 from pathlib import Path
+import runpy
 import shutil
 import struct
 import sys
@@ -20,8 +21,11 @@ CAPTURES = ROOT / "captures/gilded_vault_modules"
 SURVIVAL = ROOT / "assets/generated/survival/the_gilded_maw"
 OUTPUT = ROOT / "assets/generated/ambiente-e-interacoes/the_gilded_maw/Abobadas_da_Boca_Dourada.blend"
 ATLAS = "Boca Dourada · planta modular"
+CAMERA_REVIEW = "Exploração · visita às salas"
+OCEAN_REVIEW = "Oceano dos Tesouros · visita"
 ROOM_NAMES = ("Broken Mint", "Fountains of Midas", "Sea of Hoards", "Lock Cathedral", "Gilded Maw")
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
+FACING_NAMES = ("Norte", "Leste", "Sul", "Oeste")
 MAX_VERTICES = 3000
 FINISHES = {"WalkableFloor": "Maw soot limestone", "EnclosingWalls": "Maw soot limestone",
             "EnclosingCeiling": "Maw black slag"}
@@ -308,6 +312,156 @@ def setup_views(scene, atlas, modules, contract, tiles, rooms, paths):
             stage.camera = pov
 
 
+def review_poses(contract):
+    map_path = SURVIVAL / "map.tres"
+    layout = json.loads(next(line.removeprefix("data = ") for line in map_path.read_text(encoding="utf-8").splitlines()
+                             if line.startswith("data = ")))
+    atlas_path = ROOT / "captures/gilded_render_audit/room_atlas_teto/rooms.json"
+    atlas = json.loads(atlas_path.read_text(encoding="utf-8"))
+    assert contract["rooms"].keys() == layout["rooms"].keys() == {room["id"] for room in atlas["rooms"]}
+    assert atlas["order"] == layout["zone_order"]
+    assert {tuple(sorted(pair)) for pair in contract["connections"]} == {
+        tuple(sorted(pair)) for pair in layout["connections"]
+    }
+    poses = {}
+    for room in atlas["rooms"]:
+        name = room["id"]
+        assert room["center"] == contract["rooms"][name]["center"] == layout["rooms"][name]["center"], name
+        for direction, label in zip(DIRECTIONS, FACING_NAMES, strict=True):
+            poses[f"{name} · {label}"] = (room["center"], direction)
+    for coast in atlas["coast"]:
+        name = coast["room"]
+        room = contract["rooms"][name]
+        assert room["resource"] == "sea_lookout", name
+        cell = coast["cell"]
+        center = room["center"]
+        difference = Vector((cell[0] - center[0], cell[1] - center[1]))
+        direction = tuple(int(component) for component in difference.normalized())
+        assert direction in DIRECTIONS and ",".join(map(str, cell)) in contract["tiles"], coast
+        poses[f"{name} · Mirante · {FACING_NAMES[DIRECTIONS.index(direction)]}"] = (cell, direction)
+    assert len(poses) == len(layout["rooms"]) * len(DIRECTIONS) + len(atlas["coast"])
+    return poses
+
+
+def camera_pose(cell, direction, eye):
+    heading = Vector(to_blender((direction[0], 0, direction[1])))
+    side = heading.cross(Vector((0, 0, 1)))
+    offset_x, offset_y, offset_z = eye["offset"]
+    position = Vector(to_blender((cell[0], offset_y, cell[1]))) + side * offset_x - heading * offset_z
+    return position, heading
+
+
+def ocean_origin(contract):
+    rims = [room["center"] for room in contract["rooms"].values() if room["resource"] == "sea_lookout"]
+    assert len(rims) == 2
+    (x1, z1), (x2, z2) = rims
+    return Vector(to_blender(((x1 + x2) / 2, 0, (z1 + z2) / 2)))
+
+
+def include_review_ocean(scene, contract):
+    path = OUTPUT.parent / "oceano_estudo/Fluido_Monetario.blend"
+    with bpy.data.libraries.load(str(path), link=False) as (available, appended):
+        assert "Oceano de moedas" in available.scenes
+        appended.scenes = ["Oceano de moedas"]
+    ocean = appended.scenes[0]
+    scene.render.fps, scene.render.fps_base = ocean.render.fps, ocean.render.fps_base
+    geometry = bpy.data.collections.new(OCEAN_REVIEW)
+    for obj in ocean.objects:
+        if obj.type == "MESH" and not obj.name.startswith(("Borda seca ", "Piso seco ")):
+            geometry.objects.link(obj)
+    instance(geometry, scene.collection, OCEAN_REVIEW, ocean_origin(contract))
+    bpy.data.scenes.remove(ocean)
+
+
+def build_camera_review(contract, output):
+    poses = review_poses(contract)
+    atlas = bpy.data.collections["Planta · encaixes do Survival"]
+    source = bpy.data.scenes["Exploração · " + contract["anchors"][0]]
+    scene = bpy.data.scenes.new(CAMERA_REVIEW)
+    scene.world = source.world
+    scene.render.engine = source.render.engine
+    eye = contract["camera"]
+    scene.render.resolution_x, scene.render.resolution_y = eye["width"], eye["height"]
+    scene.render.resolution_percentage = 100
+    instance(atlas, scene.collection, "Planta montada · visita")
+    include_review_ocean(scene, contract)
+    source_dome = source.objects["Cúpula dourada"]
+    dome = instance(source_dome.instance_collection, scene.collection, "Cúpula dourada · visita")
+    dome.scale = source_dome.scale
+    for light in source.objects:
+        if light.type == "LIGHT":
+            scene.collection.objects.link(light)
+    for frame, (label, (cell, direction)) in enumerate(poses.items(), start=1):
+        position, heading = camera_pose(cell, direction, eye)
+        pov = camera(scene, label, position, position + heading)
+        pov.data.sensor_fit = "VERTICAL"
+        pov.data.lens = pov.data.sensor_height / (2 * math.tan(math.radians(eye["fov"]) / 2))
+        pov.data.clip_start, pov.data.clip_end = eye["near"], eye["far"]
+        marker = scene.timeline_markers.new(label, frame=frame)
+        marker.camera = pov
+        dome.location = position
+        dome.keyframe_insert(data_path="location", frame=frame)
+    scene.frame_start = 1
+    scene.frame_end = len(poses)
+    bpy.context.window.scene = scene
+    scene.frame_set(scene.frame_start)
+    scene.camera = scene.timeline_markers[0].camera
+    verify_camera_review(contract)
+    scene.frame_set(scene.frame_start)
+    prefs = bpy.context.preferences.filepaths
+    previous = prefs.file_preview_type, prefs.save_version
+    prefs.file_preview_type = "NONE"
+    prefs.save_version = 0
+    try:
+        assert "FINISHED" in bpy.ops.wm.save_as_mainfile(filepath=str(output), copy=True, compress=True)
+    finally:
+        prefs.file_preview_type, prefs.save_version = previous
+
+
+def verify_camera_review(contract):
+    scene = bpy.data.scenes[CAMERA_REVIEW]
+    poses = review_poses(contract)
+    assert (scene.frame_start, scene.frame_end, len(scene.timeline_markers)) == (1, len(poses), len(poses))
+    assembly = scene.objects["Planta montada · visita"]
+    assert assembly.instance_collection == bpy.data.collections["Planta · encaixes do Survival"]
+    assert len(assembly.instance_collection.objects) == len(contract["rooms"]) + len(contract["connections"])
+    dome = scene.objects["Cúpula dourada · visita"]
+    ocean = scene.objects[OCEAN_REVIEW]
+    assert (ocean.location - ocean_origin(contract)).length < 1e-5
+    ocean_objects = tuple(ocean.instance_collection.objects)
+    water = [obj for obj in ocean_objects if obj.name.startswith(("Monetary sea field", "Far gold crest"))]
+    assert sum(obj.name.startswith("Monetary sea field") for obj in water) == 2
+    assert sum(obj.name.startswith("Far gold crest") for obj in water) == 4
+    coins = [obj for obj in ocean_objects if obj.get("fluid_coin")]
+    assert len(coins) == 14 and all(obj.animation_data and obj.animation_data.action for obj in coins)
+    coin_positions = [set() for _ in coins]
+    wave_states = [set() for _ in water]
+    eye = contract["camera"]
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (eye["width"], eye["height"])
+    for frame, (label, (cell, direction)) in enumerate(poses.items(), start=1):
+        marker = scene.timeline_markers[label]
+        assert marker.frame == frame and marker.camera is not None, label
+        scene.frame_set(frame)
+        pov = marker.camera
+        position, heading = camera_pose(cell, direction, eye)
+        assert scene.camera == pov and (pov.location - position).length < 1e-5, label
+        assert (pov.rotation_euler.to_matrix() @ Vector((0, 0, -1))).dot(heading) > .99999, label
+        assert (dome.location - position).length < 1e-5, label
+        lens = pov.data
+        assert math.isclose(math.degrees(2 * math.atan(lens.sensor_height / (2 * lens.lens))),
+                            eye["fov"], abs_tol=1e-4), label
+        assert math.isclose(lens.clip_start, eye["near"]) and math.isclose(lens.clip_end, eye["far"]), label
+        for positions, coin in zip(coin_positions, coins, strict=True):
+            positions.add(tuple(round(axis, 4) for axis in coin.location))
+        for states, wave in zip(wave_states, water, strict=True):
+            states.add(tuple(round(key.value, 4) for key in wave.data.shape_keys.key_blocks))
+    assert all(len(positions) > 1 for positions in coin_positions)
+    assert all(len(states) > 1 for states in wave_states)
+    scene.frame_set(scene.frame_start)
+    print(f"D03 CAMERA REVIEW | {len(contract['rooms'])} rooms, {len(poses)} verified camera poses, "
+          f"{len(assembly.instance_collection.objects)} original modules, {len(coins)} animated coast coins", flush=True)
+
+
 def geometry_key(part, points):
     return part, tuple(tuple(round(axis, 4) for axis in point) for point in points)
 
@@ -323,11 +477,13 @@ def verify(contract, tiles):
     actual = Counter()
     actual_spots = Counter()
     limits = {}
+    origins = {}
     for place in atlas.objects:
         if place.instance_collection is None:
             continue
         collection = place.instance_collection
         key = collection["grid_id"]
+        origins[key] = [place.location.x, place.location.z, -place.location.y]
         vertices = 0
         for obj in collection.objects:
             if obj.type == "MESH":
@@ -356,7 +512,8 @@ def verify(contract, tiles):
     spots = sum(actual_spots.values())
     print(f"D03 VAULT MODULES | {len(limits)} modules, {quads} runtime quads, {spots} gold spots, "
           f"peak {limits[peak]} vertices ({peak})", flush=True)
-    return {"modules": limits, "quad_count": quads, "polygon_count": sum(actual.values()), "gold_spots": spots}
+    return {"modules": limits, "module_origins": origins, "quad_count": quads,
+            "polygon_count": sum(actual.values()), "gold_spots": spots}
 
 
 def spot_key(at, direction, angle, energy, reach, color):
@@ -436,23 +593,26 @@ def export_assembled_parts(placement, module, key, output, scratch, combined_cou
 
 def verify_exports(modules, output=None):
     atlas = bpy.data.scenes[ATLAS]
-    groups = {obj.instance_collection["grid_id"]: obj.instance_collection
+    placements = {obj.instance_collection["grid_id"]: obj
               for obj in atlas.objects if obj.instance_collection is not None}
+    project_uv = runpy.run_path(str(ROOT / "tools/model_gilded_landmarks.py"))["project_mineral_uv"]
     previous = bpy.context.window.scene
     scene = bpy.data.scenes.new("Inspeção de exportação")
     bpy.context.window.scene = scene
-    obj = instance(groups[next(iter(modules))], scene.collection, "Module")
+    obj = instance(placements[next(iter(modules))].instance_collection, scene.collection, "Module")
     counts = {}
     split_layout = {}
     scratch = CAPTURES / f"_export_check_{uuid4().hex}.glb"
     try:
         for key, original_vertices in modules.items():
-            group = groups[key]
+            placement = placements[key]
+            group = placement.instance_collection
             obj.instance_collection = group
             originals = {part: part.data for part in group.objects if part.get("shell_part")}
             try:
                 for part, source in originals.items():
                     part.data = simplify_surface(source)
+                    project_uv(part.data, placement.location)
                 staged_vertices = original_vertices + sum(len(part.data.vertices) - len(source.vertices)
                                                           for part, source in originals.items())
                 count = export_glb(scratch)
@@ -539,6 +699,9 @@ def main():
     args.add_argument("--render", nargs="*", metavar="ID")
     args.add_argument("--pov")
     args.add_argument("--grid-label")
+    camera_options = args.add_mutually_exclusive_group()
+    camera_options.add_argument("--review-cameras", action="store_true")
+    camera_options.add_argument("--verify-review-cameras", action="store_true")
     args.add_argument("--output", type=Path, default=OUTPUT)
     options = args.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     label = options.grid_label
@@ -546,12 +709,24 @@ def main():
         args.error("The grid label must be an ASCII identifier.")
     review = options.verify or options.check_glb or options.glb_dir or options.render is not None
     target = options.output.resolve()
-    if not target.is_relative_to(ROOT) or (not review and label and target == OUTPUT.resolve()):
+    if not target.is_relative_to(ROOT) or (
+        not review and not options.verify_review_cameras and label and target == OUTPUT.resolve()
+    ):
         args.error("Choose a separate Blender output inside the project for a labelled grid.")
     contract_path = CAPTURES / (f"grid_{label}.json" if label else "grid.json")
     captures = CAPTURES / label if label else CAPTURES
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
     tiles = {tuple(map(int, name.split(","))): part for name, part in contract["tiles"].items()}
+    if options.review_cameras:
+        if target == OUTPUT.resolve() or target == Path(bpy.data.filepath).resolve():
+            args.error("Choose a separate output file for the camera review.")
+        verify(contract, tiles)
+        build_camera_review(contract, target)
+        return
+    if options.verify_review_cameras:
+        verify(contract, tiles)
+        verify_camera_review(contract)
+        return
     if review:
         report = verify(contract, tiles)
         if options.check_glb or options.glb_dir:

@@ -1,0 +1,133 @@
+{
+  "family": "porta",
+  "source": "Midas_e_Fechaduras.blend",
+  "atlas_size": 256,
+  "states": [
+    {
+      "id": "porta_01",
+      "blender_scene": "D03 Midas 1 original.001",
+      "parts": [
+        {
+          "file": "porta_01_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_01_02.glb",
+          "vertices": 264,
+          "triangles": 132,
+          "surfaces": 1,
+          "source_objects": 11
+        }
+      ]
+    },
+    {
+      "id": "porta_02",
+      "blender_scene": "D03 Midas 2 veias.001",
+      "parts": [
+        {
+          "file": "porta_02_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_02_02.glb",
+          "vertices": 384,
+          "triangles": 192,
+          "surfaces": 2,
+          "source_objects": 16
+        }
+      ]
+    },
+    {
+      "id": "porta_03",
+      "blender_scene": "D03 Midas 3 incrustacao.001",
+      "parts": [
+        {
+          "file": "porta_03_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_03_02.glb",
+          "vertices": 600,
+          "triangles": 300,
+          "surfaces": 4,
+          "source_objects": 25
+        }
+      ]
+    },
+    {
+      "id": "porta_04",
+      "blender_scene": "D03 Midas 4 expansao.001",
+      "parts": [
+        {
+          "file": "porta_04_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_04_02.glb",
+          "vertices": 720,
+          "triangles": 360,
+          "surfaces": 4,
+          "source_objects": 30
+        }
+      ]
+    },
+    {
+      "id": "porta_05",
+      "blender_scene": "D03 Midas 5 deformacao.001",
+      "parts": [
+        {
+          "file": "porta_05_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_05_02.glb",
+          "vertices": 816,
+          "triangles": 408,
+          "surfaces": 4,
+          "source_objects": 34
+        }
+      ]
+    },
+    {
+      "id": "porta_06",
+      "blender_scene": "D03 Midas 6 assimilacao.001",
+      "parts": [
+        {
+          "file": "porta_06_01.glb",
+          "vertices": 24,
+          "triangles": 12,
+          "surfaces": 1,
+          "source_objects": 1,
+          "source_tag": "transmutation_study"
+        },
+        {
+          "file": "porta_06_02.glb",
+          "vertices": 1056,
+          "triangles": 528,
+          "surfaces": 4,
+          "source_objects": 44
+        }
+      ]
+    }
+  ]
+}

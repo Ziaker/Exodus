@@ -6,7 +6,9 @@ uniform bool breaker = false;
 uniform float shore_x = 20.0;
 uniform bool ascending = false;
 uniform vec2 fountain_axis;
+uniform float fountain_origin_y;
 uniform float fountain_speed;
+uniform float fountain_time;
 uniform bool use_mineral_texture = false;
 uniform sampler2D mineral_texture : source_color, filter_linear_mipmap;
 uniform vec4 mineral_emission : source_color;
@@ -18,7 +20,7 @@ varying float authored_height;
 
 vec2 channel_position(vec3 position) {
 	if (ascending) {
-		return vec2(length(position.xz - fountain_axis), position.y);
+		return vec2(length(position.xz - fountain_axis), position.y - fountain_origin_y);
 	}
 	return vec2(abs(position.x - shore_x), position.z);
 }
@@ -50,13 +52,14 @@ void fragment() {
 	// Advect coarse reflected bands and the finer veins in the same direction.
 	// Independent wavelengths shear the veins between swells.
 	vec2 bed = surface_position;
+	float flow_time = ascending ? fountain_time : TIME;
 	vec2 velocity = ascending ? vec2(0.0, fountain_speed) : vec2(0.61, 1.16);
-	vec2 drift = bed - velocity * TIME;
+	vec2 drift = bed - velocity * flow_time;
 	float shear = sin(dot(drift, vec2(0.32, -0.92))) * 0.72
 		+ sin(dot(drift, vec2(0.69, 0.54))) * 0.28;
 	float stripe = dot(drift, vec2(1.11, 1.72)) + shear * 1.25;
 	float backwash = dot(drift, vec2(-2.06, 2.47)) + shear * 1.61;
-	float broad = 0.5 + 0.5 * swell(bed, TIME);
+	float broad = 0.5 + 0.5 * swell(bed, flow_time);
 	float bright = smoothstep(0.58, 0.98, 0.5 + 0.5 * sin(stripe));
 	float fine_vein = smoothstep(0.70, 0.99, 0.5 + 0.5 * sin(backwash));
 	float detail = 1.0 - smoothstep(0.80, 2.2, fwidth(backwash));

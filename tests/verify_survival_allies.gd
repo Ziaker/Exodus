@@ -186,8 +186,8 @@ func _battle_three() -> void:
 	var r2: Rect2 = b.hud.status_rect(2)
 	var first: Rect2 = b.hud.STATUS_RECTS[0]
 	var last: Rect2 = b.hud.STATUS_RECTS[1]
-	_check(is_equal_approx(r0.position.x, first.position.x) and is_equal_approx(r2.end.x, last.end.x) and r0.end.x < r1.position.x and r1.end.x < r2.position.x,
-			"3 narrow windows share the width of the 2 (\"3 estreitos\")")
+	_check(is_equal_approx(r0.position.x, first.position.x) and is_equal_approx(r2.end.x, b.hud.BATTLE_LOG_RECT.end.x) and r0.end.x < r1.position.x and r1.end.x < r2.position.x,
+			"3 windows share the whole Battle Log width, with a gap (criador 2026-12-03)")
 	_check(r0.size.x < b.hud.NARROW_PANEL_LIMIT and is_equal_approx(r0.size.x, r2.size.x), "Narrow windows have the same width (%.1f)" % r0.size.x)
 	var yoch: BattleUnit = b.hud.players[2]
 	_check(yoch.stats.sp_value() == b._fallen.stats.sp_value() and yoch.prays, "Yoch has the Fallen's SP and prays")

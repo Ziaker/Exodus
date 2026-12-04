@@ -28,10 +28,14 @@ var red_blast_half := BattleMath.BEAM_HALF_WIDTH
 var white_ptr_px: int = BattleMath.DEFAULT_POINTER_PX
 var red_ptr_px: int = BattleMath.DEFAULT_POINTER_PX
 var wide_clash_enabled := true
-var cross_marker_enabled := true
 var slow_mo_enabled := true
 var clash_gap := BattleMath.WIDE_INTERRUPT_GAP
 var ai_press_time := 0.5
+## Se false, a IA adia o aperto enquanto os ponteiros estiverem alinhados (nao toma a interrupcao perfeita).
+var ai_perfect_ok := true
+## Plano B da IA: se o heroi apertar antes do encontro (sem perfeita), ela larga o encontro e aperta na marca neste instante (-1 = sem plano B).
+var ai_mark_time := -1.0
+var _ai_deferred := false
 var elapsed := 0.0
 var _anim_elapsed := 0.0
 var running := false
@@ -83,10 +87,12 @@ func start(kind: String, top: Rect2, bottom: Rect2, white_seconds: float, red_se
 	red_ptr_px = clampi(int(opts.get("red_ptr_px", BattleMath.DEFAULT_POINTER_PX)),
 		BattleMath.MIN_POINTER_PX, BattleMath.MAX_POINTER_PX)
 	wide_clash_enabled = bool(opts.get("wide_clash", GameSettings.counter_option("counter_wide_clash")))
-	cross_marker_enabled = bool(opts.get("cross_marker", GameSettings.counter_option("counter_cross_marker")))
 	slow_mo_enabled = bool(opts.get("slow_mo", GameSettings.counter_option("counter_slow_mo")))
 	_recompute_clash_gap()
 	ai_press_time = clampf(ai_time, 0.0, red_duration)
+	ai_perfect_ok = bool(opts.get("ai_perfect_ok", true))
+	ai_mark_time = float(opts.get("ai_mark_time", -1.0))
+	_ai_deferred = false
 	elapsed = 0.0
 	_anim_elapsed = 0.0
 	white_stop = -1.0
@@ -140,6 +146,9 @@ func press_player() -> void:
 	if white_perfect:
 		# A perfect press interrupts the other side at once: its pointer freezes.
 		red_stop = red_position()
+	elif red_stop < 0.0 and ai_mark_time >= 0.0:
+		ai_press_time = clampf(maxf(ai_mark_time, elapsed), 0.0, red_duration)
+		_ai_deferred = false
 	_check_done()
 
 
@@ -159,11 +168,16 @@ func _process(delta: float) -> void:
 	var eff_delta := delta * (BattleMath.COUNTER_SLOWMO_SCALE if in_slow_mo() else 1.0)
 	elapsed += eff_delta
 	if red_stop < 0.0 and elapsed >= ai_press_time:
-		# Evaluate the AI press at its own moment, not at the end of a long frame.
-		var now := elapsed
-		elapsed = minf(now, ai_press_time)
-		_press_ai()
-		elapsed = now
+		if not ai_perfect_ok and is_aligned_now():
+			# Nao toma a perfeita: espera os ponteiros se separarem e aperta no instante atual.
+			_ai_deferred = true
+		else:
+			# Evaluate the AI press at its own moment, not at the end of a long frame.
+			var now := elapsed
+			if not _ai_deferred:
+				elapsed = minf(now, ai_press_time)
+			_press_ai()
+			elapsed = now
 	if running and white_stop < 0.0 and elapsed >= white_duration:
 		white_stop = 1.0
 		white_result = BattleMath.RhythmResult.MISS
@@ -241,10 +255,8 @@ func _draw() -> void:
 	})
 	RhythmVisuals.draw_counter_bridge(self, red_rect, white_rect, {
 		"style": chosen_style,
-		"cross_marker": cross_marker_enabled,
 		"in_slow_mo": in_slow_mo(),
 		"aligned": is_aligned_now(),
-		"x_cross": BattleMath.counter_crossing_fraction(white_duration, red_duration),
 		"red_pos": r_pos,
 		"white_pos": w_pos,
 		"elapsed": _anim_elapsed,

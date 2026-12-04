@@ -28,12 +28,19 @@ const STYLE_CARDS := [
 
 const COUNTER_TOGGLES := [
 	{"key": "counter_wide_clash", "label": "Janela + Largura do Ponteiro"},
-	{"key": "counter_cross_marker", "label": "Marca de Encontro & Ponte Clash"},
 	{"key": "counter_slow_mo", "label": "Câmera Lenta 0.55× no Encontro"},
-	{"key": "counter_ai_waits", "label": "IA Espera Encontro (85%)"},
+	{"key": "counter_ai_waits", "label": "IA Estratégica no Contra-Ataque"},
 	{"key": "counter_sp_tiebreak", "label": "Desempate em POINT por SP/AGI"},
 	{"key": "turn_end_cut", "label": "Corte de linhas no fim do turno"},
 ]
+
+const GameSpeed := preload("res://scripts/core/game_speed.gd")
+const SPEED_FOCUS := 8  ## linha de foco da velocidade do jogo (entre as alavancas e os botões do rodapé)
+const SP_STYLE_FOCUS := 9  ## linha de foco do estilo da barra de SP (pedido do criador, 2026-12-04)
+const ABSORB_STYLE_FOCUS := 10  ## linha de foco do visual da chance de ABSORB (pedido do criador, 2026-12-04)
+const FOCUS_ROWS := 14  ## 3 estilos + 5 alavancas + velocidade + barra de SP + ABSORB + 3 botões do rodapé
+const SP_STYLE_LABELS := {&"current": "ATUAL", &"a": "A", &"b": "B", &"c": "C"}
+const ABSORB_STYLE_LABELS := {&"current": "ATUAL (SEM MARCA)", &"a": "A  NÚMERO", &"b": "B  MEDIDOR", &"c": "C  CARTÃO"}
 
 const TEST_MODES := [
 	{"id": "attack", "label": "Ataque"},
@@ -146,6 +153,48 @@ func toggle_counter_option(key: String) -> void:
 	queue_redraw()
 
 
+func game_speed() -> float:
+	return GameSettings.nearest_speed(draft.get("game_speed", GameSettings.DEFAULT_GAME_SPEED))
+
+
+## Passa ao degrau seguinte (+1) ou anterior (-1) e vale na hora (salva e aplica).
+func step_game_speed(direction: int) -> void:
+	var idx := GameSettings.GAME_SPEEDS.find(game_speed())
+	idx = clampi(idx + (1 if direction > 0 else -1), 0, GameSettings.GAME_SPEEDS.size() - 1)
+	draft["game_speed"] = GameSettings.GAME_SPEEDS[idx]
+	GameSettings.save_settings(draft)
+	GameSpeed.apply()
+	queue_redraw()
+
+
+func sp_bar_style() -> StringName:
+	var name := StringName(str(draft.get("sp_bar_style", String(GameSettings.DEFAULT_SP_BAR_STYLE))))
+	return name if GameSettings.SP_BAR_STYLES.has(name) else GameSettings.DEFAULT_SP_BAR_STYLE
+
+
+## Passa ao visual seguinte (+1) ou anterior (-1) da barra de SP (circular) e vale na hora (salva).
+func step_sp_style(direction: int) -> void:
+	var idx := GameSettings.SP_BAR_STYLES.find(sp_bar_style())
+	idx = posmod(idx + (1 if direction > 0 else -1), GameSettings.SP_BAR_STYLES.size())
+	draft["sp_bar_style"] = String(GameSettings.SP_BAR_STYLES[idx])
+	GameSettings.save_settings(draft)
+	queue_redraw()
+
+
+func absorb_style() -> StringName:
+	var name := StringName(str(draft.get("absorb_style", String(GameSettings.DEFAULT_ABSORB_STYLE))))
+	return name if GameSettings.ABSORB_STYLES.has(name) else GameSettings.DEFAULT_ABSORB_STYLE
+
+
+## Passa ao visual seguinte (+1) ou anterior (-1) da chance de ABSORB (circular) e vale na hora (salva).
+func step_absorb_style(direction: int) -> void:
+	var idx := GameSettings.ABSORB_STYLES.find(absorb_style())
+	idx = posmod(idx + (1 if direction > 0 else -1), GameSettings.ABSORB_STYLES.size())
+	draft["absorb_style"] = String(GameSettings.ABSORB_STYLES[idx])
+	GameSettings.save_settings(draft)
+	queue_redraw()
+
+
 func set_test_mode(mode: String) -> void:
 	test_mode = mode
 	_reset_arena_cycle()
@@ -175,6 +224,7 @@ func apply_and_close() -> void:
 func restore_defaults() -> void:
 	draft = GameSettings.defaults()
 	GameSettings.reset_defaults()
+	GameSpeed.apply()
 	saved_style = GameSettings.rhythm_style()
 	test_ptr_px = BattleMath.DEFAULT_POINTER_PX
 	test_blast_half = BattleMath.BEAM_HALF_WIDTH
@@ -228,8 +278,10 @@ func _reset_arena_cycle() -> void:
 	_c_red_stop = -1.0
 	_c_red_dur = BattleMath.RHYTHM_FIXED_SECONDS
 	if counter_enabled("counter_ai_waits"):
+		# IA estratégica: espera o ponteiro vermelho chegar à marca (centro); se o encontro cai na mesma zona, aperta nele.
 		var t_cross := BattleMath.counter_crossing_time(_pass_duration, _c_red_dur)
-		_c_ai_time = minf(_c_red_dur - 0.04, t_cross + 0.14)
+		var t_mark := 0.5 * _c_red_dur
+		_c_ai_time = t_cross if absf(t_cross - t_mark) <= BattleMath.POINT_HALF_WIDTH * _c_red_dur * 0.9 else t_mark
 	else:
 		_c_ai_time = 0.32
 	_c_white_res = BattleMath.RhythmResult.MISS
@@ -419,33 +471,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			cancel_and_close()
 			get_viewport().set_input_as_handled()
 		KEY_UP:
-			if _focus_index < 3:
-				_focus_index = posmod(_focus_index - 1, 12)
-			else:
-				_focus_index = posmod(_focus_index - 1, 12)
+			_focus_index = posmod(_focus_index - 1, FOCUS_ROWS)
 			if _focus_index < 3:
 				select_style(STYLE_CARDS[_focus_index].id)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_DOWN:
-			_focus_index = posmod(_focus_index + 1, 12)
+			_focus_index = posmod(_focus_index + 1, FOCUS_ROWS)
 			if _focus_index < 3:
 				select_style(STYLE_CARDS[_focus_index].id)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_TAB:
-			_focus_index = posmod(_focus_index + 1, 12)
+			_focus_index = posmod(_focus_index + 1, FOCUS_ROWS)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		KEY_LEFT:
-			if _focus_index < 3:
+			if _focus_index == SPEED_FOCUS:
+				step_game_speed(-1)
+			elif _focus_index == SP_STYLE_FOCUS:
+				step_sp_style(-1)
+			elif _focus_index == ABSORB_STYLE_FOCUS:
+				step_absorb_style(-1)
+			elif _focus_index < 3:
 				adjust_ptr_px(-2)
 			else:
 				var idx := TEST_MODES.find_custom(func(m: Dictionary) -> bool: return m.id == test_mode)
 				set_test_mode(TEST_MODES[posmod(idx - 1, TEST_MODES.size())].id)
 			get_viewport().set_input_as_handled()
 		KEY_RIGHT:
-			if _focus_index < 3:
+			if _focus_index == SPEED_FOCUS:
+				step_game_speed(1)
+			elif _focus_index == SP_STYLE_FOCUS:
+				step_sp_style(1)
+			elif _focus_index == ABSORB_STYLE_FOCUS:
+				step_absorb_style(1)
+			elif _focus_index < 3:
 				adjust_ptr_px(2)
 			else:
 				var idx := TEST_MODES.find_custom(func(m: Dictionary) -> bool: return m.id == test_mode)
@@ -455,13 +516,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			press_test_hit()
 			get_viewport().set_input_as_handled()
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER:
-			if _focus_index >= 3 and _focus_index < 9:
+			if _focus_index >= 3 and _focus_index < SPEED_FOCUS:
 				toggle_counter_option(COUNTER_TOGGLES[_focus_index - 3].key)
-			elif _focus_index == 9:
-				apply_and_close()
-			elif _focus_index == 10:
-				restore_defaults()
+			elif _focus_index == SPEED_FOCUS:
+				step_game_speed(1)  # Z/Enter avança um degrau (←/→ ajustam nos dois sentidos)
+			elif _focus_index == SP_STYLE_FOCUS:
+				step_sp_style(1)
+			elif _focus_index == ABSORB_STYLE_FOCUS:
+				step_absorb_style(1)
 			elif _focus_index == 11:
+				apply_and_close()
+			elif _focus_index == 12:
+				restore_defaults()
+			elif _focus_index == 13:
 				cancel_and_close()
 			else:
 				press_test_hit()
@@ -483,6 +550,12 @@ func _activate_action(action: String, arg: Variant) -> void:
 			select_style(StringName(str(arg)))
 		"counter":
 			toggle_counter_option(String(arg))
+		"speed_delta":
+			step_game_speed(int(arg))
+		"sp_style_delta":
+			step_sp_style(int(arg))
+		"absorb_style_delta":
+			step_absorb_style(int(arg))
 		"mode":
 			set_test_mode(String(arg))
 		"ptr_delta":
@@ -558,17 +631,33 @@ func _draw() -> void:
 	_str(ui_bold, "COMBATE — ALAVANCAS E EFEITOS", 40, 322, 11, GOLD)
 	for i in COUNTER_TOGGLES.size():
 		var t: Dictionary = COUNTER_TOGGLES[i]
-		var r := Rect2(40, 332 + i * 34, 326, 30)
+		var r := Rect2(40, 332 + i * 28, 326, 25)
 		var on := counter_enabled(String(t.key))
 		var foc := (_focus_index == 3 + i)
 		draw_rect(r, Color("1d1922e8") if on else Color("141016d0"))
 		draw_rect(r, GOLD if foc else (Color(GREEN, 0.55) if on else Color(1, 1, 1, 0.16)), false, 1.4 if foc else 1.0)
-		_str(ui_font, String(t.label), r.position.x + 10, r.position.y + 19, 11, INK if on else MUTED)
-		var pill := Rect2(r.end.x - 76, r.position.y + 4, 66, 22)
+		_str(ui_font, String(t.label), r.position.x + 10, r.position.y + 17, 11, INK if on else MUTED)
+		var pill := Rect2(r.end.x - 76, r.position.y + 3, 66, 19)
 		draw_rect(pill, Color(GREEN, 0.20) if on else Color(RED, 0.15))
 		draw_rect(pill, GREEN if on else RED, false, 1.0)
-		_str(ui_bold, "LIGADO" if on else "DESLIG.", pill.get_center().x, pill.position.y + 15, 10, GREEN if on else RED, HORIZONTAL_ALIGNMENT_CENTER)
+		_str(ui_bold, "LIGADO" if on else "DESLIG.", pill.get_center().x, pill.position.y + 13, 10, GREEN if on else RED, HORIZONTAL_ALIGNMENT_CENTER)
 		_hitboxes.append({"rect": r, "action": "counter", "arg": String(t.key)})
+
+	# Velocidade do jogo (vale na hora): linha abaixo das alavancas
+	var speed_row := Rect2(40, 472, 326, 30)
+	_draw_stepper_row(speed_row, "Velocidade do jogo", "%s×" % String.num(game_speed(), 2), "speed_delta", -1, 1)
+	if _focus_index == SPEED_FOCUS:
+		draw_rect(speed_row, GOLD, false, 1.6)
+	# Visual da barra de SP do combate (vale na hora): Atual / A / B / C
+	var sp_row := Rect2(40, 505, 326, 30)
+	_draw_stepper_row(sp_row, "Visual da barra de SP", String(SP_STYLE_LABELS.get(sp_bar_style(), "ATUAL")), "sp_style_delta", -1, 1)
+	if _focus_index == SP_STYLE_FOCUS:
+		draw_rect(sp_row, GOLD, false, 1.6)
+	# Visual da chance de ABSORB (sobre os inimigos e no aperto): Atual / A / B / C
+	var ab_row := Rect2(40, 538, 326, 30)
+	_draw_stepper_row(ab_row, "Visual do ABSORB", String(ABSORB_STYLE_LABELS.get(absorb_style(), "A  NÚMERO")), "absorb_style_delta", -1, 1)
+	if _focus_index == ABSORB_STYLE_FOCUS:
+		draw_rect(ab_row, GOLD, false, 1.6)
 
 	# Right column: Interactive Test Arena
 	var arena := Rect2(382, 72, 394, 462)
@@ -614,9 +703,9 @@ func _draw() -> void:
 	_hitboxes.append({"rect": rst_btn, "action": "reset_arena", "arg": null})
 
 	# Footer action bar
-	_draw_footer_btn(Rect2(40, 550, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _focus_index == 9)
-	_draw_footer_btn(Rect2(282, 550, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _focus_index == 10)
-	_draw_footer_btn(Rect2(550, 550, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _focus_index == 11)
+	_draw_footer_btn(Rect2(40, 578, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _focus_index == 11)
+	_draw_footer_btn(Rect2(282, 578, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _focus_index == 12)
+	_draw_footer_btn(Rect2(550, 578, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _focus_index == 13)
 
 
 func _draw_arena_canvas(cur_style: StringName) -> void:
@@ -649,7 +738,7 @@ func _draw_arena_canvas(cur_style: StringName) -> void:
 	elif test_mode == "counter":
 		var top_r: Rect2 = rects.top
 		var bot_r: Rect2 = rects.bottom
-		var tag := "CÂMERA LENTA 0.55× ATIVA" if _counter_in_slow_mo() else ("IA ESPERA ENCONTRO: ON" if counter_enabled("counter_ai_waits") else "IA ALEATÓRIA (LEGADO)")
+		var tag := "CÂMERA LENTA 0.55× ATIVA" if _counter_in_slow_mo() else ("IA ESTRATÉGICA: ON" if counter_enabled("counter_ai_waits") else "IA ALEATÓRIA (LEGADO)")
 		_str(ui_bold, tag, box.get_center().x, box.position.y + 24, 10, CYAN if _counter_in_slow_mo() else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		var red_f: Array[Dictionary] = []
 		if _c_red_stop >= 0.0:
@@ -689,10 +778,8 @@ func _draw_arena_canvas(cur_style: StringName) -> void:
 		})
 		RhythmVisuals.draw_counter_bridge(self, top_r, bot_r, {
 			"style": cur_style,
-			"cross_marker": counter_enabled("counter_cross_marker"),
 			"in_slow_mo": _counter_in_slow_mo(),
 			"aligned": _counter_aligned_now(),
-			"x_cross": BattleMath.counter_crossing_fraction(_pass_duration, _c_red_dur),
 			"red_pos": _counter_red_pos(),
 			"white_pos": _counter_white_pos(),
 			"elapsed": _anim_time,
@@ -720,16 +807,18 @@ func _draw_arena_canvas(cur_style: StringName) -> void:
 func _draw_stepper_row(r: Rect2, label: String, val_text: String, action: String, dec: Variant, inc: Variant) -> void:
 	draw_rect(r, CARD_BG)
 	draw_rect(r, Color(1, 1, 1, 0.14), false, 1.0)
-	_str(ui_font, label, r.position.x + 10, r.position.y + 22, 11, INK)
-	var minus_r := Rect2(r.end.x - 122, r.position.y + 5, 28, 26)
-	var plus_r := Rect2(r.end.x - 34, r.position.y + 5, 28, 26)
+	var bh := r.size.y - 10.0  # botoes +/-: 26 px nas linhas de 36, 20 px nas de 30
+	var base_y := roundf(r.size.y * 0.61)
+	_str(ui_font, label, r.position.x + 10, r.position.y + base_y, 11, INK)
+	var minus_r := Rect2(r.end.x - 122, r.position.y + 5, 28, bh)
+	var plus_r := Rect2(r.end.x - 34, r.position.y + 5, 28, bh)
 	for pair in [[minus_r, "-", dec], [plus_r, "+", inc]]:
 		var br: Rect2 = pair[0]
 		draw_rect(br, Color("251e2a"))
 		draw_rect(br, Color(GOLD, 0.6), false, 1.0)
-		_str(ui_bold, String(pair[1]), br.get_center().x, br.position.y + 18, 13, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_str(ui_bold, String(pair[1]), br.get_center().x, br.position.y + bh * 0.5 + 5.0, 13, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		_hitboxes.append({"rect": br, "action": action, "arg": pair[2]})
-	_str(ui_bold, val_text, r.end.x - 64, r.position.y + 22, 11, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_str(ui_bold, val_text, r.end.x - 64, r.position.y + base_y, 11, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_footer_btn(r: Rect2, label: String, col: Color, action: String, focused: bool = false) -> void:

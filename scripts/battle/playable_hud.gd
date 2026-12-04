@@ -44,7 +44,7 @@ const SCENE_BOTTOM := 416.0
 const STATUS_RECTS := [Rect2(16.0 / 3.0, 364, 586.0 / 3.0, 44), Rect2(206, 364, 586.0 / 3.0, 44)]
 ## D-111 (creator 2026-11-26, Survival): with 3 heroes the 3 windows share the width of the 2
 ## ("3 estreitos").
-const NARROW_PANEL_LIMIT := 160.0
+const NARROW_PANEL_LIMIT := 180.0
 ## Creator 2026-11-26: the choice menu is one vertical column right above the log
 ## (left edge on the log's); COMMAND_RECT is its bottom anchor (height 0) and the
 ## window grows upwards from it, whatever the number of rows.
@@ -56,7 +56,7 @@ const COMMAND_PX := 9
 ## Cursor "›" at the cell's left edge, the label right after it (ABSORB bold fits).
 const MENU_TEXT_X := 4.5
 ## Centrada na tela (544/2 = 272); mais estreita para os nomes caberem sem encolher.
-const SP_TRACK := Rect2(177, 6, 190, 7)
+const SP_TRACK := Rect2(142, 5, 260, 8)
 const HEADER_BASELINE := 13.0
 const HP_FILL := Color("d9584f")
 const EN_FILL := Color("5f8fd6")
@@ -466,6 +466,9 @@ func focus_lit(unit: BattleUnit) -> bool:
 	var owner := focus_actor()
 	if owner == null or unit == owner:
 		return true
+	# D-240: quem pode reagir fica aceso enquanto o prompt REACT / DENY pergunta por ele.
+	if mode == "react" and unit == battle.reaction_actor:
+		return true
 	if mode == "target":
 		if battle.target_side == "player":
 			var own: Array[BattleUnit] = battle.target_units()
@@ -591,6 +594,9 @@ func _draw_marks() -> void:
 		var r: Rect2 = targets[key]
 		var is_ally := String(key).begins_with("player:")
 		var ink := GREEN_TEXT if is_ally else TEXT
+		# D-240: na reação, os arcos do cartão atacado são amarelos (a cor do papel TARGET).
+		if is_ally and (mode == "react" or battle.in_reaction) and battle.reaction_defender != null 				and String(key) == "player:%d" % players.find(battle.reaction_defender):
+			ink = Color("ffe08a")
 		var seg := 11.0 if is_ally else 19.0
 		var ch := 3.0 if is_ally else 6.0
 		var corners: Array = [
@@ -604,6 +610,9 @@ func _draw_marks() -> void:
 			var sx: float = float(c[1])
 			var sy: float = float(c[2])
 			var s: float = float(c[3])
+			# Criador 2026-12-04: o arco inferior esquerdo sai de TODAS as marcas (inimigos e cartões de aliados).
+			if s == 3.0:
+				continue
 			for pass_i in 2:
 				var col: Color = under if pass_i == 0 else ink
 				var w := 2.8 if pass_i == 0 else 1.5
@@ -644,6 +653,7 @@ func _track_hp_shake() -> void:
 var warp_hidden: Dictionary = {}
 ## Animação de morte dos inimigos (EnemyDeathFx): idade por inimigo e quem já foi visto vivo.
 var _death_age: Dictionary = {}
+## Verdadeiro enquanto uma magia/reza esta em execucao: quem cai nela segue em silhueta ate o efeito acabar.
 var _foe_seen_alive: Dictionary = {}
 var warp_card: Dictionary = {}
 
@@ -996,9 +1006,11 @@ func _draw() -> void:
 			draw_set_transform(shake_offset(players[who]))
 			draw_rect(status_rect(who), Color(0, 0, 0, INACTIVE_CARD_DIM))
 			draw_set_transform(Vector2.ZERO)
+	_reaction_tags()
 	_menu()
 	if egyptian != null and mode == "target" and battle.get("mut_targeting") == true and target >= 0 and target < opponents.size():
 		egyptian.draw_mut_cursor(self, opponents[target], battle.mut_can_take(opponents[target]))
+	_absorb_chance_marks()
 	if egyptian != null and mode == "item" and battle.has_method("duat_sheet"):
 		var sheet: Dictionary = battle.duat_sheet()
 		if not sheet.is_empty():
@@ -1083,7 +1095,9 @@ func _svg_poly(spec: String, color: Color) -> void:
 func _header() -> void:
 	# Option 13: the round at the left of the single top line, no rule under it.
 	# Centralizado logo abaixo da barra de SP (mesmo centro dela).
-	_str(_round_caption(), SP_TRACK.get_center().x, SP_TRACK.end.y + 14.0, Color("e8e0dc"), 9, true, HORIZONTAL_ALIGNMENT_CENTER, Color(0, 0, 0, 0.85))
+	# O banner de anuncio ocupa exatamente este lugar: enquanto ele aparece, o ROUND cede (nunca os dois juntos).
+	if announcement_text.is_empty() or announcement_age >= 0.75:
+		_str(_round_caption(), SP_TRACK.get_center().x, SP_TRACK.end.y + 14.0, Color("e8e0dc"), 9, true, HORIZONTAL_ALIGNMENT_CENTER, Color(0, 0, 0, 0.85))
 
 
 ## D-058 (creator 2026-11-25): the round's turn order (BattleState.turn_order, fastest
@@ -1104,20 +1118,42 @@ func turn_strip_entries() -> Array[Dictionary]:
 	return result
 
 
+var _strip_px := TURN_STRIP_PX
+var _strip_gap := TURN_STRIP_GAP
+
+
 func turn_strip_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	var entries := turn_strip_entries()
+	# A fila nunca vaza da tela: reduz folga, margem interna e fonte até caber (mín. 6 px).
+	var avail := SCREEN.x - 8.0
+	var px := TURN_STRIP_PX
+	var gap := TURN_STRIP_GAP
+	var pad := 10.0
 	var widths: Array[float] = []
 	var total := 0.0
-	for e in entries:
-		var w := _width(e.text, TURN_STRIP_PX, true) + 10.0
-		widths.append(w)
-		total += w
-	total += TURN_STRIP_GAP * maxf(0.0, entries.size() - 1)
+	while true:
+		widths.clear()
+		total = 0.0
+		for e in entries:
+			var w := _width(e.text, px, true) + pad
+			widths.append(w)
+			total += w
+		total += gap * maxf(0.0, entries.size() - 1)
+		if total <= avail or px <= 6:
+			break
+		if gap > 6.0:
+			gap = 6.0
+		elif pad > 6.0:
+			pad = 6.0
+		else:
+			px -= 1
+	_strip_px = px
+	_strip_gap = gap
 	var x := (SCREEN.x - total) * 0.5
 	for w in widths:
 		rects.append(Rect2(x, TURN_STRIP_TOP, w, TURN_STRIP_HEIGHT))
-		x += w + TURN_STRIP_GAP
+		x += w + gap
 	return rects
 
 
@@ -1132,14 +1168,18 @@ func _turn_strip() -> void:
 		if e.current:
 			draw_rect(r, ink)
 			draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color.WHITE, false, 1)
-			_str(e.text, r.get_center().x, r.position.y + 10.0, Color("1f0e14"), TURN_STRIP_PX, true, HORIZONTAL_ALIGNMENT_CENTER)
+			_str(e.text, r.get_center().x, r.position.y + 10.0, Color("1f0e14"), _strip_px, true, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var alpha := 0.4 if e.done else 1.0
 			draw_rect(r, Color(CARD_FILL, CARD_FILL.a * alpha))
 			draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(WINDOW_BORDER, WINDOW_BORDER.a * alpha), false, 1)
-			_str(e.text, r.get_center().x, r.position.y + 10.0, Color(ink, alpha), TURN_STRIP_PX, true, HORIZONTAL_ALIGNMENT_CENTER)
+			_str(e.text, r.get_center().x, r.position.y + 10.0, Color(ink, alpha), _strip_px, true, HORIZONTAL_ALIGNMENT_CENTER)
+			if e.done and GameSettings.counter_option("turn_end_cut"):
+				# O corte do fim do turno fica na faixa ate o fim do round (mesmo risco do RoundEndFX).
+				var cy := r.position.y + r.size.y * 0.5
+				draw_line(Vector2(r.position.x - 4, cy + 3), Vector2(r.end.x + 4, cy - 3), Color("b0302c"), 3.0)
 		if i < entries.size() - 1:
-			_str("›", r.end.x + TURN_STRIP_GAP * 0.5, r.position.y + 10.0, Color(TEXT, 0.7), TURN_STRIP_PX, true, HORIZONTAL_ALIGNMENT_CENTER)
+			_str("›", r.end.x + _strip_gap * 0.5, r.position.y + 10.0, Color(TEXT, 0.7), _strip_px, true, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _sp_pair() -> Array:
@@ -1169,32 +1209,294 @@ func _sp_window() -> void:
 	var own: BattleUnit = pair[0]
 	var foe: BattleUnit = pair[1]
 	if own == null or foe == null: return
-	var own_text := "%s · %d SP" % [NameCase.of(own.display_name), own.current_sp]
-	var foe_text := "%s · %d SP" % [NameCase.of(foe.display_name), foe.current_sp]
-	# Texto nunca invade a barra: cada lado tem seu espaço reservado antes dela.
-	var own_limit := SP_TRACK.position.x - 64.0 - 6.0
-	var foe_limit := (SCREEN.x - 20.0 / 3.0) - SP_TRACK.end.x - 6.0
-	# Os dois nomes sempre no MESMO tamanho (o maior que cabe nos dois lados).
-	var own_px := mini(_fit_px(own_text, 10, own_limit, true), _fit_px(foe_text, 10, foe_limit, true))
-	var foe_px := own_px
-	_str(own_text, 64, HEADER_BASELINE, GREEN_TEXT, own_px,
-			true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.85))
-	_str(foe_text, SCREEN.x - 20.0 / 3.0, HEADER_BASELINE, RED_TEXT, foe_px, true,
-			HORIZONTAL_ALIGNMENT_RIGHT, Color(0, 0, 0, 0.85))
-	# Where the floating SP letters (D-100) land: the middle of each label.
-	_sp_label_own = Vector2(64.0 + _width(own_text, own_px, true) * 0.5, HEADER_BASELINE + SP_FLOAT_LAND)
-	_sp_label_foe = Vector2(SCREEN.x - 20.0 / 3.0 - _width(foe_text, foe_px, true) * 0.5, HEADER_BASELINE + SP_FLOAT_LAND)
 	var share := float(own.current_sp) / maxf(1.0, own.current_sp + foe.current_sp)
 	if not is_equal_approx(share, _sp_anim.to):
 		var current := lerpf(_sp_anim.from, _sp_anim.to, _stepped(_sp_anim.age, 0.36, 9))
 		_sp_anim = {"from": current, "to": share, "age": 0.0}
 	var shown := lerpf(_sp_anim.from, _sp_anim.to, _stepped(_sp_anim.age, 0.36, 9))
+	# Opcao do criador (2026-12-04): visual da barra de SP escolhido nas configuracoes.
+	var sp_style := GameSettings.sp_bar_style()
+	_sp_track_delta(own, foe, share)
+	if sp_style != &"current":
+		_sp_window_alt(own, foe, share, shown, sp_style)
+		return
+	var own_text := "%s · %d SP" % [NameCase.of(own.display_name), own.current_sp]
+	var foe_text := "%s · %d SP" % [NameCase.of(foe.display_name), foe.current_sp]
+	# Texto nunca invade a barra: cada lado tem seu espaço reservado antes dela.
+	# Mesma margem nos dois lados (20/3): o canto superior esquerdo nao guarda mais espaco vazio.
+	var own_limit := SP_TRACK.position.x - 20.0 / 3.0 - 6.0
+	var foe_limit := (SCREEN.x - 20.0 / 3.0) - SP_TRACK.end.x - 6.0
+	# Os dois nomes sempre no MESMO tamanho (o maior que cabe nos dois lados).
+	var own_px := mini(_fit_px(own_text, 10, own_limit, true), _fit_px(foe_text, 10, foe_limit, true))
+	var foe_px := own_px
+	_str(own_text, 20.0 / 3.0, HEADER_BASELINE, GREEN_TEXT, own_px,
+			true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.85))
+	_str(foe_text, SCREEN.x - 20.0 / 3.0, HEADER_BASELINE, RED_TEXT, foe_px, true,
+			HORIZONTAL_ALIGNMENT_RIGHT, Color(0, 0, 0, 0.85))
+	# Where the floating SP letters (D-100) land: the middle of each label.
+	_sp_label_own = Vector2(20.0 / 3.0 + _width(own_text, own_px, true) * 0.5, HEADER_BASELINE + SP_FLOAT_LAND)
+	_sp_label_foe = Vector2(SCREEN.x - 20.0 / 3.0 - _width(foe_text, foe_px, true) * 0.5, HEADER_BASELINE + SP_FLOAT_LAND)
 	var track := SP_TRACK
 	draw_rect(track, Color(8 / 255.0, 8 / 255.0, 8 / 255.0, 0.5))
 	var inner := track.grow(-1)
 	draw_rect(Rect2(inner.position, Vector2(roundf(inner.size.x * shown), inner.size.y)), OWN_FILL)
 	draw_rect(Rect2(inner.position + Vector2(roundf(inner.size.x * shown), 0), Vector2(inner.size.x - roundf(inner.size.x * shown), inner.size.y)), FOE_FILL)
 	draw_rect(Rect2(track.position + Vector2(0.5, 0.5), track.size - Vector2.ONE), Color(1, 1, 1, 0.58), false, 1)
+
+
+# ---------------------------------------------------------------- SP bar: options A / B / C
+# Pedido do criador (2026-12-04): as 3 propostas viram opcoes nas configuracoes (sp_bar_style);
+# "current" continua o padrao. Desenho portado dos mocks (captures/sp_bar/); aprovacao visual e do criador.
+
+## Onde as letras do aperto do ABSORB chegam (e onde o ganho projetado pulsa): na barra de SP do visual em uso
+## (Atual: faixa do topo; A: faixa grossa; B: blocos; C: medidor lateral do Fallen). `share` = SP do Fallen / total.
+func absorb_bar_point(share: float) -> Vector2:
+	var s := clampf(share, 0.0, 1.0)
+	match GameSettings.sp_bar_style():
+		&"a":
+			var x0 := 190.0 / 1.5
+			var x1 := 626.0 / 1.5
+			return Vector2(x0 + 0.7 + (x1 - x0 - 1.4) * s, 10.0)
+		&"b":
+			var bx0 := 190.0 / 1.5
+			return Vector2(bx0 + 40.0 * (11.0 / 1.5) * s, 9.7)
+		&"c":
+			var top := 52.0 / 1.5
+			var bot := 312.0 / 1.5
+			return Vector2(8.0, bot - 0.7 - (bot - top - 1.3) * s)
+		_:
+			return Vector2(SP_TRACK.position.x + 1.0 + (SP_TRACK.size.x - 2.0) * s, SP_TRACK.get_center().y)
+
+
+## Faixa que pulsa entre a parcela atual (`base`) e a projetada (`projected`) do Fallen, no visual em uso.
+func absorb_projection_rect(base: float, projected: float) -> Rect2:
+	var a := absorb_bar_point(base)
+	var b := absorb_bar_point(projected)
+	match GameSettings.sp_bar_style():
+		&"a":
+			return Rect2(a.x, 4.7, maxf(1.0, b.x - a.x), 10.6)
+		&"b":
+			return Rect2(a.x, 4.7, maxf(1.0, b.x - a.x), 10.0)
+		&"c":
+			return Rect2(4.7, b.y, 6.6, maxf(1.0, a.y - b.y))
+		_:
+			var inner := SP_TRACK.grow(-1.0)
+			return Rect2(a.x, inner.position.y, maxf(1.0, b.x - a.x), inner.size.y)
+
+
+const SP_FLASH_TIME := 0.9
+const SP_LIMIT := 0.7
+const OWN_FILL_HI := Color("5fd996")
+const FOE_FILL_HI := Color("e0606b")
+const SP_MARGIN := 20.0 / 3.0
+var _spw := {"own_id": "", "foe_id": "", "own": 0, "foe": 0}
+var _sp_flash := {"own": 0, "foe": 0, "t": -99.0, "prev": 0.5}
+
+
+## Remembers the last SP change of the pair on screen (chips +N / -N and the highlighted stretch).
+func _sp_track_delta(own: BattleUnit, foe: BattleUnit, share: float) -> void:
+	var oid := String(own.id)
+	var fid := String(foe.id)
+	if String(_spw.own_id) == oid and String(_spw.foe_id) == fid:
+		var d_own := own.current_sp - int(_spw.own)
+		var d_foe := foe.current_sp - int(_spw.foe)
+		if d_own != 0 or d_foe != 0:
+			var before_total := maxf(1.0, float(_spw.own) + float(_spw.foe))
+			_sp_flash = {"own": d_own, "foe": d_foe, "t": time, "prev": float(_spw.own) / before_total}
+	else:
+		_sp_flash = {"own": 0, "foe": 0, "t": -99.0, "prev": share}
+	_spw = {"own_id": oid, "foe_id": fid, "own": own.current_sp, "foe": foe.current_sp}
+
+
+func _sp_flash_on() -> bool:
+	return time - float(_sp_flash.t) < SP_FLASH_TIME and (int(_sp_flash.own) != 0 or int(_sp_flash.foe) != 0)
+
+
+func _sp_delta_text(delta: int) -> String:
+	return "+%d" % delta if delta > 0 else "-%d" % absi(delta)
+
+
+func _sp_chip(delta: int, at: Vector2, right_aligned := false) -> void:
+	if delta == 0: return
+	var ink := GREEN_TEXT if delta > 0 else RED_TEXT
+	var text := _sp_delta_text(delta)
+	var w := _width(text, 8, true) + 6.0
+	var left := at.x - (w if right_aligned else 0.0)
+	draw_rect(Rect2(left, at.y, w, 11.0), Color(8 / 255.0, 8 / 255.0, 8 / 255.0, 0.75))
+	draw_rect(Rect2(left + 0.5, at.y + 0.5, w - 1.0, 10.0), ink, false, 1.0)
+	_str(text, left + 3.0, at.y + 8.5, ink, 8, true)
+
+
+func _sp_window_alt(own: BattleUnit, foe: BattleUnit, share: float, shown: float, style: StringName) -> void:
+	match style:
+		&"a": _sp_style_a(own, foe, share, shown)
+		&"b": _sp_style_b(own, foe, share, shown)
+		&"c": _sp_style_c(own, foe, share, shown)
+
+
+func _sp_flash_prev(shown: float) -> float:
+	return float(_sp_flash.prev) if _sp_flash_on() else shown
+
+
+## A: thick bar with the +1 ACT thresholds (70% / 30%) and delta chips.
+func _sp_style_a(own: BattleUnit, foe: BattleUnit, share: float, shown: float) -> void:
+	var x0 := 190.0 / 1.5
+	var x1 := 626.0 / 1.5
+	var y0 := 4.0
+	var y1 := 16.0
+	var shadow := Color(0, 0, 0, 0.85)
+	var own_n := str(own.current_sp)
+	var foe_n := str(foe.current_sp)
+	var own_tag := "SP  " + NameCase.of(own.display_name).to_upper()
+	var foe_tag := NameCase.of(foe.display_name).to_upper() + "  SP"
+	var nw := _str(own_n, SP_MARGIN, 12.0, GREEN_TEXT, 13, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	var fw := _str(foe_n, SCREEN.x - SP_MARGIN, 12.0, RED_TEXT, 13, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	var tpx := mini(_fit_px(own_tag, 7, x0 - SP_MARGIN - nw - 24.0, true), _fit_px(foe_tag, 7, x0 - SP_MARGIN - fw - 24.0, true))
+	var ow := _str(own_tag, SP_MARGIN + nw + 3.0, 12.0, Color(GREEN_TEXT, 0.82), tpx, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	var tw := _str(foe_tag, SCREEN.x - SP_MARGIN - fw - 3.0, 12.0, Color(RED_TEXT, 0.82), tpx, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	_sp_label_own = Vector2(SP_MARGIN + nw + 3.0 + ow + 9.0, 15.0)
+	_sp_label_foe = Vector2(SCREEN.x - SP_MARGIN - fw - 3.0 - tw - 9.0, 15.0)
+	var track := Rect2(x0, y0, x1 - x0, y1 - y0)
+	draw_rect(track, Color(8 / 255.0, 8 / 255.0, 8 / 255.0, 0.59))
+	var inner := track.grow(-0.7)
+	var xs := inner.position.x + roundf(inner.size.x * shown)
+	draw_rect(Rect2(inner.position, Vector2(xs - inner.position.x, inner.size.y)), OWN_FILL)
+	draw_rect(Rect2(xs, inner.position.y, inner.end.x - xs, inner.size.y), FOE_FILL)
+	draw_rect(Rect2(inner.position, Vector2(xs - inner.position.x, 2.0)), OWN_FILL_HI)
+	draw_rect(Rect2(xs, inner.position.y, inner.end.x - xs, 2.0), FOE_FILL_HI)
+	for side in 2:
+		var tx := inner.position.x + inner.size.x * (SP_LIMIT if side == 0 else 1.0 - SP_LIMIT)
+		var active := (share > SP_LIMIT) if side == 0 else (share < 1.0 - SP_LIMIT)
+		draw_line(Vector2(tx, y0 - 1.0), Vector2(tx, y1 + 1.0), Color(1, 1, 1, 1.0 if active else 0.47), 1.3)
+		var ink := (GREEN_TEXT if side == 0 else RED_TEXT)
+		_str("+1 ACT", tx, y1 + 8.0, Color(ink, 1.0 if active else 0.5), 7, true, HORIZONTAL_ALIGNMENT_CENTER, shadow)
+		if active:
+			var hx := tx + 2.0 if side == 0 else inner.position.x + 1.0
+			var hend := inner.end.x - 1.0 if side == 0 else tx - 2.0
+			while hx < hend:
+				draw_line(Vector2(hx, inner.end.y - 1.0), Vector2(minf(hx + 2.7, hend), inner.position.y + 1.0), Color(1, 1, 1, 0.27), 1.0)
+				hx += 4.0
+	if _sp_flash_on():
+		var px := inner.position.x + roundf(inner.size.x * float(_sp_flash.prev))
+		var lo := minf(px, xs)
+		var hi := maxf(px, xs)
+		if hi - lo > 0.1:
+			draw_rect(Rect2(lo, inner.position.y, hi - lo, inner.size.y), Color(1, 1, 1, 0.75))
+		draw_line(Vector2(px, y0 - 1.0), Vector2(px, y1 + 1.0), Color(1, 1, 1, 0.47), 1.0)
+	var white := Color.WHITE
+	draw_rect(Rect2(xs - 0.7, y0 - 2.0, 1.4, y1 - y0 + 4.0), white)
+	draw_colored_polygon(PackedVector2Array([Vector2(xs - 2.7, y0 - 2.7), Vector2(xs + 2.7, y0 - 2.7), Vector2(xs, y0 + 0.7)]), white)
+	draw_colored_polygon(PackedVector2Array([Vector2(xs - 2.7, y1 + 2.7), Vector2(xs + 2.7, y1 + 2.7), Vector2(xs, y1 - 0.7)]), white)
+	draw_rect(Rect2(track.position + Vector2(0.5, 0.5), track.size - Vector2.ONE), Color(1, 1, 1, 0.58), false, 1)
+	if _sp_flash_on():
+		_sp_chip(int(_sp_flash.own), Vector2(SP_MARGIN, 19.3))
+		_sp_chip(int(_sp_flash.foe), Vector2(SCREEN.x - SP_MARGIN, 19.3), true)
+
+
+## B: pixel blocks, LEAD +N under the leader's number and delta chips.
+func _sp_style_b(own: BattleUnit, foe: BattleUnit, share: float, shown: float) -> void:
+	const N := 40
+	var x0 := 190.0 / 1.5
+	var y0 := 4.7
+	var bw := 6.0
+	var bh := 10.0
+	var step := 11.0 / 1.5
+	var shadow := Color(0, 0, 0, 0.85)
+	var own_name := NameCase.of(own.display_name).to_upper()
+	var foe_name := NameCase.of(foe.display_name).to_upper()
+	_str(own_name, SP_MARGIN, 7.0, Color(GREEN_TEXT, 0.8), 7, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	_str(foe_name, SCREEN.x - SP_MARGIN, 7.0, Color(RED_TEXT, 0.8), 7, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	var nw := _str(str(own.current_sp), SP_MARGIN, 19.0, GREEN_TEXT, 12, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	var fw := _str(str(foe.current_sp), SCREEN.x - SP_MARGIN, 19.0, RED_TEXT, 12, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	_sp_label_own = Vector2(SP_MARGIN + maxf(nw, _width(own_name, 7, true)) + 9.0, 17.0)
+	_sp_label_foe = Vector2(SCREEN.x - SP_MARGIN - maxf(fw, _width(foe_name, 7, true)) - 9.0, 17.0)
+	var lit := clampi(roundi(shown * N), 0, N)
+	var plit := roundi(_sp_flash_prev(shown) * N)
+	for i in N:
+		var x := x0 + i * step
+		var own_cell := i < lit
+		var r := Rect2(x, y0, bw, bh)
+		draw_rect(r, OWN_FILL if own_cell else FOE_FILL)
+		draw_rect(Rect2(x, y0, bw, 1.5), OWN_FILL_HI if own_cell else FOE_FILL_HI)
+		draw_rect(r, Color(0, 0, 0, 0.47), false, 0.7)
+		if _sp_flash_on() and mini(lit, plit) <= i and i < maxi(lit, plit):
+			draw_rect(r, Color(1, 1, 1, 0.9))
+	for pair in [[28, true], [12, false]]:
+		var mx := x0 + int(pair[0]) * step - 1.0
+		var active := (share > SP_LIMIT) if bool(pair[1]) else (share < 1.0 - SP_LIMIT)
+		draw_rect(Rect2(mx, y0 - 2.0, 1.2, bh + 4.0), Color(1, 1, 1, 1.0 if active else 0.43))
+	var diff := own.current_sp - foe.current_sp
+	if diff != 0:
+		var lead_own := diff > 0
+		var lead := "LEAD +%d" % absi(diff)
+		if lead_own:
+			_str(lead, SP_MARGIN, 30.0, GREEN_TEXT, 8, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+		else:
+			_str(lead, SCREEN.x - SP_MARGIN, 30.0, RED_TEXT, 8, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	if share > SP_LIMIT:
+		_str("+1 ACT", SP_MARGIN, 39.0, GREEN_TEXT, 7, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	if share < 1.0 - SP_LIMIT:
+		_str("+1 ACT", SCREEN.x - SP_MARGIN, 39.0, RED_TEXT, 7, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	if _sp_flash_on():
+		_sp_chip(int(_sp_flash.own), Vector2(SP_MARGIN, 42.0))
+		_sp_chip(int(_sp_flash.foe), Vector2(SCREEN.x - SP_MARGIN, 42.0), true)
+
+
+## C: two side gauges (each side's share of the total), big numbers in the corners.
+func _sp_style_c(own: BattleUnit, foe: BattleUnit, share: float, shown: float) -> void:
+	var top := 52.0 / 1.5
+	var bot := 312.0 / 1.5
+	var w := 8.0
+	var h := bot - top
+	var shadow := Color(0, 0, 0, 0.85)
+	var own_name := NameCase.of(own.display_name).to_upper()
+	var foe_name := NameCase.of(foe.display_name).to_upper()
+	var own_nw := _width(own_name, 7, true)
+	var foe_nw := _width(foe_name, 7, true)
+	_str(own_name, SP_MARGIN, 8.0, Color(GREEN_TEXT, 0.82), 7, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	_str(foe_name, SCREEN.x - SP_MARGIN, 8.0, Color(RED_TEXT, 0.82), 7, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	var nw := _str(str(own.current_sp), SP_MARGIN, 24.0, GREEN_TEXT, 17, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+	var fw := _str(str(foe.current_sp), SCREEN.x - SP_MARGIN, 24.0, RED_TEXT, 17, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+	_sp_label_own = Vector2(SP_MARGIN + own_nw + 9.0, 10.0)
+	_sp_label_foe = Vector2(SCREEN.x - SP_MARGIN - foe_nw - 9.0, 10.0)
+	var prev_own := _sp_flash_prev(shown)
+	for side in 2:
+		var left_side := side == 0
+		var xl := 4.0 if left_side else SCREEN.x - 4.0 - w
+		var sh := shown if left_side else 1.0 - shown
+		var psh := prev_own if left_side else 1.0 - prev_own
+		var real := share if left_side else 1.0 - share
+		var fill := OWN_FILL if left_side else FOE_FILL
+		var hi := OWN_FILL_HI if left_side else FOE_FILL_HI
+		var ink := GREEN_TEXT if left_side else RED_TEXT
+		draw_rect(Rect2(xl, top, w, h), Color(8 / 255.0, 8 / 255.0, 8 / 255.0, 0.59))
+		var fh := roundf((h - 1.3) * sh)
+		draw_rect(Rect2(xl + 0.7, bot - 0.7 - fh, w - 1.4, fh), fill)
+		draw_rect(Rect2(xl + 0.7, bot - 0.7 - fh, w - 1.4, minf(2.0, fh)), hi)
+		var ty := bot - 0.7 - (h - 1.3) * SP_LIMIT
+		var active := real > SP_LIMIT
+		draw_line(Vector2(xl - 2.7, ty), Vector2(xl + w + 2.7, ty), Color(1, 1, 1, 1.0 if active else 0.47), 1.3)
+		var ty2 := bot - 0.7 - (h - 1.3) * (1.0 - SP_LIMIT)
+		draw_line(Vector2(xl - 2.7, ty2), Vector2(xl + w + 2.7, ty2), Color(1, 1, 1, 0.24), 1.0)
+		if left_side:
+			_str("+1 ACT", xl + w + 5.0, ty + 2.5, Color(ink, 1.0 if active else 0.47), 7, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+			_str("%d%%" % roundi(sh * 100.0), xl + w + 5.0, top + 9.0, ink, 8, true, HORIZONTAL_ALIGNMENT_LEFT, shadow)
+		else:
+			_str("+1 ACT", xl - 4.0, ty + 2.5, Color(ink, 1.0 if active else 0.47), 7, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+			_str("%d%%" % roundi(sh * 100.0), xl - 4.0, top + 9.0, ink, 8, true, HORIZONTAL_ALIGNMENT_RIGHT, shadow)
+		if active:
+			var hy := top + 1.3
+			while hy < ty - 1.3:
+				draw_line(Vector2(xl + 0.7, hy + 2.7), Vector2(xl + w - 0.7, hy), Color(1, 1, 1, 0.24), 1.0)
+				hy += 4.0
+		if _sp_flash_on() and absf(psh - sh) > 0.0005:
+			var ya := bot - 0.7 - roundf((h - 1.3) * maxf(sh, psh))
+			var yb := bot - 0.7 - roundf((h - 1.3) * minf(sh, psh))
+			draw_rect(Rect2(xl + 0.7, ya, w - 1.4, yb - ya), Color(1, 1, 1, 0.84))
+		draw_rect(Rect2(xl + 0.5, top + 0.5, w - 1.0, h - 1.0), Color(1, 1, 1, 0.58), false, 1)
+	if _sp_flash_on():
+		_sp_chip(int(_sp_flash.own), Vector2(SP_MARGIN + nw + 5.0, 12.0))
+		_sp_chip(int(_sp_flash.foe), Vector2(SCREEN.x - SP_MARGIN - fw - 5.0, 12.0), true)
 
 
 func _selected_enemy() -> int:
@@ -1213,6 +1515,192 @@ func _selected_enemy() -> int:
 	for i in opponents.size():
 		if opponents[i].is_alive(): return i
 	return -1
+
+
+## Overhaul do ABSORB (criador 2026-12-04; opcoes Atual/A/B/C nas configuracoes, padrao A): a chance de absorver sobe sobre o inimigo, acima dos
+## marcadores de ato. Na escolha de alvo aparece em todos os inimigos (o do cursor em destaque); no aperto
+## sobe ao vivo, +2% por aperto (D-051/D-103). Cinza = nao pode ser absorvido; dourado = certeza (100%).
+const ABSORB_MARK_OK := Color("81e6a8")
+const ABSORB_MARK_DIM := Color("b8d8c2")
+const ABSORB_MARK_SURE := Color("d8b36a")
+const ABSORB_MARK_NO := Color("9a9094")
+const ABSORB_POP_TIME := 0.18
+var _ab_presses := 0
+var _ab_press_at := -99.0
+
+
+## Chance (0-100) de absorver `foe` com `presses` apertos; mesma conta de BattleMath.absorb_result.
+func absorb_chance_for(foe: BattleUnit, presses: int) -> int:
+	var actor: BattleUnit = battle.get("active_actor")
+	if actor == null or foe == null:
+		return 0
+	var base := maxi(0, actor.current_sp - foe.current_sp)
+	var count := clampi(presses, 0, BattleMath.ABSORB_MAX_PRESSES)
+	var steal := mini(count * BattleMath.ABSORB_SP_PER_PRESS, maxi(0, foe.current_sp))
+	if count > 0 and foe.current_sp - steal <= 0:
+		return 100
+	return mini(100, base + steal)
+
+
+func _absorb_chance_marks() -> void:
+	var style := GameSettings.absorb_style()
+	var picking: bool = mode == "target" and battle.get("_absorb_targeting") == true
+	var mashing: bool = mode == "absorb" and battle.get("_mash_active") == true and battle.get("_mash_target") != null
+	if style == &"current" or (not picking and not mashing):
+		_ab_presses = 0
+		return
+	var presses := 0
+	if mashing:
+		presses = clampi(int(battle._mash_count), 0, BattleMath.ABSORB_MAX_PRESSES)
+		if presses != _ab_presses:
+			_ab_presses = presses
+			_ab_press_at = Time.get_ticks_msec() / 1000.0
+	var age := Time.get_ticks_msec() / 1000.0 - _ab_press_at
+	var order: Array[int] = []
+	for i in opponents.size():
+		if i != target:
+			order.append(i)
+	if target >= 0 and target < opponents.size():
+		order.append(target)  # o do cursor por cima
+	for i in order:
+		var foe: BattleUnit = opponents[i]
+		if not foe.is_alive() or (mashing and foe != battle._mash_target):
+			continue
+		var r := enemy_sprite_rect(i)
+		if r.size == Vector2.ZERO:
+			continue
+		var cursor: bool = mashing or i == target
+		var can: bool = battle.can_be_absorbed(foe)
+		var chance := absorb_chance_for(foe, presses)
+		var col := ABSORB_MARK_NO
+		if can:
+			col = ABSORB_MARK_SURE if chance >= 100 else (ABSORB_MARK_OK if cursor else ABSORB_MARK_DIM)
+		var x := r.get_center().x
+		var y := r.position.y - 24.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 6, y - 8), Vector2(x + 6, y - 8), Vector2(x, y)]), col if can else Color("6d6468"))
+		var label_col := Color(col, 1.0 if cursor else 0.7)
+		var dim := Color(ABSORB_MARK_DIM, 0.85 if cursor else 0.6)
+		match style:
+			&"b":
+				_absorb_mark_b(foe, x, y, can, chance, presses, mashing, cursor, col, label_col, dim)
+			&"c":
+				_absorb_mark_c(foe, x, y, can, chance, presses, mashing, cursor, col, label_col, dim)
+			_:
+				_absorb_mark_a(x, y, can, chance, presses, mashing, cursor, age, label_col, dim)
+
+
+func _absorb_max_chance(foe: BattleUnit) -> int:
+	return absorb_chance_for(foe, BattleMath.ABSORB_MAX_PRESSES)
+
+
+## A: numero no cursor.
+func _absorb_mark_a(x: float, y: float, can: bool, chance: int, presses: int, mashing: bool, cursor: bool, age: float, label_col: Color, dim: Color) -> void:
+	if not can:
+		_str("ABSORB  —", x, y - 12.0, label_col, 9, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+		return
+	var px := 11 if cursor else 9
+	if mashing and presses > 0 and age < ABSORB_POP_TIME:
+		px = int(round(float(px) * (1.0 + 0.35 * (1.0 - age / ABSORB_POP_TIME))))
+	_str("%d%%" % chance, x, y - 12.0, label_col, px, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+	_str("ABSORB", x, y - 24.0, dim, 7, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+	if mashing and presses > 0 and age < 0.3:
+		_str("+%d" % BattleMath.ABSORB_SP_PER_PRESS, x + 26.0, y - 12.0 - 6.0 * age / 0.3, ABSORB_MARK_OK, 8, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+
+
+## B: medidor 0-100% (base cheia, ganho possivel do aperto em sombra, marca branca na base).
+func _absorb_mark_b(foe: BattleUnit, x: float, y: float, can: bool, chance: int, presses: int, mashing: bool, cursor: bool, col: Color, label_col: Color, _dim: Color) -> void:
+	var w := 64.0
+	var h := 6.0
+	var x0 := x - w * 0.5
+	var y0 := y - 17.0
+	draw_rect(Rect2(x0 - 1, y0 - 1, w + 2, h + 2), Color(0.04, 0.016, 0.027, 0.92))
+	draw_rect(Rect2(x0 - 1, y0 - 1, w + 2, h + 2), Color(0.94, 0.88, 0.89, 0.55), false, 1.0)
+	if not can:
+		_str("CANNOT ABSORB", x, y0 - 3.0, label_col, 7, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+		draw_line(Vector2(x0 + 2, y0 + h - 1), Vector2(x0 + w - 2, y0 + 1), Color("6d6468"), 1.5)
+		return
+	var mx := _absorb_max_chance(foe)
+	if mx > chance:
+		draw_rect(Rect2(x0, y0, w * float(mx) / 100.0, h), Color(ABSORB_MARK_OK, 0.33))
+	draw_rect(Rect2(x0, y0, w * float(chance) / 100.0, h), col)
+	var actor: BattleUnit = battle.get("active_actor")
+	var base := clampi(maxi(0, actor.current_sp - foe.current_sp) if actor != null else 0, 0, 100)
+	draw_line(Vector2(x0 + w * float(base) / 100.0, y0 - 1), Vector2(x0 + w * float(base) / 100.0, y0 + h + 1), Color.WHITE, 1.0)
+	_str("%d%%" % chance, x0, y0 - 3.0, label_col, 10 if cursor else 8, true, HORIZONTAL_ALIGNMENT_LEFT, Color.BLACK)
+	var side := ("%d/%d" % [presses, BattleMath.ABSORB_MAX_PRESSES]) if mashing else ("max %d%%" % mx)
+	if mashing or mx > chance:
+		_str(side, x0 + w, y0 - 3.0, Color(ABSORB_MARK_DIM, 0.9), 7, true, HORIZONTAL_ALIGNMENT_RIGHT, Color.BLACK)
+
+
+## C: cartao escuro (como a ficha das almas do Duat): valor grande, explicacao e 10 casas de aperto.
+func _absorb_mark_c(foe: BattleUnit, x: float, y: float, can: bool, chance: int, presses: int, mashing: bool, cursor: bool, col: Color, label_col: Color, dim: Color) -> void:
+	var w := 96.0
+	var h := 27.0
+	var box := Rect2(x - w * 0.5, y - 9.0 - h, w, h)
+	draw_rect(box, Color(0.039, 0.016, 0.027, 0.92))
+	draw_rect(box, Color(col, 0.8 if cursor else 0.45) if can else Color(0.43, 0.39, 0.41, 0.8), false, 1.0)
+	_str("ABSORB", box.position.x + 5.0, box.position.y + 9.0, dim if can else ABSORB_MARK_NO, 7, true, HORIZONTAL_ALIGNMENT_LEFT, Color.BLACK)
+	if not can:
+		_str("CANNOT BE ABSORBED", x, box.position.y + 22.0, ABSORB_MARK_NO, 7, true, HORIZONTAL_ALIGNMENT_CENTER, Color.BLACK)
+		return
+	_str("%d%%" % chance, box.end.x - 5.0, box.position.y + 14.0, label_col, 13 if cursor else 10, true, HORIZONTAL_ALIGNMENT_RIGHT, Color.BLACK)
+	if mashing:
+		for k in BattleMath.ABSORB_MAX_PRESSES:
+			var cell := Rect2(box.position.x + 5.0 + float(k) * 8.2, box.position.y + 17.0, 5.6, 5.0)
+			draw_rect(cell, ABSORB_MARK_OK if k < presses else Color(0.16, 0.24, 0.19))
+	elif chance >= 100:
+		_str("SURE: cannot fail", box.position.x + 5.0, box.position.y + 23.0, ABSORB_MARK_SURE, 7, true, HORIZONTAL_ALIGNMENT_LEFT, Color.BLACK)
+	else:
+		_str("+%d%%/press" % BattleMath.ABSORB_SP_PER_PRESS, box.position.x + 5.0, box.position.y + 23.0, Color.WHITE, 7, true, HORIZONTAL_ALIGNMENT_LEFT, Color.BLACK)
+		_str("max %d%%" % _absorb_max_chance(foe), box.end.x - 5.0, box.position.y + 23.0, Color(ABSORB_MARK_DIM, 0.9), 7, true, HORIZONTAL_ALIGNMENT_RIGHT, Color.BLACK)
+
+
+## Remocao de arte do aperto do ABSORB (criador 2026-12-04, variacao 2 "texto" da opcao C): enquanto o Fallen
+## aperta contra `unit`, a arte dele e gravada com letras hebraicas; a fracao recortada = chance de absorver.
+const CARVE_GREEN := Color("81e6a8")
+const CARVE_SMOOTH := 0.2
+var _carve_stamps: Dictionary = {}  # id do inimigo -> {stamps, total} (calculado uma vez por arte)
+var _carve: Dictionary = {}         # id -> {state, art_tex, rim_tex}
+var _carve_presses := 0
+var _carve_press_at := -99.0
+
+
+## [textura da arte vazada, textura do aro verde] ou [] fora do aperto contra este inimigo.
+func _carve_textures(unit: BattleUnit, texture: Texture2D, art: Rect2) -> Array:
+	var mashing: bool = mode == "absorb" and battle.get("_mash_active") == true and battle.get("_mash_target") == unit
+	if not mashing:
+		_carve.erase(unit.id)
+		return []
+	var presses := clampi(int(battle._mash_count), 0, BattleMath.ABSORB_MAX_PRESSES)
+	if presses != _carve_presses:
+		_carve_presses = presses
+		_carve_press_at = Time.get_ticks_msec() / 1000.0
+	var actor: BattleUnit = battle.get("active_actor")
+	if actor == null:
+		return []
+	var img: Image = texture.get_image()
+	if img == null:
+		return []
+	if not _carve_stamps.has(unit.id):
+		_carve_stamps[unit.id] = AbsorbCarve.build_stamps(img, float(img.get_width()) / maxf(1.0, art.size.x))
+	var data: Dictionary = _carve_stamps[unit.id]
+	if not _carve.has(unit.id):
+		var st := AbsorbCarve.make_state(img)
+		_carve[unit.id] = {"state": st, "art_tex": ImageTexture.create_from_image(st.art), "rim_tex": ImageTexture.create_from_image(st.rim)}
+	var entry: Dictionary = _carve[unit.id]
+	var smooth := 0.0
+	if presses > 0:
+		smooth = float(presses - 1) + clampf((Time.get_ticks_msec() / 1000.0 - _carve_press_at) / CARVE_SMOOTH, 0.0, 1.0)
+	var base := float(maxi(0, actor.current_sp - unit.current_sp))
+	var steal := minf(smooth * float(BattleMath.ABSORB_SP_PER_PRESS), float(maxi(0, unit.current_sp)))
+	var chance := base + steal
+	if presses > 0 and float(unit.current_sp) - steal <= 0.0:
+		chance = 100.0
+	var n := AbsorbCarve.count_for(data.stamps, int(data.total), clampf(chance / 100.0, 0.0, 1.0))
+	if AbsorbCarve.carve(entry.state, data.stamps, n):
+		(entry.art_tex as ImageTexture).update(entry.state.art)
+		(entry.rim_tex as ImageTexture).update(entry.state.rim)
+	return [entry.art_tex, entry.rim_tex]
 
 
 ## Item 9 (criador 2026-12-01, Opção B): indica que Anpu está vivo no grupo e pode usar DUAT (MUT) neste inimigo.
@@ -1242,6 +1730,11 @@ const FOE_ACT_FLASH := 0.4
 var _foe_acts_seen: Dictionary = {}
 
 
+## Topo dos 4 quadrados de ACT do inimigo; o texto de papel (TARGET...) e as setas ficam SEMPRE acima disto.
+func _foe_act_top(art: Rect2) -> float:
+	return maxf(art.position.y - FOE_ACT_SQUARE - 10.0, TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 2.0)
+
+
 func _foe_act_squares(unit: BattleUnit, art: Rect2) -> void:
 	var key := unit.id
 	if not _foe_acts_seen.has(key):
@@ -1253,7 +1746,7 @@ func _foe_act_squares(unit: BattleUnit, art: Rect2) -> void:
 		seen["stamp"] = time
 	var age: float = time - float(seen.stamp)
 	var width := 4.0 * FOE_ACT_SQUARE + 3.0 * FOE_ACT_GAP
-	var top := maxf(art.position.y - FOE_ACT_SQUARE - 10.0, TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 2.0)
+	var top := _foe_act_top(art)
 	var left := art.get_center().x - width * 0.5
 	for i in 4:
 		var sq := Rect2(left + i * (FOE_ACT_SQUARE + FOE_ACT_GAP), top, FOE_ACT_SQUARE, FOE_ACT_SQUARE)
@@ -1330,9 +1823,14 @@ func _enemy(_x: float, index: int) -> void:
 		draw_circle(Vector2.ZERO, 44 * k * enemy_depth, Color(0, 0, 0, solid))
 		draw_set_transform(Vector2.ZERO)
 		# drop-shadow(0 8px 2px rgba(24,17,26,.45)) and the silhouette (fill:#000).
-		draw_texture_rect_region(texture, Rect2(art.position + Vector2(0, 8), art.size), region, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45 * solid))
+		# Aperto do ABSORB neste inimigo: a arte vai sendo gravada com letras hebraicas (AbsorbCarve).
+		var carved: Array = _carve_textures(unit, texture, art)
+		var body_tex: Texture2D = carved[0] if not carved.is_empty() else texture
+		draw_texture_rect_region(body_tex, Rect2(art.position + Vector2(0, 8), art.size), region, Color(24 / 255.0, 17 / 255.0, 26 / 255.0, 0.45 * solid))
 		_foe_glow(texture, art, region, lifted, warp_hidden.has(unit.id))
-		draw_texture_rect_region(texture, art, region, ink)
+		draw_texture_rect_region(body_tex, art, region, ink)
+		if not carved.is_empty():
+			draw_texture_rect_region(carved[1], art, region, Color(CARVE_GREEN, solid))
 	# D-217: o contorno de pedra do STURDY, sobre a própria silhueta.
 	var stone: Node = battle.get("grotesque_fx") if battle != null else null
 	if stone != null and not warp_hidden.has(unit.id):
@@ -1372,16 +1870,26 @@ func _enemy(_x: float, index: int) -> void:
 			_str("SP", label_x + SIGN_GAP, top + ARROW_HEIGHT * 0.5 + 4, color, 12, true, HORIZONTAL_ALIGNMENT_LEFT, Color(0, 0, 0, 0.65))
 	# D-135 (criador 2026-11-26): o nome do inimigo não é mais desenhado acima da arte (o
 	# nome segue no cabeçalho e na fila). `name_y` é a linha onde ele ficava.
-	var name_y := maxf(FIELD_RECT.position.y + 16.0, art.position.y - 16.0)
+	# O papel (TARGET...) e as setas nunca invadem os 4 quadrados de ACT: a base do texto (12 px) fica 1 px acima.
+	var name_y := _foe_act_top(art) - 3.5
 	var role := role_of(unit)
 	# D-057/D-135: the enemy's role in the action on screen is plain upper-case text, in
 	# the role's colour, on the line where the name used to be (the queued-acts arrows give
 	# way to it while the action runs).
 	if not role.is_empty():
-		_role_tag(role, column.get_center().x, name_y - 9.5, true)
+		var sq_top := _foe_act_top(art)
+		var tag_anchor := Vector2(column.get_center().x, name_y + 2.0)
+		if sq_top - 13.0 >= TURN_STRIP_TOP + TURN_STRIP_HEIGHT + 1.0:
+			_role_tag(role, column.get_center().x, name_y - 9.5, true)
+		else:
+			# Sem espaço acima dos quadrados (arte alta, colada na fila de turnos): o papel vai ao lado deles,
+			# na mesma linha, sem tocar nos quadrados nem na fila.
+			var sq_right := art.get_center().x + (4.0 * FOE_ACT_SQUARE + 3.0 * FOE_ACT_GAP) * 0.5
+			_role_tag(role, sq_right + 4.0, sq_top + FOE_ACT_SQUARE * 0.5 - 6.0, false)
+			tag_anchor = Vector2(art.get_center().x, sq_top + FOE_ACT_SQUARE + 4.0)
 		_role_tags[-1]["unit"] = unit
 		_role_tags[-1]["side"] = "enemy"
-		_role_tags[-1]["anchor"] = Vector2(column.get_center().x, name_y + 2.0)
+		_role_tags[-1]["anchor"] = tag_anchor
 	# Atos já planejados com este inimigo como alvo: setas verdes sem cabo.
 	var queued: int = battle.queued_acts_for(unit) if battle.has_method("queued_acts_for") and role.is_empty() else 0
 	for i in mini(queued, 4):
@@ -1953,7 +2461,9 @@ func _status_base_rect_full(i: int) -> Rect2:
 		var first: Rect2 = STATUS_RECTS[0]
 		var second: Rect2 = STATUS_RECTS[1]
 		var gap := second.position.x - first.end.x
-		var w := (second.end.x - first.position.x - gap * 2.0) / 3.0
+		# Criador 2026-12-03: os 3 cartoes usam a largura toda do Battle Log (sobrava um vao enorme a direita),
+		# entao cabem nomes inteiros como QUETZALCOATL e SHUTEN-DOUJI sem encolher a letra.
+		var w := (BATTLE_LOG_RECT.size.x - gap * 2.0) / 3.0
 		return Rect2(first.position.x + clampi(i, 0, 2) * (w + gap), first.position.y, w, first.size.y)
 	return STATUS_RECTS[clampi(i, 0, STATUS_RECTS.size() - 1)]
 
@@ -2092,9 +2602,11 @@ func _character(who: int, r: Rect2) -> void:
 		# Nome, SP e ACT dividem a mesma linha: o nome encolhe antes de colidir.
 		name_limit = act_right - _width(act_text, 9) - (0.0 if narrow else SP_ACT_GAP) - _width(sp_text, 9) - (6.0 if narrow else 32.0 / 3.0) - name_x
 	var label := NameCase.of(unit.display_name) + (" [DOWN]" if down else "")
+	var name_px := _narrow_name_px(r) if narrow and not down else _fit_px(label, 12, maxf(12.0, name_limit), true)
+	# O nome inteiro cabe antes do SP/ACT: se o corpo mínimo ainda passa, continua reduzindo (nunca corta).
+	name_px = mini(name_px, TextFit.fit_line(ui_bold, label, name_px, maxf(12.0, name_limit)).px)
 	_str(label, name_x, top_line,
-			Color("ede7e1") if down else Color.WHITE,
-			_narrow_name_px(r) if narrow and not down else _fit_px(label, 12, maxf(12.0, name_limit), true), true)
+			Color("ede7e1") if down else Color.WHITE, name_px, true)
 	if not down:
 		var planned: int = battle.planned_acts_for(unit)
 		for i in 4:
@@ -2678,6 +3190,42 @@ func _bar(r: Rect2, share: float, fill: Color, alpha: float) -> void:
 	draw_rect(Rect2(inner.position, Vector2(inner.size.x * clampf(share, 0.0, 1.0), inner.size.y)), Color(fill, alpha))
 	draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), Color(1, 1, 1, 0.25 * alpha), false, 1)
 
+
+
+## D-240 (criador, opção B): enquanto um aliado pode reagir ao ataque a outro, os cartões dizem
+## quem foi atacado e quem reage por quem, e o menu REACT / DENY nomeia o reator.
+func _reaction_tag(text: String, anchor: Rect2, ink: Color, above_card := true) -> void:
+	var px := 9
+	var w := _width(text, px, true) + 8.0
+	var x := clampf(anchor.position.x + 4.0, 2.0, size.x - w - 2.0)
+	var y := anchor.position.y - 13.0 if above_card else anchor.position.y
+	var box := Rect2(x, y, w, 12.0)
+	draw_rect(box, Color(0.04, 0.03, 0.06, 0.96))
+	draw_rect(Rect2(box.position + Vector2(0.5, 0.5), box.size - Vector2.ONE), ink, false, 1)
+	_str(text, x + 4.0, y + 9.0, ink, px, true)
+
+
+func _reaction_tags() -> void:
+	if battle == null or not (mode == "react" or battle.in_reaction):
+		return
+	var defender: BattleUnit = battle.reaction_defender
+	var reactor: BattleUnit = battle.reaction_actor
+	var attacker: BattleUnit = battle.reaction_attacker
+	if defender == null or reactor == null or attacker == null:
+		return
+	var di := players.find(defender)
+	var ri := players.find(reactor)
+	if di < 0 or ri < 0:
+		return
+	_reaction_tag("%s'S TARGET" % battle.short_name(attacker).to_upper(), status_rect(di), RED_TEXT)
+	if ri != di:
+		var rr := status_rect(ri)
+		draw_rect(Rect2(rr.position + Vector2(0.5, 0.5), rr.size - Vector2.ONE), GREEN_TEXT, false, 2)
+		_reaction_tag("REACTING FOR %s" % battle.short_name(defender).to_upper(), rr, GREEN_TEXT)
+	if mode == "react":
+		var m := menu_rect(2)
+		_reaction_tag("%s: REACT or DENY?" % battle.short_name(reactor).to_upper(),
+				Rect2(m.position - Vector2(4.0, 0.0), m.size), GREEN_TEXT)
 
 ## The hero whose menu is open (D-182: marked by the card border, not by an arrow), or null.
 func _choosing_unit() -> BattleUnit:

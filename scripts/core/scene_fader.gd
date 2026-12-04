@@ -3,6 +3,7 @@ extends CanvasLayer
 ## flash vermelho curto -> fade preto -> troca de cena -> fade in.
 ## A sobreposição vive neste autoload, então não há buraco entre as duas cenas.
 
+const GameSpeed := preload("res://scripts/core/game_speed.gd")
 const FLASH_TIME := 0.08
 const OUT_TIME := 0.26
 const IN_TIME := 0.30
@@ -16,6 +17,7 @@ var _flash := false
 
 
 func _ready() -> void:
+	Engine.time_scale = GameSpeed.scaled()  # teste de velocidade do criador (1,25x)
 	layer = 100
 	overlay = ColorRect.new()
 	overlay.name = "FadeOverlay"

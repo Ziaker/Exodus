@@ -1,0 +1,157 @@
+{
+  "family": "ponte",
+  "source": "Midas_Ponte_e_Fonte.blend",
+  "atlas_size": 256,
+  "states": [
+    {
+      "id": "ponte_01",
+      "blender_scene": "Ponte 1 · Original.001",
+      "parts": [
+        {
+          "file": "ponte_01_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_01_02.glb",
+          "vertices": 1248,
+          "triangles": 672,
+          "surfaces": 5,
+          "source_objects": 40
+        }
+      ]
+    },
+    {
+      "id": "ponte_02",
+      "blender_scene": "Ponte 2 · Veios.001",
+      "parts": [
+        {
+          "file": "ponte_02_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_02_02.glb",
+          "vertices": 1508,
+          "triangles": 804,
+          "surfaces": 6,
+          "source_objects": 42
+        }
+      ]
+    },
+    {
+      "id": "ponte_03",
+      "blender_scene": "Ponte 3 · Incrustação.001",
+      "parts": [
+        {
+          "file": "ponte_03_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_03_02.glb",
+          "vertices": 2900,
+          "triangles": 1508,
+          "surfaces": 7,
+          "source_objects": 58
+        }
+      ]
+    },
+    {
+      "id": "ponte_04",
+      "blender_scene": "Ponte 4 · Expansão.001",
+      "parts": [
+        {
+          "file": "ponte_04_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_04_02.glb",
+          "vertices": 2996,
+          "triangles": 1556,
+          "surfaces": 7,
+          "source_objects": 62
+        }
+      ]
+    },
+    {
+      "id": "ponte_05",
+      "blender_scene": "Ponte 5 · Deformação.001",
+      "parts": [
+        {
+          "file": "ponte_05_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_05_02.glb",
+          "vertices": 528,
+          "triangles": 268,
+          "surfaces": 3,
+          "source_objects": 1,
+          "source_tag": "joins_both_banks"
+        },
+        {
+          "file": "ponte_05_03.glb",
+          "vertices": 2696,
+          "triangles": 1400,
+          "surfaces": 7,
+          "source_objects": 66
+        },
+        {
+          "file": "ponte_05_04.glb",
+          "vertices": 660,
+          "triangles": 332,
+          "surfaces": 2,
+          "source_objects": 2
+        }
+      ]
+    },
+    {
+      "id": "ponte_06",
+      "blender_scene": "Ponte 6 · Assimilação.001",
+      "parts": [
+        {
+          "file": "ponte_06_01.glb",
+          "vertices": 2986,
+          "triangles": 1510,
+          "surfaces": 4,
+          "source_objects": 10
+        },
+        {
+          "file": "ponte_06_02.glb",
+          "vertices": 528,
+          "triangles": 268,
+          "surfaces": 3,
+          "source_objects": 1,
+          "source_tag": "joins_both_banks"
+        },
+        {
+          "file": "ponte_06_03.glb",
+          "vertices": 2792,
+          "triangles": 1448,
+          "surfaces": 7,
+          "source_objects": 70
+        },
+        {
+          "file": "ponte_06_04.glb",
+          "vertices": 2172,
+          "triangles": 1092,
+          "surfaces": 2,
+          "source_objects": 14
+        }
+      ]
+    }
+  ]
+}

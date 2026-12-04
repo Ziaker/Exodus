@@ -213,8 +213,7 @@ func _draw_mash() -> void:
 	if mash_letters.is_empty() or mash_target == null: return
 	var own: BattleUnit = _own()
 	var share := float(own.current_sp) / maxf(1.0, own.current_sp + mash_target.current_sp)
-	var track: Rect2 = hud.SP_TRACK
-	var bar_point := Vector2(track.position.x + 1.0 + (track.size.x - 2.0) * share, track.get_center().y)
+	var bar_point: Vector2 = hud.absorb_bar_point(share)  # barra de SP do visual em uso (configuracoes)
 	for letter in mash_letters:
 		var k: float = (time - float(letter.born)) / MASH_FLY
 		if k < 0.0 or k >= 1.0: continue
@@ -237,11 +236,8 @@ func _draw_projected() -> void:
 	var total := maxf(1.0, float(own.current_sp + foe_sp))
 	var base := float(own.current_sp) / total
 	var projected := float(own.current_sp + gain) / total
-	var inner: Rect2 = hud.SP_TRACK.grow(-1.0)
-	var x0 := inner.position.x + inner.size.x * clampf(base, 0.0, 1.0)
-	var x1 := inner.position.x + inner.size.x * clampf(projected, 0.0, 1.0)
 	var pulse := 0.65 + 0.35 * sin(time * 14.0)
-	draw_rect(Rect2(x0, inner.position.y, maxf(1.0, x1 - x0), inner.size.y), Color(MASH_INK, pulse))
+	draw_rect(hud.absorb_projection_rect(base, projected), Color(MASH_INK, pulse))
 	draw_set_transform(Vector2.ZERO)
 
 

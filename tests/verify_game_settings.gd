@@ -70,5 +70,43 @@ func _run() -> void:
 	for key in GameSettings.COUNTER_KEYS:
 		check(GameSettings.counter_option(key) == true, "reset_defaults() restores '%s' ON" % key)
 
+	# 7. Velocidade do jogo: padrão, degraus, persistência, sanitização e restauração
+	check(GameSettings.game_speed() == GameSettings.DEFAULT_GAME_SPEED, "game_speed defaults to %s" % GameSettings.DEFAULT_GAME_SPEED)
+	check(GameSettings.set_game_speed(1.5), "set_game_speed(1.5) saves")
+	GameSettings.clear_cache()
+	check(GameSettings.game_speed() == 1.5, "game_speed 1.5 persists across reload")
+	GameSettings.set_game_speed(1.6)
+	check(GameSettings.game_speed() == 1.5, "an off-step value snaps to the nearest step (1.6 -> 1.5)")
+	GameSettings.set_game_speed(99.0)
+	check(GameSettings.game_speed() == GameSettings.GAME_SPEEDS.back(), "a huge value clamps to the last step")
+	GameSettings.set_game_speed(-3.0)
+	check(GameSettings.game_speed() == GameSettings.GAME_SPEEDS[0], "a negative value clamps to the first step")
+	var f3 := FileAccess.open(_sandbox_path, FileAccess.WRITE)
+	f3.store_string("{\"game_speed\":\"fast\"}")
+	f3.close()
+	GameSettings.clear_cache()
+	check(GameSettings.game_speed() == GameSettings.DEFAULT_GAME_SPEED, "a non-numeric game_speed falls back to the default")
+	check(GameSettings.nearest_speed(INF) == GameSettings.DEFAULT_GAME_SPEED, "a non-finite game_speed falls back to the default")
+	GameSettings.set_game_speed(0.75)
+	GameSettings.reset_defaults()
+	check(GameSettings.game_speed() == GameSettings.DEFAULT_GAME_SPEED, "reset_defaults() restores the game speed")
+	# GameSpeed: headless nunca altera o tempo; a tela de opções anda um degrau por vez e persiste
+	var gs := load("res://scripts/core/game_speed.gd")
+	check(gs.base() == 1.0, "headless: game speed never changes the engine time")
+	var ov := SettingsOverlay.new()
+	root.add_child(ov)
+	await process_frame
+	ov.step_game_speed(1)
+	var idx_now := GameSettings.GAME_SPEEDS.find(GameSettings.DEFAULT_GAME_SPEED)
+	check(is_equal_approx(GameSettings.game_speed(), GameSettings.GAME_SPEEDS[idx_now + 1]), "overlay: + moves one step up and saves")
+	ov.step_game_speed(-1)
+	ov.step_game_speed(-1)
+	check(is_equal_approx(GameSettings.game_speed(), GameSettings.GAME_SPEEDS[idx_now - 1]), "overlay: - moves one step down and saves")
+	for _i in 20:
+		ov.step_game_speed(-1)
+	check(GameSettings.game_speed() == GameSettings.GAME_SPEEDS[0], "overlay: stops at the first step")
+	ov.queue_free()
+	check(Engine.time_scale == 1.0, "headless: Engine.time_scale untouched by the option")
+
 	print("VERIFY_GAME_SETTINGS: %d checks, FAILURES: %d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

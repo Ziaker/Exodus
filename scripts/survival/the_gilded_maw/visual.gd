@@ -297,6 +297,7 @@ func _mount_gold_spots() -> void:
 		lamp.global_position = origin
 		lamp.look_at(target, Vector3.FORWARD)
 		_lights.append(lamp)
+		_fountain_flow.bind_spot(core, lamp)
 
 
 func _scatter(room: Node3D, rng: RandomNumberGenerator, corner: Vector2, color: Color) -> void:
