@@ -54,14 +54,15 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 
 ---
 
-## 3. Magias ofensivas elementais (12 candidatos)
+## 3. Magias ofensivas elementais (11 candidatos e 2 conceitos canônicos D-234)
 
 *(Exclui `Ra'am` [D-048] e `Esh`, `Lehavah`, `Nogah` [promovidas a canônicas em D-118].)*
 
 | Nome | Hebraico | Significado | Efeito proposto | Status / Observação |
 |---|---|---|---|---|
 | **Lahav** | לַהַב | Chama, lâmina | Chama cortante. | Candidato |
-| **Barak** | בָּרָק | Relâmpago | Descarga elétrica. | Candidato |
+| **Barak** | בָּרָק | Relâmpago | ZAHAV de `Ra'am` (D-234); Yoch aprende com Yako. Sem VFX tipográfico de reza. | **Canônico em conceito; ficha pendente** |
+| **Barak Ha'ra'am** | בָּרָק הָרַעַם | Relâmpago do trovão | ZAHAV de `Barak` (D-234); Yoch aprende perto do fim da campanha. Sem VFX tipográfico de reza. | **Canônico em conceito; ficha pendente** |
 | **Sheleg** | שֶׁלֶג | Neve | Congelamento. | Candidato |
 | **Kerach** | קֶרַח | Gelo | Formação de cristais de gelo. | Candidato |
 | **Barad** | בָּרָד | Granizo | Bombardeio de fragmentos congelados. | Candidato |
@@ -134,7 +135,7 @@ Categoria voltada a propriedades da existência e à cosmologia dos Daemas / EXO
 
 ---
 
-## 7. Top 18 candidatos favoritos (referência criativa)
+## 7. Top 18 favoritos (classificação histórica de referência criativa)
 
 Notas subjetivas de direção criativa (sonoridade, significado, originalidade e potencial mecânico):
 
@@ -150,7 +151,7 @@ Notas subjetivas de direção criativa (sonoridade, significado, originalidade e
 | 08 | **Qodesh** | קֹדֶשׁ | Consagração | 9.4 |
 | 09 | **Nefesh** | נֶפֶשׁ | Manipulação vital | 9.3 |
 | 10 | **Davak** | דָּבַק | Fusão | 9.2 |
-| 11 | **Barak** | בָּרָק | Relâmpago | 9.0 |
+| 11 | **Barak** (promovido a conceito canônico pela D-234) | בָּרָק | Relâmpago | 9.0 |
 | 12 | **Ot** | אוֹת | Marcação | 8.9 |
 | 13 | **Choshekh** | חֹשֶׁךְ | Escuridão | 8.8 |
 | 14 | **Shuv** | שׁוּב | Retorno | 8.8 |
