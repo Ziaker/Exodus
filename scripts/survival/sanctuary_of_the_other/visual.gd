@@ -3,6 +3,7 @@ extends Node3D
 const MAP := preload("res://scripts/survival/sanctuary_of_the_other_map.gd")
 const SECTORS := preload("res://scripts/survival/sanctuary_of_the_other/setores_percurso_envy.gd")
 const EYES := preload("res://scripts/survival/sanctuary_of_the_other/olhos_vivos_envy.gd")
+const TRAVELERS := preload("res://scripts/survival/sanctuary_of_the_other/olhos_viajantes_envy.gd")
 const CORRIDORS := preload("res://scripts/survival/sanctuary_of_the_other/globos_corredores_envy.gd")
 const PENDULUM := preload("res://assets/generated/survival/necropole/pendulo.gd")
 const ASSETS := "res://assets/generated/survival/sanctuary_of_the_other/"
@@ -18,6 +19,10 @@ var _globes: Dictionary
 var _lamps: Dictionary
 var _sectors := SECTORS.new()
 var _eyes := EYES.new()
+var _travelers := TRAVELERS.new()
+var _eye_template: Node3D
+static var _travel_state: Array
+static var _travel_owner: Variant
 var _corridors := CORRIDORS.new()
 var _camera: Camera3D
 var _background: TextureRect
@@ -69,6 +74,9 @@ func install(camera: Camera3D, background: TextureRect, cell: Vector2i, run: Dic
 	_sectors.montou.connect(_index_sector)
 	_sectors.desmontou.connect(_unindex_sector)
 	tree_exiting.connect(_sectors.encerrar)
+	tree_exiting.connect(func() -> void:
+		if _eye_template != null and not _eye_template.is_inside_tree():
+			_eye_template.free())
 	if not _sectors.configurar(ASSETS + "sectors", geometry, camera.far * 2.0 + PENDULUM.SWING,
 			camera.far, _data.transicoes, _data.sectors) or not _sync(cell) or _globes.is_empty():
 		return false
@@ -78,6 +86,12 @@ func install(camera: Camera3D, background: TextureRect, cell: Vector2i, run: Dic
 		return false
 	for eye in _corridors.eyes:
 		eye.world_offset = _offset
+	if _eye_template == null or not _travelers.mount(_eyes, _data.salas, _data.sala_tiles, _data.routes.ligacoes,
+			_eye_template, geometry, _eye_height, seed):
+		push_error("Travelers could not be mounted (template: %s)" % [_eye_template])
+		return false
+	for traveler in _travelers.travelers:
+		traveler.eye.world_offset = _offset
 	# A cena de exploração é recriada depois da batalha. O relógio só
 	# acompanha a mesma partida em memória, inclusive quando a semente se repete.
 	if _share_clock:
@@ -85,6 +99,8 @@ func install(camera: Camera3D, background: TextureRect, cell: Vector2i, run: Dic
 			_clock_owner = _run
 			_clock_time = 0.0
 		_elapsed = _clock_time
+		if is_same(_travel_owner, _run):
+			_travelers.restore(_travel_state)
 	return true
 
 
@@ -98,6 +114,10 @@ func advance(cell: Vector2i, delta: float) -> void:
 	var player := _camera.global_position - _offset
 	_eyes.advance(_elapsed, player, _camera.far)
 	_corridors.advance(_elapsed, player, _camera.far)
+	_travelers.advance(_elapsed, delta, player, _camera.far)
+	if _share_clock:
+		_travel_owner = _run
+		_travel_state = _travelers.state()
 	for room: String in _lamps:
 		var lamp: OmniLight3D = _lamps[room]
 		var distance := lamp.global_position.distance_squared_to(_camera.global_position)
@@ -136,6 +156,9 @@ func _index_sector(model: Node3D) -> void:
 			_lamps[room] = lamp
 		elif label.ends_with(" · Olho do fundo"):
 			backgrounds[room] = node
+			if _eye_template == null:
+				_eye_template = node.duplicate() as Node3D
+			node.visible = false  # quem viaja agora são os olhos de olhos_viajantes_envy.gd
 	for room: String in backgrounds:
 		if not _globes.has(room) or not _eyes.add_room(room, _data.salas[room], _data.sala_tiles,
 				_eye_height, _globes[room], backgrounds[room], model):

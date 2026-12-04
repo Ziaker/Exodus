@@ -503,7 +503,7 @@ var route_resolution := 0.01
 func add_room(name: String, room: Dictionary, footprint: Array, eye_height: float,
 		globe: Node3D, background: Node3D, world: Node3D) -> bool:
 	var state: Array[Eye] = []
-	var count: int = room["portas"].size() + 2
+	var count := 1  # só o globo de luz fica preso à sala; os olhos que viajam são do olhos_viajantes_envy.gd
 	for index in count:
 		var eye := _configure_room_eye(name, room, footprint, eye_height, index)
 		if eye == null:
@@ -529,7 +529,7 @@ func prepare_trajectories(rooms_data: Dictionary, footprint: Array, eye_height: 
 		return true
 	for name: String in rooms_data:
 		var room: Dictionary = rooms_data[name]
-		for index in room["portas"].size() + 2:
+		for index in 1:
 			if _configure_room_eye(name, room, footprint, eye_height, index) == null:
 				return false
 	# Guarda só as curvas imutáveis da última run, sem nós ou poses da cena.

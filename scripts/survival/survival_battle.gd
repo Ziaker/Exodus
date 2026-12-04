@@ -98,7 +98,7 @@ func _build_ui() -> void:
 			and encounter == guardian and String(run.get("duel", {}).get("candidate", "")) != guardian
 	if SurvivalState.stratum() == 1:
 		_install_necropole_stage()
-	elif _sanctuary_twins:
+	elif SurvivalState.stratum() == 2 and SurvivalState.uses_authored_second():
 		var arena := SANCTUARY_ARENA.new()
 		arena.name = "SanctuaryArena"
 		stage.add_child(arena)

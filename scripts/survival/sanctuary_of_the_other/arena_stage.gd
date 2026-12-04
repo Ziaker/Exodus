@@ -13,9 +13,21 @@ func install(panel: ColorRect, run: Dictionary) -> bool:
 	if data == null or panel.size.x <= 0.0:
 		return false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pose: Array = data.data.salas["V-05"].camera
-	_cell = MAP.origin() + Vector2i(int(pose[0][0]), -int(pose[0][1]))
-	var forward := Vector2i(int(pose[1][0]), -int(pose[1][1]))
+	# A arena é a sala onde o jogador está (célula e direção da run); V-05 só se a run não tiver posição válida.
+	var at: Variant = run.get("cell")
+	var forward: Vector2i
+	var zoned := {}
+	for item: Array in data.data.zona_por_celula:
+		zoned[Vector2i(int(item[0]), int(item[1]))] = true
+	var origin := MAP.origin()
+	if at is Array and (at as Array).size() == 2 \
+			and zoned.has(Vector2i(int(at[0]) - origin.x, origin.y - int(at[1]))):
+		_cell = Vector2i(int(at[0]), int(at[1]))
+		forward = CRAWLER.DIRS[posmod(int(run.get("facing", 0)), 4)]
+	else:
+		var pose: Array = data.data.salas["V-05"].camera
+		_cell = MAP.origin() + Vector2i(int(pose[0][0]), -int(pose[0][1]))
+		forward = Vector2i(int(pose[1][0]), -int(pose[1][1]))
 
 	var view := SubViewport.new()
 	view.name = "SanctuaryArenaView"
