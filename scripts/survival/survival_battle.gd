@@ -2601,7 +2601,52 @@ func overlay_key(keycode: int) -> void:
 		_party_panel.queue_redraw()
 
 
-const PARTY_BOUNDS := Rect2(72, 62, 400, 224)
+## Cada aliado ocupa PARTY_ROW_H: nome/perfil, HP-EN-SP, atributos e efeitos ativos.
+const PARTY_BOUNDS := Rect2(40, 44, 464, 330)
+const PARTY_ROW_H := 56.0
+
+
+## Atributos de combate com os efeitos aplicados; verde se subiram, vermelho se caíram.
+func _draw_party_attributes(unit: BattleUnit, regular: Font, bold: Font, x: float, baseline: float) -> void:
+	var cells := [
+		["ATK", int(round(unit.effective_atk())), unit.stats.atk],
+		["MAK", int(round(unit.effective_mak())), unit.stats.mak],
+		["DEF", unit.effective_def(), unit.stats.defense],
+		["MEF", unit.effective_mef(), unit.stats.mef],
+		["AGI", unit.effective_agi(), unit.stats.agi],
+	]
+	var cx := x
+	for c in cells:
+		var ink := Color("f7f3ed")
+		if int(c[1]) > int(c[2]):
+			ink = StatusIcons.UP_INK
+		elif int(c[1]) < int(c[2]):
+			ink = StatusIcons.DOWN_INK
+		var label := "%s " % String(c[0])
+		_party_panel.draw_string(regular, Vector2(cx, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("9a96a0"))
+		cx += regular.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		var val := "%d" % int(c[1])
+		_party_panel.draw_string(bold, Vector2(cx, baseline), val, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ink)
+		cx += bold.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 12.0
+
+
+## Efeitos ativos (os mesmos rótulos das etiquetas da luta); o que não couber vira "+N".
+func _draw_party_effects(unit: BattleUnit, regular: Font, bold: Font, x: float, baseline: float, max_w: float) -> void:
+	var icons := StatusIcons.of(unit)
+	if icons.is_empty():
+		_party_panel.draw_string(regular, Vector2(x, baseline), "No active effects", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("9a96a0"))
+		return
+	var cx := x
+	for i in icons.size():
+		var text := StatusIcons.text_for(icons[i], StatusIcons.Density.FULL)
+		var w := bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		var more_w := bold.get_string_size("+%d" % (icons.size() - i), HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		if cx + w > x + max_w or (i < icons.size() - 1 and cx + w + 10.0 + more_w > x + max_w):
+			_party_panel.draw_string(bold, Vector2(cx, baseline), "+%d" % (icons.size() - i), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, StatusIcons.MORE_TEXT)
+			return
+		var ink: Color = StatusIcons.TEXT_INKS.get(int(icons[i].kind), StatusIcons.MORE_TEXT)
+		_party_panel.draw_string(bold, Vector2(cx, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ink)
+		cx += w + 10.0
 
 
 func _draw_party() -> void:
@@ -2624,10 +2669,10 @@ func _draw_party() -> void:
 	var selected_color := Color("f7f3ed")
 	for i in rows.size():
 		var row: Dictionary = rows[i]
-		var y := b.position.y + 30 + i * 34
+		var y := b.position.y + 30 + i * PARTY_ROW_H
 		var active := i == party_index
 		if active:
-			_party_panel.draw_rect(Rect2(b.position.x + 8, y, b.size.x - 16, 30), Color(1, 1, 1, 0.14))
+			_party_panel.draw_rect(Rect2(b.position.x + 8, y, b.size.x - 16, PARTY_ROW_H - 4.0), Color(1, 1, 1, 0.14))
 		var unit: BattleUnit = row.unit
 		var ink := Color.WHITE if active else Color("f7f3ed")
 		_party_panel.draw_string(bold, Vector2(b.position.x + 14, y + 13), ("> " if active else "  ") + String(row.name),
@@ -2639,7 +2684,10 @@ func _draw_party() -> void:
 					PrayerBook.MAX_PP if unit.prays else unit.stats.max_en, unit.current_sp]
 		else:
 			line = "DOWN — revive with HEAL at the sanctuary"
-		_party_panel.draw_string(regular, Vector2(b.position.x + 26, y + 26), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f7f3ed"))
+		_party_panel.draw_string(regular, Vector2(b.position.x + 26, y + 25), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f7f3ed"))
+		if unit != null:
+			_draw_party_attributes(unit, regular, bold, b.position.x + 26, y + 37)
+			_draw_party_effects(unit, regular, bold, b.position.x + 26, y + 49, b.size.x - 52.0)
 		if not String(row.uid).is_empty():
 			var prof := AllyAI.profile_of(row.member as Dictionary)
 			var tag := ("< %s >" % AllyAI.short_label(prof)) if active else AllyAI.short_label(prof)
