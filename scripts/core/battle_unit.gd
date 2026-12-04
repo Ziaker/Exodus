@@ -76,6 +76,8 @@ var paralyzed_acts: int = 0
 ## D-131 ENERGY BLOW: temporary change of the max EN until the end of the battle (never touches stats.max_en,
 ## sp_base() or the save). The thief gains what the victim loses.
 var battle_max_en_delta: int = 0
+## Parte da EN de batalha que é só reserva de conjuração: não entra no cálculo do ES (criador 2026-12-03).
+var es_excluded_en: int = 0
 ## D-131 WEAKEN / WEAKENEN: accumulated MEF / MAK reduction until the end of the battle (no cap; effective floor 1;
 ## never touches stats or sp_base()).
 var weaken_mef_penalty: int = 0
@@ -454,7 +456,7 @@ signal es_hit(absorbed: int, broke: bool, en_lost: int)
 
 ## Dobro do EN máximo desta luta (ENERGY BLOW mexe no EN máximo e o ES acompanha).
 func max_es() -> int:
-	return UnitStats.ES_PER_EN * effective_max_en() if stats.es_bearer else 0
+	return UnitStats.ES_PER_EN * maxi(0, effective_max_en() - es_excluded_en) if stats.es_bearer else 0
 
 
 ## Liga o ES numa unidade já criada (o SP sobe junto).

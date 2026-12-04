@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def run_slice(args):
     n, start, bot, motor, seed, commit, name, mode, off = args
     cmd = [str(ROOT / GODOT), "--headless", "--fixed-fps", "60", "--path", str(ROOT), "-s", "tools/ai_lab.gd", "--",
-           str(n), str(seed), bot, motor, commit, name, str(start), "trace", mode, off]
+           str(n), str(seed), bot, motor, commit, name, str(start), "trace", mode, off] + (["twins"] if __import__("os").environ.get("AI_LAB_TWINS") else [])
     low = 0x00004000 if sys.platform == "win32" else 0  # BELOW_NORMAL: não disputa a CPU com o que o usuário está fazendo
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf8", errors="replace", cwd=ROOT, creationflags=low).stdout
     report = None
