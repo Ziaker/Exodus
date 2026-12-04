@@ -354,7 +354,8 @@ func _create_units() -> void:
 			enemy_stats.mak = maxi(1, int(round(float(enemy_stats.mak) * moon_mult)))
 		# D-208 (refinamento criador 2026-12-01): elite/mímico entra com o SP base dos 7 atributos
 		# do principal (sem somar max_es()), evitando inflar ATK/MAK/AGI na run do Anpu.
-		if not _sanctuary_twins and not is_treasure and String(power.tag).begins_with("ELITE"):
+		var is_elite_foe := not _sanctuary_twins and not is_treasure and String(power.tag).begins_with("ELITE")
+		if is_elite_foe:
 			SurvivalData.match_sp(enemy_stats, _fallen.stats.sp_value() - _fallen.stats.max_es())
 		var gilded_role := &""
 		if gilded_active and not duel and not is_eye and not is_ghoul and not is_treasure \
@@ -373,6 +374,8 @@ func _create_units() -> void:
 			human_classes_used.append(human_class)
 			label = String(SurvivalStrata.TEMPERAMENT_LABELS[human_class])
 		var enemy := BattleUnit.new(StringName("foe_%d" % i), label, enemy_stats, false)
+		if is_elite_foe:
+			enemy.set_meta("elite", true)  # Fase 7: classificação de objetivos multirrodada
 		enemy.kind = StringName(String(def.id))
 		if not human_class.is_empty():
 			enemy.set_meta("human_temperament", human_class)
@@ -404,6 +407,16 @@ func _create_units() -> void:
 			enemy.race = &"treasure"
 		elif _sanctuary_twins or bool(def.get("angel", false)):
 			enemy.race = PrayerBook.ANGEL
+			# Criador 2026-12-03: os gêmeos (e todo anjo) nunca conjuravam: a EN de ~16 esvaziava na 1ª magia e inimigo
+			# não regenera EN. Reserva de batalha = custo somado das magias que possuem (não altera atributos nem SP).
+			var spell_en := 0
+			for sk in enemy.skills:
+				spell_en += PrayerBook.en_cost(sk) if PrayerBook.is_prayer(sk) else int(SkillBook.def(sk).get("en", 0))
+			var gap := spell_en - enemy.stats.max_en
+			if gap > 0:
+				enemy.battle_max_en_delta += gap
+				enemy.es_excluded_en += gap  # a reserva não infla o ES
+				enemy.current_en += gap
 		# D-131: Guardiões contam como chefe (teto do Drain Claw / Vital Claws).
 		enemy.boss_class = SurvivalStrata.is_warden(String(def.id)) or bool(def.get("angel", false))
 		# D-193: Guardiões e anjos têm ES (somado à ficha: o SP sobe).
@@ -496,7 +509,15 @@ func choice_weight(unit: BattleUnit, skill: StringName) -> float:
 ## D-107: how a human weighs its prayers (PRAY while it has little PP, NECHAMAH only when an
 ## ally is hurt, SANVERIM only while some hero can still be blinded).
 func _prayer_weight(unit: BattleUnit, skill: StringName) -> float:
+	var hurt := float(unit.current_hp) / float(maxi(1, unit.stats.max_hp))
 	match skill:
+		&"refuah":  # curar quem está inteiro não é jogada: só com algum aliado ferido
+			for ally in _allies_of(unit):
+				if ally.is_alive() and float(ally.current_hp) < 0.8 * float(ally.stats.max_hp):
+					return 4.0
+			return 0.0
+		&"lior": return 3.0 if hurt < 0.7 else 0.0
+		&"seraf": return 2.0 if hurt < 0.7 else 1.0
 		&"pray": return 3.0 if unit.current_pp < 3 else 1.0
 		&"nechamah":
 			for ally in _allies_of(unit):
@@ -509,6 +530,8 @@ func _prayer_weight(unit: BattleUnit, skill: StringName) -> float:
 					return 2.0
 			return 0.0
 		&"cherav": return 4.0
+	if skill in ATTACK_PRAYERS:
+		return 3.0  # a prece que machuca pesa mais que as de apoio
 	return 1.0
 
 
@@ -623,19 +646,86 @@ func _temperament_pick_core(unit: BattleUnit, budget: int) -> StringName:
 			choices.append(skill)
 	if choices.is_empty():
 		return &"rest"
+	# Criador 2026-12-03: humanos e anjos nunca "atacam normalmente": agem com preces/magias; o ATTACK só sobra
+	# quando nada mais é elegível (nunca trava a luta).
+	if _casts_instead_of_attacking(unit) and choices.size() > 1 and choices.has(&""):
+		choices.erase(&"")
 	if EnemyUtility.enabled:
 		return EnemyUtility.pick(self, unit, choices)  # Fase 2: utilidade modular (desligada por padrão)
+	var weights := _pick_weights(unit, choices)
 	var total := 0.0
-	for c in choices:
-		total += choice_weight(unit, c)
+	for w in weights:
+		total += w
 	if total <= 0.0:
 		return &""
 	var r := rng.randf() * total
-	for c in choices:
-		r -= choice_weight(unit, c)
+	for i in choices.size():
+		r -= weights[i]
 		if r < 0.0:
-			return c
+			return choices[i]
 	return choices[choices.size() - 1]
+
+
+## Humanos (EN ou PP) e anjos agem com preces/magias, não com o golpe comum.
+func _casts_instead_of_attacking(unit: BattleUnit) -> bool:
+	return unit != null and not unit.is_player and unit.race in [&"human", PrayerBook.ANGEL]
+
+
+## Parcela mínima de golpes que causam dano (ATTACK incluso) no sorteio de demônios e animais: o que não machuca
+## (buff, cura, debuff de poder 0) não pode engolir a luta. Valor PROPOSTO pelo agente, a confirmar pelo criador.
+const OFFENSE_FLOOR := 0.6
+## Parcela mínima do PRAY entre as escolhas de um humano que reza (PP): "dar mais pray do que qualquer outra coisa".
+const HUMAN_PRAY_SHARE := 0.5
+
+
+## Pesos do sorteio D-069, já com a correção de comportamento acima. Mesma ordem de `choices`.
+func _pick_weights(unit: BattleUnit, choices: Array[StringName]) -> Array[float]:
+	var weights: Array[float] = []
+	for c in choices:
+		weights.append(maxf(0.0, choice_weight(unit, c)))
+	return apply_pick_floors(unit, choices, weights)
+
+
+## Pisos de comportamento do criador (PRAY dos humanos, ofensiva de demônios/animais) sobre uma massa de escolha.
+## Usado pelo sorteio antigo e pelo utility (as probabilidades do softmax entram como pesos), para que os dois
+## respeitem as mesmas regras. Mesma ordem de `choices`; devolve novo vetor.
+func apply_pick_floors(unit: BattleUnit, choices: Array, in_weights: Array) -> Array[float]:
+	var weights: Array[float] = []
+	for w in in_weights:
+		weights.append(float(w))
+	var total := 0.0
+	for w in weights:
+		total += w
+	if total <= 0.0 or choices.size() < 2:
+		return weights
+	if unit.race == &"human" and unit.prays and choices.has(PrayerBook.PRAY):
+		var at := choices.find(PrayerBook.PRAY)
+		var others := total - weights[at]
+		if others > 0.0 and weights[at] < others * HUMAN_PRAY_SHARE / (1.0 - HUMAN_PRAY_SHARE):
+			weights[at] = others * HUMAN_PRAY_SHARE / (1.0 - HUMAN_PRAY_SHARE)
+		return weights
+	if unit.race in [&"floater_eye", &"ghoul", &"treasure"]:
+		return weights
+	var offense := 0.0
+	for i in choices.size():
+		if _is_offense(choices[i]):
+			offense += weights[i]
+	var rest := total - offense
+	if offense > 0.0 and rest > 0.0 and offense < total * OFFENSE_FLOOR:
+		var scale := (rest * OFFENSE_FLOOR / (1.0 - OFFENSE_FLOOR)) / offense
+		for i in choices.size():
+			if _is_offense(choices[i]):
+				weights[i] *= scale
+	return weights
+
+
+## Preces que machucam o oponente (o "ataque" de humanos e anjos).
+const ATTACK_PRAYERS: Array[StringName] = [&"raam", &"mishpat", &"cherav", &"shachar", &"lehavah", &"esh_sinai",
+		&"shalhevet", &"esh", &"ur_esh", &"nitzotz", &"esh_ochelet"]
+
+
+func _is_offense(skill: StringName) -> bool:
+	return skill == &"" or SkillBook.deals_damage(skill) or skill in ATTACK_PRAYERS
 
 
 ## D-129: prefere buffs ainda não ativos no aliado principal para diversificar o suporte.
@@ -675,6 +765,10 @@ func _temperament_target_core(unit: BattleUnit) -> BattleUnit:
 	# Fase 4: sem TAUNT, quem não é HUNTER segue o alvo que aliados da MESMA facção já anunciaram.
 	if EnemyUtility.enabled and unit != null and not unit.is_player and not is_ghoul(unit) \
 			and SkillFx.taunter(_party_targets()) == null:
+		# Fase 5: a condição interna que ocorreu (ES do alvo rompeu) orienta a DECISÃO SEGUINTE permitida pelo motor.
+		var followed := EnemyBlackboard.of(self).triggered_target(unit, self)
+		if followed != null and followed.is_player:
+			return followed
 		var focus := EnemyBlackboard.of(self).focus_target(unit, self)
 		if focus != null:
 			return focus
@@ -734,9 +828,17 @@ func _enemy_turn(unit: BattleUnit) -> void:
 	_ai_unit = unit
 	var board_target: BattleUnit = intents.get(unit.id, {}).get("target", null)
 	var hp_before := board_target.current_hp if board_target != null else 0
+	_enemy_interrupted = false
 	await super._enemy_turn(unit)
-	if EnemyUtility.enabled and is_instance_valid(board_target):
-		EnemyBlackboard.of(self).result(unit, board_target, hp_before, board_target.current_hp)
+	if EnemyUtility.enabled:
+		var board := EnemyBlackboard.of(self)
+		if not unit.is_alive() or unit.absorbed or unit.fled:
+			board.interrupt(unit, "actor_removed")
+		elif _enemy_interrupted:
+			board.interrupt(unit, "counter_interrupt")
+		var seen: BattleUnit = board_target if is_instance_valid(board_target) else null
+		board.result(unit, seen, hp_before, seen.current_hp if seen != null else 0)
+		board.resolve_conditionals(self)
 	_ai_unit = null
 	_forced_target = null
 	if intents.has(unit.id):
@@ -776,16 +878,34 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 	if not it.is_empty() and not bool(it.used):
 		it.used = true
 		var skill: StringName = it.skill
-		if skill == &"flee":
-			return &"flee" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
-		if skill == &"rest":
-			return &"rest" if unit.race == &"floater_eye" else temperament_pick(unit, budget)
+		if skill == &"flee" or skill == &"rest":
+			if unit.race != &"floater_eye" and EnemyUtility.enabled:
+				EnemyBlackboard.of(self).cancel(unit, "not_executable")
+			return skill if unit.race == &"floater_eye" else temperament_pick(unit, budget)
 		if (skill == &"" and EnemyActionValidator.attack_allowed(unit)) or (skill != &"" and EnemyActionValidator.eligible(self, unit, skill, mini(budget, unit.acts_available))):
 			var t: BattleUnit = it.target
 			_forced_target = t if t != null and t.is_alive() else null
+			if EnemyUtility.enabled:
+				var board := EnemyBlackboard.of(self)
+				if t != null and not t.is_alive():
+					# a habilidade ainda executa; o motor reescolhe o alvo por regra existente: só registramos a troca
+					board.retarget(unit, "target_invalid", null)
+				else:
+					_note_conditional(unit, skill, t)
 			return skill
+		if EnemyUtility.enabled:
+			EnemyBlackboard.of(self).cancel(unit, "ineligible")  # não dá para executar como anunciado
 	_forced_target = null
 	return temperament_pick(unit, budget)
+
+
+## Fase 5: possibilidade interna ligada à ação comprometida (nunca a troca): "se a ruptura do ES ocorrer, explorar".
+func _note_conditional(unit: BattleUnit, skill: StringName, target: BattleUnit) -> void:
+	if target == null or not target.is_alive() or target.es_vulnerable or target.stats.max_es() <= 0:
+		return
+	var kind := "attack" if skill == &"" else String(SkillBook.def(skill).get("kind", "strike"))
+	if kind in ["attack", "strike"]:
+		EnemyBlackboard.of(self).conditional(unit, "es_broken", target)
 
 
 func _player_with_most_sp() -> BattleUnit:
@@ -796,6 +916,8 @@ func _player_with_most_sp() -> BattleUnit:
 	var taunter := SkillFx.taunter(heroes)
 	if taunter != null:
 		_forced_target = null
+		if EnemyUtility.enabled and _ai_unit != null and not _ai_unit.is_player:
+			EnemyBlackboard.of(self).retarget(_ai_unit, "taunt", taunter)  # exceção legítima D-106, só registrada
 		return taunter
 	if _ai_unit != null and not _ai_unit.is_player:
 		if is_ghoul(_ai_unit):

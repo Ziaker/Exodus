@@ -68,6 +68,8 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 	var ctx := EnemyAwareness.context(battle, unit)
 	var best_per_act := EnemyAwareness.best_power_per_act(choices)
 	var aw: Dictionary = AWARE_WEIGHTS.get(t, {})
+	var doctrine := EnemyDoctrine.of_unit(battle, unit) if EnemyDoctrine.enabled else EnemyDoctrine.NONE
+	var objectives: Array = EnemyObjectives.plan(battle, unit) if EnemyObjectives.enabled else []  # Fase 7
 	var seen := {}
 	var out: Array[Dictionary] = []
 	for skill in choices:
@@ -119,6 +121,9 @@ static func evaluate(battle, unit: BattleUnit, choices: Array) -> Array[Dictiona
 		var den := 0.0
 		for key in c:
 			var wi: float = float(w.get(key, aw.get(key, DEFAULT_AWARE_WEIGHT if key in extra else 0.0)))
+			if not objectives.is_empty():
+				wi *= EnemyObjectives.multiplier(objectives, key)  # Fase 7: objetivo multirrodada ativo
+			wi *= EnemyDoctrine.multiplier(doctrine, key)  # Fase 6: camada de doutrina sobre o temperamento
 			if wi > 0.0:
 				num += wi * float(c[key])
 				den += wi
@@ -164,9 +169,38 @@ static func pick(battle, unit: BattleUnit, choices: Array) -> StringName:
 	var cands := evaluate(battle, unit, choices)
 	last = cands
 	var t: String = battle.temperament_of(unit)
-	var idx := select(cands, float(TEMPERATURE.get(t, DEFAULT_TEMPERATURE)), _rng_for(battle, unit))
+	var temperature := float(TEMPERATURE.get(t, DEFAULT_TEMPERATURE))
+	var rng := _rng_for(battle, unit)
+	var idx: int
+	if battle.has_method("apply_pick_floors"):
+		# Pisos do criador (PRAY dos humanos, ofensiva de demônios/animais): mesma regra do sorteio antigo, sobre a
+		# massa de probabilidade do utility. Não cria candidato nem torna aplicável o que não era.
+		var live := probabilities(cands, temperature)
+		var names: Array = []
+		var mass: Array = []
+		for c in cands:
+			names.append(StringName(c.skill))
+			mass.append(float(c.p) if c.status == "ok" else 0.0)
+		var floored: Array[float] = battle.apply_pick_floors(unit, names, mass)
+		var total := 0.0
+		for w in floored:
+			total += w
+		for i in cands.size():
+			cands[i].p = floored[i] / total if total > 0.0 and cands[i].status == "ok" else (float(cands[i].p) if cands[i].status == "ok" else 0.0)
+		idx = -1
+		if not live.is_empty():
+			var r := rng.randf()
+			idx = live[live.size() - 1]
+			for i in live:
+				r -= float(cands[i].p)
+				if r < 0.0:
+					idx = i
+					break
+	else:
+		idx = select(cands, temperature, rng)
 	if idx < 0:
-		return &""
+		# Nenhum candidato aplicável: regra antiga (ATTACK), mas só se o ATTACK for legal (Shesasa o proíbe).
+		return &"" if (choices.has(&"") or choices.is_empty()) else StringName(choices[0])
 	return StringName(cands[idx].skill)
 
 

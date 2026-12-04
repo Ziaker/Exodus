@@ -19,6 +19,12 @@ const RESULT := "result"
 const ACTIVE := "active"
 const INVALIDATED := "invalidated"
 const DONE := "done"
+## Fase 5: desfechos honestos de um compromisso (nunca viram "feito" nem são compensados por outra ação).
+const CANCELLED := "cancelled"
+const INTERRUPTED := "interrupted"
+const CONDITIONAL := "conditional"
+const TRIGGERED := "triggered"
+const EXPIRED := "expired"
 
 var entries: Array[Dictionary] = []
 var round_number := -1
@@ -136,3 +142,67 @@ func focus_target(unit: BattleUnit, battle) -> BattleUnit:
 			best = h
 			best_votes = v
 	return best
+
+
+# ---------------------------------------------------------------- Fase 5: intenções condicionais honestas
+
+## O compromisso anunciado NÃO pôde ser executado como anunciado (não dá para pagar, a ação não é executável pelo
+## inimigo ou o alvo deixou de ser válido). Fica registrado como cancelado, com o motivo; a decisão seguinte é a
+## que o motor já permite naquele momento (nada é inventado para compensar).
+func cancel(unit: BattleUnit, reason: String) -> void:
+	_close(unit, CANCELLED, reason)
+
+
+## A ação foi interrompida por uma regra existente (contra-ataque, morte, fuga, absorção).
+func interrupt(unit: BattleUnit, reason: String) -> void:
+	_close(unit, INTERRUPTED, reason)
+
+
+## O alvo anunciado foi trocado por uma exceção legítima do motor (ex.: TAUNT, D-106). Não cancela: registra.
+func retarget(unit: BattleUnit, reason: String, new_target: BattleUnit) -> void:
+	for e in entries:
+		if e.type == COMMITMENT and e.actor == String(unit.id) and e.status == ACTIVE:
+			e["retarget"] = reason
+			e["retarget_to"] = String(new_target.id) if new_target != null else ""
+
+
+func _close(unit: BattleUnit, status: String, reason: String) -> void:
+	for e in entries:
+		if (e.type == COMMITMENT or e.type == PREDICTION) and e.actor == String(unit.id) and e.status == ACTIVE:
+			e.status = status
+			e["reason"] = reason
+
+
+## Possibilidade INTERNA ("se a ruptura do ES ocorrer, explorar"): não é comando, não é compromisso e não troca a
+## ação já comprometida; só pode influenciar a decisão seguinte quando o motor abrir uma (2ª ação do bloco).
+func conditional(unit: BattleUnit, cond: String, target: BattleUnit) -> void:
+	if target == null:
+		return
+	_serial += 1
+	entries.append({"type": CONDITIONAL, "n": _serial, "faction": faction_of(unit), "actor": String(unit.id),
+		"cond": cond, "target": String(target.id), "round": round_number, "status": ACTIVE})
+
+
+## Avalia as condições contra o estado visível agora: ACTIVE -> TRIGGERED (ocorreu) ou EXPIRED (alvo sumiu).
+func resolve_conditionals(battle) -> void:
+	for e in entries:
+		if e.type != CONDITIONAL or e.status != ACTIVE:
+			continue
+		var target: BattleUnit = null
+		for u in battle.state.units:
+			if String(u.id) == e.target:
+				target = u
+		if target == null or not target.is_alive() or target.absorbed or target.fled:
+			e.status = EXPIRED
+		elif e.cond == "es_broken" and target.es_vulnerable:
+			e.status = TRIGGERED
+
+
+## Alvo de uma condição já ocorrida DESTA unidade (null se nenhuma). Só vale na próxima decisão permitida.
+func triggered_target(unit: BattleUnit, battle) -> BattleUnit:
+	for e in entries:
+		if e.type == CONDITIONAL and e.status == TRIGGERED and e.actor == String(unit.id):
+			for u in battle.state.units:
+				if String(u.id) == e.target and u.is_alive():
+					return u
+	return null

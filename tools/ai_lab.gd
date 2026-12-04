@@ -13,7 +13,7 @@ extends SceneTree
 ## AGGRESSIVE, DEFENSIVE, BALANCED); a mesma semente nao garante cenas identicas entre politicas
 ## diferentes, pois cada politica consome sorteios diferentes.
 
-const FRAME_LIMIT := 12000
+var FRAME_LIMIT := int(OS.get_environment("AI_LAB_FRAMES")) if OS.get_environment("AI_LAB_FRAMES") != "" else 12000
 const OUT_DIR := "user://ai_lab"
 
 var rng := RandomNumberGenerator.new()
@@ -50,6 +50,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	# Teste do teto de 5 minutos: multiplicador global de todo dano (1,0 = jogo normal). Só o laboratório o liga.
+	BattleUnit.damage_multiplier = float(OS.get_environment("AI_LAB_DAMAGE_MULT")) if OS.get_environment("AI_LAB_DAMAGE_MULT") != "" else 1.0
 	var battles := int(args[0]) if args.size() > 0 else 30
 	var seed := int(args[1]) if args.size() > 1 else 1
 	bot = String(args[2]).to_upper() if args.size() > 2 else "BALANCED"
@@ -85,7 +87,10 @@ func _run() -> void:
 		quit(2)
 		return
 	AITrace.enabled = not (args.size() > 7 and String(args[7]) == "notrace")  # "notrace": auditoria de que a telemetria só observa
-	utility_on = args.size() > 8 and String(args[8]) == "utility"
+	utility_on = args.size() > 8 and String(args[8]) in ["utility", "doctrine", "objectives"]
+	EnemyDoctrine.enabled = args.size() > 8 and String(args[8]) == "doctrine"  # Fase 6
+	EnemyObjectives.enabled = args.size() > 8 and String(args[8]) == "objectives"  # Fase 7
+	twins_only = args.size() > 10 and String(args[10]) == "twins"
 	EnemyUtility.disabled.clear()
 	if args.size() > 9 and String(args[9]) != "" and String(args[9]) != "-":
 		for k in String(args[9]).split(","):
@@ -97,6 +102,8 @@ func _run() -> void:
 	var wall_ms := Time.get_ticks_msec() - wall
 	AITrace.enabled = false
 	EnemyUtility.enabled = false
+	EnemyDoctrine.enabled = false
+	EnemyObjectives.enabled = false
 	OS.remove_logger(logger)
 	ProgressStore.clear()
 	ProgressStore.save_path_override = ""
@@ -113,7 +120,12 @@ func _run() -> void:
 
 ## Cenario deterministico: estrato cicla 1..5, encontro cicla pelos do estrato (a cada 7 luta, o grupo de
 ## humanos), heroi alterna Fallen/Anpu, 0..1 aliado.
+var twins_only := false  # 11º argumento "twins": toda luta é contra os gêmeos do 2º estrato (autoria)
+
+
 func _scenario(i: int, seed: int) -> Dictionary:
+	if twins_only:
+		return {"stratum": 2, "encounter": SurvivalStrata.warden_of(2), "hero": "anpu" if i % 2 == 1 else "fallen", "ally": (i / 3) % 2 == 1}
 	var stratum := 1 + i % 5
 	var ids := SurvivalStrata.ids_for(stratum)
 	var enc: String = ids[(i / 5) % ids.size()]
@@ -135,7 +147,8 @@ func _battle(i: int, base_seed: int, commit: String) -> void:
 		party.append(SurvivalAllies.new_member("lab_%d" % i, id, SurvivalAllies.stats_like_battle(id, 73), bseed))
 	var ent := SurvivalStrata.entrance(int(sc.stratum))
 	SurvivalState.patch({"seed": bseed, "stratum": int(sc.stratum), "cell": [ent.x, ent.y],
-		"encounter_id": String(sc.encounter), "party": party, "battles": 10})
+		"encounter_id": String(sc.encounter), "party": party, "battles": 10,
+		"authored_second": twins_only, "encounter_instance": String(sc.encounter) if twins_only else ""})
 	AITrace.context = {"commit": commit, "seed": bseed, "scenario": "%s/s%d/%s" % [sc.hero, sc.stratum, sc.encounter],
 		"bot": bot, "motor": motor}
 	var errs_before := errors_seen.size()
@@ -260,7 +273,7 @@ func _report(name: String, battles: int, seed: int, commit: String, wall_ms: int
 	var cmax := 0
 	for c in candidate_counts:
 		cmax = maxi(cmax, c)
-	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor, "utility": utility_on, "off": ",".join(EnemyUtility.disabled),
+	var rpt := {"name": name, "commit": commit, "battles": battles, "seed": seed, "bot": bot, "motor": motor, "utility": utility_on, "doctrine": EnemyDoctrine.enabled, "objectives": EnemyObjectives.enabled,"off": ",".join(EnemyUtility.disabled),
 		"win_rate": snappedf(float(summary.wins) / maxf(1.0, float(summary.battles)), 0.001),
 		"summary": summary, "by_cell": by_cell, "decisions": decisions,
 		"rejected_by_reason": rejected_by, "violations": AITrace.violations.size(),
