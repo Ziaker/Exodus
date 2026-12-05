@@ -1235,6 +1235,10 @@ func used_npc_marks() -> Array[Dictionary]:
 	var pcell: Vector2i = lay.get("pilgrim_cell", Vector2i(-1, -1))
 	if events_done.has(pid) and pcell != Vector2i(-1, -1):
 		out.append({"id": pid, "cell": pcell, "event": true})
+	for stone_npc: Dictionary in lay.get("stone_npcs", []):
+		var rec := SurvivalState.stone_record(String(stone_npc.id))
+		if not rec.is_empty() and bool(rec.get("done", false)):
+			out.append({"id": String(stone_npc.id), "cell": stone_npc.cell, "event": true})
 	if st == 1:
 		if bool(notebook_state().done):
 			out.append({"id": "s1_oldpilgrim", "cell": NOTEBOOK.sanctuary_cell(lay), "event": false})
@@ -1673,6 +1677,17 @@ func _npc_defs() -> Array:
 		var pdef: Dictionary = SurvivalData.EVENT_DEFS["pilgrim_return"]
 		out.append({"id": pid, "role": "event", "kind": "pilgrim_return", "cell": pcell,
 			"picture": SurvivalData.event_picture(int(s.get("seed", 1)), "pilgrim_return"), "name": String(pdef.name), "pages": [String(pdef.text)]})
+	# D-255: os quatro NPCs de Casting Stones do estrato (ofertas persistidas no ledger).
+	for stone_npc: Dictionary in lay.get("stone_npcs", []):
+		var sid := String(stone_npc.id)
+		var rec := SurvivalState.stone_record(sid)
+		if not rec.is_empty() and bool(rec.get("done", false)):
+			continue
+		var skind := String(stone_npc.kind)
+		out.append({"id": sid, "role": "event", "kind": skind, "cell": stone_npc.cell,
+			"picture": SurvivalCastingStones.npc_picture(skind),
+			"name": SurvivalCastingStones.npc_name(skind),
+			"pages": [SurvivalCastingStones.npc_text(skind)]})
 	# D-198: o peregrino do santuário; D-199: o espelho; D-201: os sacerdotes.
 	if SurvivalState.stratum() == 1:
 		out.append({"id": "s1_oldpilgrim", "role": "notebook", "cell": NOTEBOOK.sanctuary_cell(lay),
@@ -2151,7 +2166,11 @@ func talk() -> bool:
 		active_event = npc
 		event_open = true
 		event_index = 0
-		event_feedback = String((npc.pages as Array)[0])
+		if SurvivalCastingStones.is_npc_kind(String(npc.get("kind", ""))):
+			var rec := SurvivalState.ensure_stone_encounter(String(npc.id), String(npc.kind))
+			event_feedback = _stone_intro(String(npc.kind), rec)
+		else:
+			event_feedback = String((npc.pages as Array)[0])
 		_redraw()
 		return true
 	return super.talk()
@@ -2580,6 +2599,8 @@ func event_options() -> Array[Dictionary]:
 		return []
 	if String(active_event.get("role", "")) in SurvivalAllies.COMPANION_ROLES:
 		return recruit_options(active_event)
+	if SurvivalCastingStones.is_npc_kind(String(active_event.get("kind", ""))):
+		return _stone_event_options(active_event)
 	var max_hp := SurvivalState.fallen_max_hp()
 	if String(active_event.get("role", "")) == "room":
 		return _room_options()
@@ -2721,6 +2742,8 @@ func _confirm_fortune_event(id: String) -> bool:
 	var kind := String(active_event.get("kind", ""))
 	var stratum := SurvivalState.stratum()
 	var run_seed := int(s.get("seed", 1))
+	if SurvivalCastingStones.is_npc_kind(kind):
+		return _confirm_stone_event(id)
 	match id:
 		"open":
 			var rng := _event_rng(21)
@@ -2833,6 +2856,269 @@ func _confirm_fortune_event(id: String) -> bool:
 		return true
 	var _unused := kind
 	return false
+
+
+# ------------------------------------------------------------ D-255: NPCs das pedras
+
+func _stone_intro(kind: String, rec: Dictionary) -> String:
+	var base := SurvivalCastingStones.npc_text(kind)
+	if rec.is_empty():
+		return base
+	match kind:
+		"stonekeeper":
+			return base + "  Macca: %dM." % int(SurvivalState.data().get("macca", 0))
+		"engraver":
+			var names: Array[String] = []
+			for sid: String in rec.get("offers", []):
+				names.append(SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid)))
+			return base + "  Offers: %s." % ", ".join(names)
+		"magus":
+			if bool(rec.get("reward_pending", false)):
+				return "You won the duel. Choose 2 units of one of the three stones."
+			if bool(rec.get("duel_done", false)) and not bool(rec.get("duel_won", false)):
+				return "You lost the duel. The stones are gone."
+			return base + "  Win and take 2 units of one of three stones."
+		"scribe":
+			if (rec.get("offers", []) as Array).is_empty():
+				return "No unknown stone remains in your active party's knowledge."
+			return base + "  Choose one stone you do not know."
+	return base
+
+
+func _stone_event_options(npc: Dictionary) -> Array[Dictionary]:
+	var enc := String(npc.get("id", ""))
+	var kind := String(npc.get("kind", ""))
+	var rec := SurvivalState.stone_record(enc)
+	if rec.is_empty():
+		rec = SurvivalState.ensure_stone_encounter(enc, kind)
+	var opts: Array[Dictionary] = []
+	var leave := {"id": "leave", "label": "LEAVE"}
+	match kind:
+		"stonekeeper":
+			for sid: String in rec.get("offers", []):
+				var sold := int((rec.get("sold", {}) as Dictionary).get(sid, 0))
+				var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
+				if sold >= 3:
+					opts.append({"id": "stone:buy:" + sid, "label": "%s SOLD OUT" % nm})
+				else:
+					opts.append({"id": "stone:buy:" + sid, "label": "%s %dM (%d/3)" % [nm,
+						SurvivalCastingStones.price(sid), sold]})
+		"engraver":
+			opts = _stone_engraver_options(rec)
+		"magus":
+			opts = _stone_magus_options(rec)
+		"scribe":
+			opts = _stone_scribe_options(rec)
+	opts.append(leave)
+	return opts
+
+
+func _stone_engraver_options(rec: Dictionary) -> Array[Dictionary]:
+	var opts: Array[Dictionary] = []
+	var trade: Dictionary = rec.get("trade", {})
+	var stage := String(trade.get("stage", ""))
+	if stage.is_empty():
+		for sid: String in rec.get("offers", []):
+			opts.append({"id": "stone:output:" + sid, "label": "OUT: %s" % SurvivalCastingStones.spell_name(
+				SurvivalCastingStones.spell_of(sid))})
+		return opts
+	if stage in ["first", "second"]:
+		var first := String(trade.get("first", ""))
+		var owned := _stone_owned_list(first if stage == "second" else "")
+		var page := int(trade.get("page", 0))
+		var per := 3
+		var start := page * per
+		for i in range(start, mini(start + per, owned.size())):
+			var sid := owned[i]
+			var have := int(SurvivalState.data().get(sid, 0))
+			if stage == "second" and sid == first:
+				have -= 1
+			opts.append({"id": "stone:%s:%s" % [stage, sid], "label": "%s x%d" % [
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid)), have]})
+		if start + per < owned.size():
+			opts.append({"id": "stone:page:%d" % (page + 1), "label": "MORE >"})
+		if page > 0:
+			opts.append({"id": "stone:page:%d" % (page - 1), "label": "< BACK"})
+		if owned.is_empty():
+			opts.append({"id": "stone:back", "label": "NO STONES"})
+		else:
+			opts.append({"id": "stone:back", "label": "BACK"})
+		return opts
+	if stage == "confirm":
+		opts.append({"id": "stone:confirm", "label": "CONFIRM 2 FOR 1"})
+		opts.append({"id": "stone:back", "label": "BACK"})
+	return opts
+
+
+func _stone_magus_options(rec: Dictionary) -> Array[Dictionary]:
+	var opts: Array[Dictionary] = []
+	if bool(rec.get("reward_pending", false)):
+		var s := SurvivalState.data()
+		for sid: String in rec.get("offers", []):
+			var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
+			var full := int(s.get(sid, 0)) + 2 > 99
+			opts.append({"id": "stone:claim:" + sid, "label": ("TAKE 2x " + nm) if not full else (nm + " NEEDS ROOM")})
+	elif not bool(rec.get("duel_done", false)):
+		opts.append({"id": "stone:duel", "label": "DUEL FOR STONES"})
+	return opts
+
+
+func _stone_scribe_options(rec: Dictionary) -> Array[Dictionary]:
+	var opts: Array[Dictionary] = []
+	var s := SurvivalState.data()
+	for sid: String in rec.get("offers", []):
+		var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
+		opts.append({"id": "stone:gift:" + sid, "label": ("TAKE " + nm) if int(s.get(sid, 0)) < 99 else (nm + " FULL")})
+	if opts.is_empty():
+		opts.append({"id": "stone:none", "label": "NO UNKNOWN STONE"})
+	return opts
+
+
+func _stone_owned_list(exclude: String) -> Array[String]:
+	var s := SurvivalState.data()
+	var out: Array[String] = []
+	for sid in SurvivalCastingStones.all_ids():
+		var n := int(s.get(sid, 0))
+		if sid == exclude:
+			n -= 1
+		if n > 0:
+			out.append(sid)
+	return out
+
+
+func _confirm_stone_event(id: String) -> bool:
+	var npc := active_event
+	var enc := String(npc.get("id", ""))
+	var kind := String(npc.get("kind", ""))
+	var rec := SurvivalState.stone_record(enc)
+	if rec.is_empty():
+		rec = SurvivalState.ensure_stone_encounter(enc, kind)
+	if not id.begins_with("stone:"):
+		return false
+	var parts := id.split(":", false, 2)
+	var action := String(parts[1]) if parts.size() > 1 else ""
+	var arg := String(parts[2]) if parts.size() > 2 else ""
+	match action:
+		"buy":
+			var buy_res := SurvivalState.buy_stone(enc, arg)
+			event_feedback = String(buy_res.msg)
+			event_index = 0
+			return true
+		"output":
+			rec["trade"] = {"stage": "first", "output": arg, "first": "", "second": "", "page": 0}
+			SurvivalState.patch_stone_record(enc, {"trade": rec.trade})
+			event_feedback = "Choose the first of the two stones to give."
+			event_index = 0
+			return true
+		"page":
+			var trade: Dictionary = (rec.get("trade", {}) as Dictionary).duplicate()
+			trade["page"] = maxi(0, int(arg))
+			SurvivalState.patch_stone_record(enc, {"trade": trade})
+			event_index = 0
+			return true
+		"first":
+			var trade2: Dictionary = (rec.get("trade", {}) as Dictionary).duplicate()
+			trade2["first"] = arg
+			trade2["stage"] = "second"
+			trade2["page"] = 0
+			SurvivalState.patch_stone_record(enc, {"trade": trade2})
+			event_feedback = "Choose the second stone to give."
+			event_index = 0
+			return true
+		"second":
+			var trade3: Dictionary = (rec.get("trade", {}) as Dictionary).duplicate()
+			trade3["second"] = arg
+			trade3["stage"] = "confirm"
+			SurvivalState.patch_stone_record(enc, {"trade": trade3})
+			event_feedback = "Give %s + %s for %s? Z: confirm, X: cancel." % [
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(String(trade3.first))),
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(String(trade3.second))),
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(String(trade3.output)))]
+			event_index = 0
+			return true
+		"back":
+			SurvivalState.patch_stone_record(enc, {"trade": {}})
+			event_feedback = SurvivalCastingStones.npc_text(kind)
+			event_index = 0
+			return true
+		"confirm":
+			var trade4: Dictionary = rec.get("trade", {})
+			var trade_res := SurvivalState.trade_stones(enc, String(trade4.get("first", "")),
+				String(trade4.get("second", "")), String(trade4.get("output", "")))
+			if bool(trade_res.get("ok", false)):
+				_finish_stone_event(enc, String(trade_res.msg))
+			else:
+				event_feedback = String(trade_res.msg)
+			return true
+		"duel":
+			_start_magus_duel(enc)
+			return true
+		"claim":
+			var claim_res := SurvivalState.claim_stone_reward(enc, arg)
+			if bool(claim_res.get("ok", false)):
+				_finish_stone_event(enc, String(claim_res.msg))
+			else:
+				event_feedback = String(claim_res.msg)
+			return true
+		"gift":
+			var gift_res := SurvivalState.claim_stone_gift(enc, arg)
+			if bool(gift_res.get("ok", false)):
+				_finish_stone_event(enc, String(gift_res.msg))
+			else:
+				event_feedback = String(gift_res.msg)
+			return true
+		"none":
+			event_feedback = "No unknown stone remains. The Scribe has nothing to give."
+			return true
+	return false
+
+
+func _start_magus_duel(enc: String) -> void:
+	var st := SurvivalState.stratum()
+	var candidate := "human_s%d_cantor" % st
+	if SurvivalData.demon_by_id(candidate).is_empty():
+		candidate = "human_s%d_a" % st
+	if SurvivalData.demon_by_id(candidate).is_empty():
+		event_feedback = "The Magus has no challenger body on this stratum."
+		return
+	var stats := recruit_stats(candidate)
+	var s := SurvivalState.data()
+	SurvivalState.patch({"duel": {
+		"encounter": enc,
+		"candidate": candidate,
+		"stats": stats,
+		"replace": "",
+		"purpose": "stone",
+		"stone_encounter": enc,
+		"label": "NAMELESS MAGUS",
+		"snapshot": {
+			"fallen_hp": int(s.fallen_hp), "fallen_en": int(s.fallen_en),
+			"party": (s.get("party", []) as Array).duplicate(true),
+			"continues": int(s.continues),
+			"gains": (s.get("gains", {}) as Dictionary).duplicate(true),
+			"hero_souls": (s.get("hero_souls", []) as Array).duplicate(true),
+		},
+	}})
+	event_open = false
+	active_event = {}
+	talking_npc = {}
+	npc_picture.visible = false
+	_begin_battle({"id": candidate})
+
+
+func _finish_stone_event(enc: String, msg: String) -> void:
+	SurvivalState.mark_stone_done(enc)
+	for npc in npcs.duplicate():
+		if String(npc.id) == enc:
+			npcs.erase(npc)
+	event_open = false
+	active_event = {}
+	talking_npc = {}
+	_up_needs_release = true
+	refresh_front_picture()
+	feedback(msg)
+	_sync_party_from_state()
+	_redraw()
 
 
 func move_event_cursor(delta: int) -> void:
@@ -4962,6 +5248,13 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 			return "Use MERCHANT'S WEIGHT at the shop."
 		"heart_scarab":
 			return "Use HEART SCARAB when a reward is offered."
+		"casting_stone":
+			var spell := SurvivalCastingStones.spell_of(item_id)
+			if not spell in [&"mend", &"refuah"]:
+				return "This stone can only be used in battle."
+			var entry := {"caster_uid": "", "caster_name": "C. STONE", "spell": String(spell),
+				"stone": item_id, "def": FIELD_HEAL_DEFS[String(spell)]}
+			return cast_field_heal(entry, uid)
 	var amount := int(def.get("amount", 0))
 	if kind in ["hp", "en"] and SurvivalRelics.party_has(s, "item_boost"):
 		amount = int(round(float(amount) * 1.5))
@@ -6615,6 +6908,13 @@ const FIELD_HEAL_DEFS := {
 func field_heal_rows() -> Array[Dictionary]:
 	var s := SurvivalState.data()
 	var rows: Array[Dictionary] = []
+	# D-255: as duas pedras de cura de campo não exigem magia aprendida.
+	for stone_id in ["casting_stone_mend", "casting_stone_refuah"]:
+		if int(s.get(stone_id, 0)) <= 0:
+			continue
+		var spell := String(SurvivalCastingStones.spell_of(stone_id))
+		rows.append({"caster_uid": "", "caster_name": "C. STONE", "spell": spell,
+			"stone": stone_id, "def": FIELD_HEAL_DEFS[spell]})
 	for sk in s.get("skills", []):
 		var k := String(sk)
 		if FIELD_HEAL_DEFS.has(k):
@@ -6679,6 +6979,9 @@ func _missing(uid: String, kind: String) -> int:
 func _full_dose_fits(item_id: String, uid: String) -> bool:
 	var def := SurvivalData.shop_item(item_id)
 	var kind := String(def.get("kind", ""))
+	if kind == "casting_stone":
+		var amount_stone := SurvivalCastingStones.field_amount(item_id)
+		return amount_stone > 0 and _missing(uid, "hp") >= amount_stone
 	if not kind in ["hp", "en"]:
 		return false
 	var amount := int(def.get("amount", 0))
@@ -6691,6 +6994,8 @@ func _full_dose_fits(item_id: String, uid: String) -> bool:
 
 func _can_pay_heal(entry: Dictionary) -> bool:
 	var def: Dictionary = entry.def
+	if entry.has("stone"):
+		return int(SurvivalState.data().get(String(entry.stone), 0)) > 0
 	var uid := String(entry.caster_uid)
 	if uid.is_empty():
 		return int(SurvivalState.data().fallen_en) >= int(def.cost)
@@ -6703,9 +7008,13 @@ func cast_field_heal(entry: Dictionary, target_uid: String) -> String:
 	var res := String(def.res)
 	var amount := int(def.amount)
 	var caster_uid := String(entry.caster_uid)
+	var stone_id := String(entry.get("stone", ""))
 	var s := SurvivalState.data()
-	# Verifica recurso do conjurador.
-	if caster_uid.is_empty():
+	# Verifica recurso do conjurador (a pedra não cobra EN/PP/HP/SP/ACT).
+	if not stone_id.is_empty():
+		if int(s.get(stone_id, 0)) <= 0:
+			return "No %s in the bag." % String(def.name)
+	elif caster_uid.is_empty():
 		if int(s.fallen_en) < cost:
 			return "NOT ENOUGH EN (need %d EN)." % cost
 	else:
@@ -6723,7 +7032,11 @@ func cast_field_heal(entry: Dictionary, target_uid: String) -> String:
 		if hp >= top:
 			return "%s is already at full HP." % target_name
 		var nh := mini(top, hp + amount)
-		if caster_uid.is_empty():
+		if not stone_id.is_empty():
+			if not SurvivalState.consume_item(stone_id):
+				return "No %s in the bag." % String(def.name)
+			SurvivalState.patch({"fallen_hp": nh})
+		elif caster_uid.is_empty():
 			SurvivalState.patch({"fallen_hp": nh, "fallen_en": int(s.fallen_en) - cost})
 		else:
 			SurvivalState.patch({"fallen_hp": nh})
@@ -6744,7 +7057,11 @@ func cast_field_heal(entry: Dictionary, target_uid: String) -> String:
 	if thp >= ttop:
 		return "%s is already at full HP." % target_name
 	var tnh := mini(ttop, thp + amount)
-	if caster_uid.is_empty():
+	if not stone_id.is_empty():
+		if not SurvivalState.consume_item(stone_id):
+			return "No %s in the bag." % String(def.name)
+		SurvivalState.update_member(target_uid, {"hp": tnh})
+	elif caster_uid.is_empty():
 		SurvivalState.patch({"fallen_en": int(s.fallen_en) - cost})
 		SurvivalState.update_member(target_uid, {"hp": tnh})
 	elif caster_uid == target_uid:
@@ -6773,8 +7090,13 @@ func _draw_menu_field_heal(b: Rect2) -> void:
 			var sel := i == heal_index and heal_target < 0
 			if sel:
 				_overlay.draw_rect(Rect2(b.position.x + 12, y - 14, b.size.x - 24, 24), Color(1, 1, 1, 0.16))
-			_text(bold_font(), ("> " if sel else "  ") + "%s — %s" % [String(hr.caster_name), String(hr.def.name)], b.position.x + 18, y + 2, 12, Color.WHITE if sel else INK)
-			_text(ui_font, String(hr.def.info), b.end.x - 20, y + 2, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+			var row_name := "%s — %s" % [String(hr.caster_name), String(hr.def.name)]
+			var row_info := String(hr.def.info)
+			if hr.has("stone"):
+				row_name = "C. STONE — %s" % String(hr.def.name)
+				row_info = "+%d HP (no cost)" % int(hr.def.amount)
+			_text(bold_font(), ("> " if sel else "  ") + row_name, b.position.x + 18, y + 2, 12, Color.WHITE if sel else INK)
+			_text(ui_font, row_info, b.end.x - 20, y + 2, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)
 			y += 28
 	# Mostra alvos quando escolhendo quem curar.
 	var units := menu_rows().filter(func(r: Dictionary) -> bool: return String(r.type) == "unit")

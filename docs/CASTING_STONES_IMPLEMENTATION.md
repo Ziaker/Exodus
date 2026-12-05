@@ -1,0 +1,128 @@
+# D-255 — Casting Stones (implementação)
+
+**Status:** mecânica implementada e testada headless em 2026-12-05. A estética do arremesso
+(A/B/C), as figuras/diálogos dos quatro NPCs, o adversário concreto do Nameless Magus e o
+fallback do Scribe sem magias desconhecidas continuam **pendentes do criador**. Nenhum visual
+foi declarado aprovado por este documento.
+
+**Base:** `main` publicada em `375eb7b` (D-248 a D-251) + trabalho concorrente preservado.
+A decisão canônica é a **D-255** em `docs/DECISIONS.md`; o GDD, `SURVIVAL_MODE.md` e
+`COMBAT_SPEC.md` registram o mesmo contrato.
+
+## Catálogo (15)
+
+O item é `casting_stone_<magia>`; o nome exibido é `C. Stone: <grafia original>`. O preço do
+Stonekeeper é derivado do código: **40 + 2 × EN base** para Mazik/Animal e **90 fixos** para
+preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT é o original.
+
+| # | Item | Magia/prece | Origem | ACT | Preço | Alvo | Mapa |
+|---:|---|---|---|---:|---:|---|---|
+| 1 | `casting_stone_mend` | MEND | Mazik | 1 | 48 | Self | sim (20 HP) |
+| 2 | `casting_stone_ignoma` | IGNOMA | Mazik | 2 | 50 | 1 inimigo | não |
+| 3 | `casting_stone_thunder_call` | THUNDER CALL | Mazik | 2 | 58 | todos os inimigos | não |
+| 4 | `casting_stone_weaken` | WEAKEN | Mazik | 1 | 52 | 1 inimigo | não |
+| 5 | `casting_stone_mark_of_sun` | MARK OF SUN | Mazik | 4 | 66 | 1 inimigo | não |
+| 6 | `casting_stone_seti` | Seti | Animal | 1 | 60 | 1 inimigo | não |
+| 7 | `casting_stone_hema` | Hema | Animal | 2 | 56 | 1 inimigo | não |
+| 8 | `casting_stone_seshen` | Seshen | Animal | 1 | 58 | 1 inimigo | não |
+| 9 | `casting_stone_kha_heka` | Kha Heka | Animal | 2 | 56 | 1 inimigo | não |
+| 10 | `casting_stone_metut_iguep` | Metut iguep | Animal | 2 | 58 | todos os inimigos | não |
+| 11 | `casting_stone_refuah` | Refuah | Reza | 1 | 90 | 1 aliado | sim (25 HP) |
+| 12 | `casting_stone_raam` | Ra'am | Reza | 1 | 90 | 1 inimigo | não |
+| 13 | `casting_stone_magen` | Magen | Reza | 2 | 90 | todos os aliados | não |
+| 14 | `casting_stone_zohar` | Zohar | Reza | 1 | 90 | 1 aliado | não |
+| 15 | `casting_stone_mishpat` | Mishpat | Reza | 2 | 90 | 1 inimigo | não |
+
+## Contrato de conjuração
+
+- Qualquer personagem elegível ao comando ITEM usa a pedra; não é preciso conhecer a magia.
+- O fluxo original de `SkillBook`/`PrayerFlow` resolve a magia. A pedra não tem um segundo
+  resolvedor, tabela de potência ou efeito próprio.
+- `stone` é uma política explícita: ACT original, zero HP/EN/PP/SP, `extra=0`, sem ZAHAV,
+  evolução, aprendizado, alteração de kit/raça ou bônus automático de relíquia.
+- Alvo, alcance, multiplicidade, POINT, timing, reação, condições, imunidades, duração,
+  cooldown e IMMEDIATE são os da magia/prece.
+- SILENCE bloqueia quando bloquearia a magia. Antes do commit a pedra é preservada; depois do
+  commit (ACT pago + unidade consumida) a interrupção perde a pedra.
+- Uma unidade por conjuração iniciada. Cancelamento, alvo inválido sem destino, alvo cheio
+  (Refuah) ou MEND sem cura/limpeza preservam a pedra e o ACT.
+- A apresentação do arremesso é uma etapa visual entre o commit e o VFX original; não cria
+  turno, hit, contra-ataque, tick de VENO, evento global, janela de reação ou ACT extra.
+
+## Mapa
+
+`FIELD_HEAL_DEFS` continua sendo a fonte: MEND 20 HP e Refuah 25 HP, sem custo de EN/PP/HP/SP/
+ACT, alvo vivo e ferido, clamp ao máximo, sem reviver. As outras 13 pedras são recusadas no
+mapa. A bolsa do mapa lista as duas e usa o mesmo `cast_field_heal`; a aba FIELD HEAL também
+mostra as pedras mesmo sem a magia aprendida.
+
+## NPCs (por estrato, sorteios independentes)
+
+| NPC | Chance | Ofertas | Transação |
+|---|---:|---|---|
+| The Stonekeeper | 10% | 4 tipos distintos | Compra até 3 por tipo por encontro; preço especial; máximo 12 |
+| The Engraver | 20% | 3 tipos distintos | Troca 2 unidades quaisquer por 1 das ofertas; uma vez |
+| The Nameless Magus | 15% | 3 tipos distintos | Duelo opcional; vitória dá 2 de um tipo escolhido; derrota não dá nada |
+| The Forsaken Scribe | 15% | até 3 magias desconhecidas | Presente de 1 unidade; prioriza uma de cada origem |
+
+- A colocação usa `place_specials`/`layout`, células livres e alcançáveis, reserva 3x3 e não
+  desloca mercador, peregrino, salas, armadilhas, baús, eventos ou escadas.
+- Ofertas, compras (`sold`), troca, duelo e claim persistem em `stone_encounters`; reload não
+  rerrola, não duplica e não renova a quarta compra.
+- A Scribe usa a união de skills/spells do herói e dos aliados **ativos**; reserva e Codex não
+  contam. Se não houver nenhuma magia desconhecida, não há prêmio substituto (pendência).
+- O Magus usa provisoriamente um humano/mago existente do estrato (`human_sN_cantor`) com a
+  IA/escala atuais; não cria boss/kit novo. O adversário concreto é pendência autoral.
+
+## Save
+
+`SAVE_VERSION` continua **4** (não foi elevado por conveniência). `_default_state` ganhou as 15
+contagens e `stone_encounters: {}`; `read_slot` preenche campos ausentes sem descartar saves
+v3/v4. `_valid_state` valida ofertas, contadores 0..3, flags, trade e teto de 99. Toda compra,
+troca, presente e claim é uma única gravação atômica.
+
+## Apresentação A/B/C
+
+`scripts/battle/casting_stone_fx.gd` desenha a camada compartilhada sobre o HUD/arena reais e
+usa `status_rect`/`enemy_sprite_rect` (sem pixels hardcoded). Variantes:
+
+- **A:** arco com gravação que se desfaz no impacto.
+- **B:** impulso curto e fragmentação em glifos.
+- **C:** rotação com rastro de tinta/energia.
+
+`battle.casting_stone_variant` seleciona A/B/C; `NONE` desliga a camada para testes de mecânica.
+A variante em uso no jogo é **A** até a escolha do criador. O VFX original roda depois do
+arremesso; a apresentação não aplica dano nem altera o estado.
+
+## Arquivos
+
+- `scripts/survival/survival_casting_stones.gd` — catálogo, preços, ofertas, Scribe.
+- `scripts/survival/survival_data.gd` — `item_defs`, `shop_item` fallback, contextos.
+- `scripts/survival/survival_state.gd` — contagens, ledger, transações, save.
+- `scripts/survival/survival_battle.gd` — menu ITEM, adapter, commit, hook de VFX, Magus.
+- `scripts/survival/survival_world.gd` — NPCs, eventos, FIELD HEAL, marcas do mapa.
+- `scripts/survival/survival_fortune.gd` / `survival_strata.gd` — colocação determinística.
+- `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
+- `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
+- `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
+- `tests/verify_casting_stones.gd` — 1.301 verificações (catálogo, save, colocação, NPCs,
+  curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação, VFX hook).
+- `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
+
+## Pendências autorais (não decididas por este documento)
+
+1. **Estética do arremesso:** escolher A, B ou C após os vídeos; a variante A está ativa como
+   placeholder.
+2. **Figuras/diálogos dos quatro NPCs:** as artes atuais são placeholders de corpo inteiro do
+   SMT VX; diálogos são provisórios.
+3. **Adversário do Nameless Magus:** confirmar o humano/mago existente, o custo da derrota e
+   se o encontro é consumido na derrota (o modelo atual restaura HP/EN/grupo/continues e
+   consome o encontro).
+4. **Scribe sem magias desconhecidas:** definir fallback ou confirmar que não há prêmio.
+5. **Economia final:** confirmar os preços derivados e a distribuição dos NPCs.
+
+## Evidência
+
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1301 FAILED: 0`.
+Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
+entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).

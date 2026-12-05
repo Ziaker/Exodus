@@ -27,7 +27,12 @@ const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast",
 	"desert_dates", "barley_cake", "djed_amulet", "myrrh_oil", "black_kohl", "bitumen_jar",
 	"natron_salt", "broken_sistrum", "pitch_vessel", "scorpion_seal", "flint_shard",
 	"waystone_scarab", "blood_scarab", "lunar_shard", "pomegranate_offering", "heart_scarab",
-	"merchants_weight", "debtors_seal", "tyet_knot", "broken_ankh"]
+	"merchants_weight", "debtors_seal", "tyet_knot", "broken_ankh",
+	"casting_stone_mend", "casting_stone_ignoma", "casting_stone_thunder_call",
+	"casting_stone_weaken", "casting_stone_mark_of_sun", "casting_stone_seti",
+	"casting_stone_hema", "casting_stone_seshen", "casting_stone_kha_heka",
+	"casting_stone_metut_iguep", "casting_stone_refuah", "casting_stone_raam",
+	"casting_stone_magen", "casting_stone_zohar", "casting_stone_mishpat"]
 
 
 static func _zero_gains() -> Dictionary:
@@ -112,6 +117,24 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		"debtors_seal": 0,
 		"tyet_knot": 0,
 		"broken_ankh": 0,
+		# D-255: Casting Stones na mesma bolsa (nunca em inventário paralelo).
+		"casting_stone_mend": 0,
+		"casting_stone_ignoma": 0,
+		"casting_stone_thunder_call": 0,
+		"casting_stone_weaken": 0,
+		"casting_stone_mark_of_sun": 0,
+		"casting_stone_seti": 0,
+		"casting_stone_hema": 0,
+		"casting_stone_seshen": 0,
+		"casting_stone_kha_heka": 0,
+		"casting_stone_metut_iguep": 0,
+		"casting_stone_refuah": 0,
+		"casting_stone_raam": 0,
+		"casting_stone_magen": 0,
+		"casting_stone_zohar": 0,
+		"casting_stone_mishpat": 0,
+		# D-255: encontros dos 4 NPCs (ofertas, compras, troca, duelo e claim persistidos).
+		"stone_encounters": {},
 		# D-241: efeitos armados persistem no save e são consumidos no gatilho correto.
 		"pomegranate_armed": false,
 		"debtor_seal_armed": false,
@@ -388,6 +411,8 @@ static func _valid_state(s: Dictionary) -> bool:
 		if not (k is String) or not String(k).is_valid_int() \
 				or not _in_range((s.get("shop_free_rerolls") as Dictionary)[k], 0, 60):
 			return false
+	if not _valid_stone_encounters(s.get("stone_encounters", {})):
+		return false
 	if not (s.get("encounter_instance") is String) or not (s.get("encounter_ghoul") is String):
 		return false
 	if not (s.get("stunned_enemies") is Dictionary):
@@ -1059,7 +1084,7 @@ static func sanctuary_heal() -> bool:
 
 static func item_price(item_id: String) -> int:
 	var item := SurvivalData.shop_item(item_id)
-	if item.is_empty() or SurvivalData.item_price_pending(item_id):
+	if item.is_empty() or SurvivalData.item_price_pending(item_id) or SurvivalData.item_npc_only(item_id):
 		return -1
 	return SurvivalData.price(int(item.price), stratum(), data())
 
@@ -1068,7 +1093,7 @@ static func buy_item(item_id: String) -> bool:
 	if not ITEM_KEYS.has(item_id):
 		return false
 	var item := SurvivalData.shop_item(item_id)
-	if item.is_empty() or SurvivalData.item_price_pending(item_id):
+	if item.is_empty() or SurvivalData.item_price_pending(item_id) or SurvivalData.item_npc_only(item_id):
 		return false
 	var s := data()
 	var cost := item_price(item_id)
@@ -1092,6 +1117,184 @@ static func consume_item(item_id: String) -> bool:
 	return true
 
 
+# ------------------------------------------------------------ D-255: Casting Stones
+
+## Ledger de um encontro ({} quando ainda não foi aberto). Só lê.
+static func stone_record(encounter_id: String) -> Dictionary:
+	return ((data().get("stone_encounters", {}) as Dictionary).get(encounter_id, {}) as Dictionary)
+
+
+static func stone_known_spells() -> Array[String]:
+	return SurvivalCastingStones.known_spells(data())
+
+
+## Abre o encontro uma única vez: ofertas determinísticas persistidas. Reabrir/reload
+## devolve exatamente as mesmas ofertas e o mesmo contador de compras.
+static func ensure_stone_encounter(encounter_id: String, kind: String) -> Dictionary:
+	if not SurvivalCastingStones.is_npc_kind(kind):
+		return {}
+	var existing := stone_record(encounter_id)
+	if not existing.is_empty():
+		return existing
+	var s := data()
+	var seed := int(s.get("seed", 1))
+	var known := SurvivalCastingStones.known_spells(s)
+	var rec := {
+		"kind": kind,
+		"offers": SurvivalCastingStones.offers(seed, stratum(), kind, encounter_id, known),
+		"sold": {},
+		"done": false,
+		"trade": {},
+		"reward_pending": false,
+		"duel_done": false,
+		"duel_won": false,
+		"claimed": false,
+		"traded": false,
+	}
+	_save_stone_record(encounter_id, rec)
+	return rec
+
+
+static func _save_stone_record(encounter_id: String, rec: Dictionary) -> void:
+	var s := data()
+	var ledger: Dictionary = (s.get("stone_encounters", {}) as Dictionary).duplicate(true)
+	ledger[encounter_id] = rec
+	s["stone_encounters"] = ledger
+	_commit(s)
+
+
+## Compra do Stonekeeper: preço especial fixo, limite de 3 por tipo POR ENCONTRO,
+## teto global de 99. Macca, contagem e ledger mudam numa única gravação.
+static func buy_stone(encounter_id: String, stone_id: String) -> Dictionary:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty():
+		return {"ok": false, "msg": "The offer is gone."}
+	if bool(rec.get("done", false)):
+		return {"ok": false, "msg": "This encounter is over."}
+	if String(rec.get("kind", "")) != "stonekeeper":
+		return {"ok": false, "msg": "This is not the Stonekeeper."}
+	if not (rec.get("offers", []) as Array).has(stone_id):
+		return {"ok": false, "msg": "That stone is not for sale here."}
+	var sold: Dictionary = (rec.get("sold", {}) as Dictionary).duplicate()
+	if int(sold.get(stone_id, 0)) >= 3:
+		return {"ok": false, "msg": "This stone is sold out here (3/3)."}
+	var s := data()
+	if int(s.get(stone_id, 0)) >= 99:
+		return {"ok": false, "msg": "You already carry 99 of this stone."}
+	var cost := SurvivalCastingStones.price(stone_id)
+	if int(s.get("macca", 0)) < cost:
+		return {"ok": false, "msg": "NOT ENOUGH MACCA (need %dM)." % cost}
+	var ledger: Dictionary = (s.get("stone_encounters", {}) as Dictionary).duplicate(true)
+	sold[stone_id] = int(sold.get(stone_id, 0)) + 1
+	rec["sold"] = sold
+	ledger[encounter_id] = rec
+	s["stone_encounters"] = ledger
+	s["macca"] = int(s.get("macca", 0)) - cost
+	s[stone_id] = int(s.get(stone_id, 0)) + 1
+	_commit(s)
+	return {"ok": true, "msg": "Bought %s for %dM." % [SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id)), cost]}
+
+
+## Troca do Engraver: duas unidades quaisquer por uma das três ofertas, uma vez.
+static func trade_stones(encounter_id: String, first: String, second: String, output: String) -> Dictionary:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty() or String(rec.get("kind", "")) != "engraver":
+		return {"ok": false, "msg": "This is not the Engraver."}
+	if bool(rec.get("done", false)) or bool(rec.get("traded", false)):
+		return {"ok": false, "msg": "The Engraver already made the one trade."}
+	if not (rec.get("offers", []) as Array).has(output):
+		return {"ok": false, "msg": "That stone is not one of the three offers."}
+	if not SurvivalCastingStones.is_stone(first) or not SurvivalCastingStones.is_stone(second):
+		return {"ok": false, "msg": "Choose two Casting Stones."}
+	var s := data()
+	var have_first := int(s.get(first, 0))
+	var have_second := int(s.get(second, 0))
+	if have_first < 1 or have_second < 1 or (first == second and have_first < 2):
+		return {"ok": false, "msg": "You do not have those two stones."}
+	var after_output := int(s.get(output, 0)) - (1 if first == output else 0) - (1 if second == output else 0) + 1
+	if after_output > 99:
+		return {"ok": false, "msg": "You cannot carry another %s (99 max)." % SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(output))}
+	var ledger: Dictionary = (s.get("stone_encounters", {}) as Dictionary).duplicate(true)
+	if first == second:
+		s[first] = have_first - 2
+	else:
+		s[first] = have_first - 1
+		s[second] = have_second - 1
+	s[output] = int(s.get(output, 0)) + 1
+	rec["traded"] = true
+	rec["trade"] = {}
+	ledger[encounter_id] = rec
+	s["stone_encounters"] = ledger
+	_commit(s)
+	return {"ok": true, "msg": "Traded %s + %s for %s." % [
+		SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(first)),
+		SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(second)),
+		SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(output))]}
+
+
+## Recompensa do Magus: 2 unidades de um dos três tipos, uma única vez.
+static func claim_stone_reward(encounter_id: String, stone_id: String) -> Dictionary:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty() or String(rec.get("kind", "")) != "magus":
+		return {"ok": false, "msg": "This is not the Nameless Magus."}
+	if not bool(rec.get("reward_pending", false)) or bool(rec.get("claimed", false)):
+		return {"ok": false, "msg": "There is no reward to claim."}
+	if not (rec.get("offers", []) as Array).has(stone_id):
+		return {"ok": false, "msg": "That stone is not one of the three offers."}
+	var s := data()
+	if int(s.get(stone_id, 0)) + 2 > 99:
+		return {"ok": false, "msg": "You cannot carry two more %s (99 max)." % SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id))}
+	var ledger: Dictionary = (s.get("stone_encounters", {}) as Dictionary).duplicate(true)
+	s[stone_id] = int(s.get(stone_id, 0)) + 2
+	rec["claimed"] = true
+	rec["reward_pending"] = false
+	rec["done"] = true
+	ledger[encounter_id] = rec
+	s["stone_encounters"] = ledger
+	_commit(s)
+	return {"ok": true, "msg": "The Magus yields 2x %s." % SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id))}
+
+
+## Presente do Scribe: 1 unidade, uma única vez, sem Macca e sem ensinar a magia.
+static func claim_stone_gift(encounter_id: String, stone_id: String) -> Dictionary:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty() or String(rec.get("kind", "")) != "scribe":
+		return {"ok": false, "msg": "This is not the Forsaken Scribe."}
+	if bool(rec.get("claimed", false)):
+		return {"ok": false, "msg": "The Scribe already gave the one stone."}
+	if not (rec.get("offers", []) as Array).has(stone_id):
+		return {"ok": false, "msg": "That stone is not one of the three offers."}
+	var s := data()
+	if int(s.get(stone_id, 0)) >= 99:
+		return {"ok": false, "msg": "You cannot carry another %s (99 max)." % SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id))}
+	var ledger: Dictionary = (s.get("stone_encounters", {}) as Dictionary).duplicate(true)
+	s[stone_id] = int(s.get(stone_id, 0)) + 1
+	rec["claimed"] = true
+	rec["done"] = true
+	ledger[encounter_id] = rec
+	s["stone_encounters"] = ledger
+	_commit(s)
+	return {"ok": true, "msg": "The Scribe gives %s." % SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id))}
+
+
+static func patch_stone_record(encounter_id: String, updates: Dictionary) -> Dictionary:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty():
+		return {}
+	for key in updates.keys():
+		rec[key] = updates[key]
+	_save_stone_record(encounter_id, rec)
+	return rec
+
+
+static func mark_stone_done(encounter_id: String) -> void:
+	var rec := stone_record(encounter_id)
+	if rec.is_empty() or bool(rec.get("done", false)):
+		return
+	rec["done"] = true
+	_save_stone_record(encounter_id, rec)
+
+
 static func total_items() -> int:
 	var s := data()
 	var total := 0
@@ -1112,6 +1315,59 @@ static func total_items_in(context: String) -> int:
 ## D-241: o comando ITEM da batalha só aparece com item executável em combate.
 static func battle_items() -> int:
 	return total_items_in("battle")
+
+
+## D-255: ledger dos 4 encontros de Casting Stones. Ofertas, compras, troca e claims
+## precisam sobreviver a reload sem rerrolar nem duplicar.
+static func _valid_stone_encounters(ledger: Variant) -> bool:
+	if not (ledger is Dictionary):
+		return false
+	for id: Variant in (ledger as Dictionary).keys():
+		if not (id is String) or String(id).is_empty():
+			return false
+		var rec: Variant = (ledger as Dictionary)[id]
+		if not (rec is Dictionary):
+			return false
+		var r := rec as Dictionary
+		var kind := String(r.get("kind", ""))
+		if not SurvivalCastingStones.is_npc_kind(kind):
+			return false
+		var offers: Variant = r.get("offers")
+		if not (offers is Array) or (offers as Array).size() > 4:
+			return false
+		var seen := {}
+		for offer: Variant in (offers as Array):
+			if not (offer is String) or not SurvivalCastingStones.is_stone(String(offer)) \
+					or seen.has(String(offer)):
+				return false
+			seen[String(offer)] = true
+		var wanted := 4 if kind == "stonekeeper" else (3 if kind in ["engraver", "magus"] else -1)
+		if wanted >= 0 and (offers as Array).size() != wanted:
+			return false
+		var sold: Variant = r.get("sold")
+		if not (sold is Dictionary):
+			return false
+		for key: Variant in (sold as Dictionary).keys():
+			if not (key is String) or not seen.has(String(key)) \
+					or not _in_range((sold as Dictionary)[key], 0, 3):
+				return false
+		for flag in ["done", "reward_pending", "duel_done", "duel_won", "claimed", "traded"]:
+			if r.has(flag) and not (r.get(flag) is bool):
+				return false
+		var trade: Variant = r.get("trade", {})
+		if not (trade is Dictionary):
+			return false
+		var tr := trade as Dictionary
+		if not tr.is_empty():
+			if not String(tr.get("stage", "")) in ["output", "first", "second", "confirm"]:
+				return false
+			for key in ["output", "first", "second"]:
+				if tr.has(key) and not String(tr.get(key, "")).is_empty() \
+						and not SurvivalCastingStones.is_stone(String(tr.get(key))):
+					return false
+			if tr.has("page") and not _in_range(tr.get("page"), 0, 30):
+				return false
+	return true
 
 
 static func _valid_gilded_theft(ledger: Variant) -> bool:

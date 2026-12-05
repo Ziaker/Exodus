@@ -13,6 +13,7 @@ const SANCTUARY_ARENA := preload("res://scripts/survival/sanctuary_of_the_other/
 const DUNGEON_PROTO := preload("res://prototypes/dungeon-crawler/dungeon_proto.gd")
 const GILDED_RULES := preload("res://scripts/survival/the_gilded_maw/rules.gd")
 const STAGE_PSY := preload("res://scripts/battle/stage_psychedelic.gd")
+const CASTING_STONE_FX := preload("res://scripts/battle/casting_stone_fx.gd")
 
 var demon_def: Dictionary = {}
 ## Demônios desta luta (o tocado no mapa + reforços por tier).
@@ -27,6 +28,9 @@ var _absorb_layer: CanvasLayer
 var _absorb_panel: Control
 var item_ids: Array[String] = []
 var _item_choice := -1
+## D-255: apresentação do arremesso (A/B/C) e variante em uso. A estética final é do criador.
+var casting_stone_fx: Control
+var casting_stone_variant := "A"
 
 var continue_prompt_open := false
 var _continue_yes := false
@@ -107,6 +111,14 @@ func _build_ui() -> void:
 		if not arena.install(stage, SurvivalState.data()):
 			arena.queue_free()
 	STAGE_PSY.install(stage)   # PROTÓTIPO: só age com o meta exodus_stage_psy
+	# D-255: camada do arremesso da pedra, acima do HUD e antes do VFX original.
+	casting_stone_fx = CASTING_STONE_FX.new()
+	casting_stone_fx.name = "CastingStoneFX"
+	casting_stone_fx.battle = self
+	casting_stone_fx.hud = hud
+	casting_stone_fx.size = hud.SCREEN
+	casting_stone_fx.z_index = 60
+	add_child(casting_stone_fx)
 
 
 ## D-114 / criador 2026-11-27: palco 3D real da Necrópole Saturnina no fundo da batalha do Estrato 1.
@@ -319,6 +331,8 @@ func _create_units() -> void:
 		enemy_stats.agi = int(ds.agi)
 		var power := {"skills": [], "tag": ""}
 		var label := String(def.name)
+		if duel and i == 0 and not String(duel_state.get("label", "")).is_empty():
+			label = String(duel_state.label)
 		if is_eye:
 			# D-129: Floater Eyes ficam fracos e fáceis de derrotar em todo estrato (HP 8..12, EN 24..40).
 			if cur_stratum > 1:
@@ -1093,18 +1107,29 @@ func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target
 	var chosen_id := await _wait_item_menu()
 	if chosen_id.is_empty():
 		return false
+	var stone := SurvivalCastingStones.is_stone(chosen_id)
 	var kind := String(SurvivalData.shop_item(chosen_id).get("kind", ""))
-	var item_target := String(SurvivalData.shop_item(chosen_id).get("target", "ally"))
-	var recipient: BattleUnit
-	if item_target == "all_enemies":
-		recipient = null
+	var item_target := SurvivalCastingStones.target(chosen_id) if stone \
+			else String(SurvivalData.shop_item(chosen_id).get("target", "ally"))
+	if stone:
+		var cost := SurvivalCastingStones.act_cost(chosen_id)
+		var room := mini(BattleMath.MAX_AVAILABLE_ACTS, unit.acts_available) - _planned_cost()
+		if room < cost:
+			hud.feedback = "NEED %d ACT for %s (only %d free)." % [cost,
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(chosen_id)), maxi(0, room)]
+			return false
+	var recipient: BattleUnit = null
+	if item_target == "all_enemies" or item_target == "all_allies" or item_target == "self":
+		recipient = unit if item_target == "self" else null
 	elif item_target == "enemy" or kind == "damage":
 		recipient = await _wait_target("enemy")
 	else:
 		recipient = await _pick_ally()
-	if recipient == null and item_target != "all_enemies":
+	if recipient == null and item_target not in ["all_enemies", "all_allies", "self"]:
 		return false
 	detail["item"] = chosen_id
+	if stone:
+		detail["stone"] = chosen_id
 	if recipient != null:
 		detail["recipient"] = recipient
 	return true
@@ -1133,13 +1158,17 @@ func _wait_item_menu() -> String:
 	var s := SurvivalState.data()
 	var labels: Array[String] = []
 	item_ids.clear()
-	for entry in SurvivalData.SHOP_ITEMS:
+	for entry in SurvivalData.item_defs():
 		var id := String(entry.id)
 		if not SurvivalData.item_context(id) in ["battle", "both"]:
 			continue
 		var count := _item_free(id) if _exec_index < 0 else int(s.get(id, 0))
 		if count > 0:
-			labels.append("%s x%d" % [NameCase.of(String(entry.name)), count])
+			if SurvivalCastingStones.is_stone(id):
+				labels.append("%s x%d (%d ACT)" % [String(entry.name), count,
+					SurvivalCastingStones.act_cost(id)])
+			else:
+				labels.append("%s x%d" % [NameCase.of(String(entry.name)), count])
 			item_ids.append(id)
 	if labels.is_empty():
 		return ""
@@ -1166,6 +1195,8 @@ func item_info(index: int) -> String:
 	var def := SurvivalData.shop_item(item_ids[index])
 	if def.is_empty():
 		return ""
+	if SurvivalCastingStones.is_stone(item_ids[index]):
+		return "%s: %s" % [String(def.name), String(def.info)]
 	return "%s: %s" % [NameCase.of(String(def.name)), String(def.info)]
 
 
@@ -1351,6 +1382,80 @@ func _execute_item_effect(unit: BattleUnit, item_id: String, def: Dictionary,
 	return true
 
 
+## D-255: a pedra não tem resolvedor próprio. Valida o alvo real da magia e entrega a
+## conjuração ao fluxo original (SkillBook/PrayerFlow) com a política `stone`: ACT real,
+## zero HP/EN/PP/SP, extra 0, sem evolução. A apresentação do arremesso é chamada pelo
+## resolvedor depois do commit e antes do VFX original.
+func _execute_casting_stone(unit: BattleUnit, stone_id: String, recipient: BattleUnit,
+		reacting: bool, _queued: bool = false) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	if int(SurvivalState.data().get(stone_id, 0)) <= 0:
+		_append_log("%s: no %s left; nothing cast." % [unit.display_name,
+			SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(stone_id))])
+		return false
+	var spell := SurvivalCastingStones.spell_of(stone_id)
+	var target_kind := SurvivalCastingStones.target(stone_id)
+	if target_kind == "all_enemies":
+		var any_foe := false
+		for u: BattleUnit in state.units:
+			if not u.is_player and u.is_alive() and not u.fled and not u.absorbed:
+				any_foe = true
+				break
+		if not any_foe:
+			_append_log("%s: no living enemy for %s; stone kept." % [unit.display_name,
+				SurvivalCastingStones.spell_name(spell)])
+			hud.feedback = "NO EFFECT — stone and ACT kept."
+			return false
+	if target_kind in ["enemy", "ally"] and (recipient == null or not recipient.is_alive()):
+		# D-057: alvo caiu entre o plano e a execução → escolhe outro; sem destino, não gasta.
+		recipient = await _wait_target("enemy" if target_kind == "enemy" else "player")
+		if recipient == null or not recipient.is_alive():
+			return false
+	if spell == &"mend":
+		var can_heal := unit.current_hp < unit.stats.max_hp
+		var can_cleanse := not unit.burns.is_empty() or not unit.bleeds.is_empty()
+		if not can_heal and not can_cleanse:
+			_append_log("%s: MEND has nothing to heal or cleanse; stone kept." % unit.display_name)
+			hud.feedback = "NO EFFECT — stone and ACT kept."
+			return false
+	if spell == &"refuah" and recipient != null and recipient.current_hp >= recipient.stats.max_hp:
+		_append_log("%s: %s is already at full HP; stone kept." % [unit.display_name, recipient.display_name])
+		hud.feedback = "NO EFFECT — stone and ACT kept."
+		return false
+	if SurvivalCastingStones.is_prayer(stone_id):
+		var detail := {"pray": spell, "stone": stone_id, "stone_no_cost": true,
+			"target": recipient if recipient != null else unit, "extra": 0, "paid": 0, "owed": 0,
+			"en_paid": false}
+		return await prayer.execute(unit, detail, reacting)
+	var detail := {"skill": spell, "stone": stone_id, "stone_no_cost": true}
+	if recipient != null:
+		detail["ally"] = recipient
+	return await _execute_skill(unit, detail, reacting, recipient)
+
+
+## D-255: o resolvedor original é o único dono do pagamento. Depois de gastar o ACT real,
+## ele consome a pedra aqui; se a bolsa mudou desde o plano, devolve o ACT e cancela.
+func _commit_casting_stone(unit: BattleUnit, stone_id: String, acts: int) -> bool:
+	if unit == null or stone_id.is_empty():
+		return true
+	if SurvivalState.consume_item(stone_id):
+		return true
+	if acts > 0:
+		unit.grant_acts(acts)
+	_append_log("%s: the C. Stone is no longer in the bag; cast cancelled." % unit.display_name)
+	return false
+
+
+## D-255: etapa visual antes do VFX original. O resolvedor chama este hook depois do
+## commit (ACT + pedra) e antes de aplicar dano/status/cura.
+func _present_casting_stone(unit: BattleUnit, spell: StringName, target: BattleUnit, stone_id: String) -> void:
+	if casting_stone_fx == null or not is_inside_tree():
+		return
+	await casting_stone_fx.play(unit, spell, target, stone_id,
+		SurvivalCastingStones.target(stone_id))
+
+
 ## D-241: um debuff de item respeita Haganah/STURDY pela regra vigente (D-139). Devolve true
 ## quando o efeito foi bloqueado (o item e o ato continuam gastos: a tentativa aconteceu).
 func _item_debuff(unit: BattleUnit, target: BattleUnit, id: StringName, rounds: int, item_name: String) -> bool:
@@ -1452,16 +1557,22 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 	var item_def := SurvivalData.shop_item(chosen_id)
 	if item_def.is_empty():
 		return false
-	phase_text = "SELECT ITEM TARGET"
+	var stone := SurvivalCastingStones.is_stone(chosen_id)
+	phase_text = "SELECT CASTING STONE TARGET" if stone else "SELECT ITEM TARGET"
 	var kind := String(item_def.kind)
-	var target := String(item_def.get("target", "ally"))
+	var target := SurvivalCastingStones.target(chosen_id) if stone \
+			else String(item_def.get("target", "ally"))
 	# D-072: BLAST STONE mira um inimigo; os outros itens miram um aliado.
 	var side := "enemy" if (target == "enemy" or kind == "damage") else "player"
 	var recipient: BattleUnit = null
-	if target != "all_enemies":
+	if target == "self":
+		recipient = unit
+	elif target not in ["all_enemies", "all_allies"]:
 		recipient = await _planned_or_new_target(skill.get("recipient") if queued else null, side)
 		if recipient == null:
 			return false
+	if stone:
+		return await _execute_casting_stone(unit, chosen_id, recipient, reacting, queued)
 	# D-241: os consumíveis novos têm resolvedores próprios; os cinco antigos seguem abaixo.
 	if not kind in ["hp", "en", "full", "damage"]:
 		return await _execute_item_effect(unit, chosen_id, item_def, recipient, reacting)
@@ -3349,6 +3460,9 @@ func _finish_duel(won: bool) -> void:
 	var s := SurvivalState.data()
 	var d: Dictionary = s.get("duel", {})
 	var snap: Dictionary = d.get("snapshot", {})
+	# D-255: o duelo do Nameless Magus é propósito próprio: não recruta, não dá loot/ABSORB.
+	var stone_encounter := String(d.get("stone_encounter", ""))
+	var stone_purpose := not stone_encounter.is_empty()
 	SurvivalState.patch({
 		"duel": {},
 		"fallen_hp": int(snap.get("fallen_hp", s.get("fallen_hp", 1))),
@@ -3358,6 +3472,21 @@ func _finish_duel(won: bool) -> void:
 		"gains": (snap.get("gains", s.get("gains", {})) as Dictionary).duplicate(true),
 		"hero_souls": (snap.get("hero_souls", s.get("hero_souls", [])) as Array).duplicate(true),
 	})
+	if stone_purpose:
+		if won:
+			SurvivalState.patch_stone_record(stone_encounter, {"duel_done": true, "duel_won": true,
+				"reward_pending": true})
+		else:
+			SurvivalState.patch_stone_record(stone_encounter, {"duel_done": true, "duel_won": false,
+				"reward_pending": false, "done": true})
+		Engine.set_meta(DUNGEON_RETURN_META, SurvivalData.WORLD_SCENE)
+		phase_text = "MAGUS DEFEATED" if won else "MAGUS WINS"
+		hud.announce(phase_text)
+		hud.feedback = "The Nameless Magus yields. Claim 2 stones at the camp." if won \
+				else "The stones are lost. Everything but items is restored. Z / Enter: return to the Survival Arena."
+		hud.mode = "result"
+		_refresh_all()
+		return
 	var done: Array = (SurvivalState.data().get("recruits_done", []) as Array).duplicate()
 	if not done.has(String(d.get("encounter", ""))):
 		done.append(String(d.get("encounter", "")))

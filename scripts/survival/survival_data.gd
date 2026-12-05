@@ -180,7 +180,8 @@ const NEW_ITEM_IDS := [
 ]
 ## Itens que aparecem na bolsa do mapa (os demais contextos têm interface própria).
 const MAP_BAG_ITEMS := ["waystone_scarab", "blood_scarab", "lunar_shard",
-	"pomegranate_offering", "tyet_knot", "debtors_seal"]
+	"pomegranate_offering", "tyet_knot", "debtors_seal",
+	"casting_stone_mend", "casting_stone_refuah"]
 ## D-241: itens com preço provisório aprovado (podem ser vendidos pelo mercador errante).
 ## Os 7 sem preço proposto continuam apenas em baús até o criador fixar a economia final.
 const D241_PRICED_ITEMS := ["desert_dates", "barley_cake", "djed_amulet", "myrrh_oil",
@@ -1390,11 +1391,20 @@ static func encounter_for(id: String, defeated: Array = [], run_seed: int = -1, 
 	return out
 
 
+## D-255: catálogo completo da bolsa = itens existentes + Casting Stones. O catálogo
+## SHOP_ITEMS continua com os 25 itens anteriores (nenhum teste/loja antiga muda).
+static func item_defs() -> Array:
+	var out: Array = SHOP_ITEMS.duplicate()
+	out.append_array(SurvivalCastingStones.DEFS.map(func(d: Dictionary) -> Dictionary:
+		return SurvivalCastingStones.entry(String(d.id))))
+	return out
+
+
 static func shop_item(id: String) -> Dictionary:
 	for item in SHOP_ITEMS:
 		if String(item.id) == id:
 			return item
-	return {}
+	return SurvivalCastingStones.entry(id)
 
 
 ## D-241: onde o item pode ser executado. Itens antigos sem `context` valem nos dois lugares.
@@ -1406,6 +1416,10 @@ static func item_target(id: String) -> String:
 	return String(shop_item(id).get("target", "ally"))
 
 
+static func item_npc_only(id: String) -> bool:
+	return bool(shop_item(id).get("npc_only", false))
+
+
 ## D-241: preço ainda não proposto pelo criador (não pode ser comprado).
 static func item_price_pending(id: String) -> bool:
 	return bool(shop_item(id).get("price_pending", false))
@@ -1414,7 +1428,7 @@ static func item_price_pending(id: String) -> bool:
 ## Itens do pacote D-241 que podem ser usados num contexto ("battle", "map", "shop", "reward").
 static func items_in_context(context: String) -> Array[String]:
 	var out: Array[String] = []
-	for entry in SHOP_ITEMS:
+	for entry in item_defs():
 		var ctx := String(entry.get("context", "both"))
 		if ctx == context or ctx == "both":
 			out.append(String(entry.id))

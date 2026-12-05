@@ -535,7 +535,7 @@ static func _compute_layout(seed: int, stratum: int, authored_second := false) -
 		"special_room": specials.room, "traps": specials.traps, "wanderer": specials.wanderer,
 		"false_walls": false_walls, "hints": hints, "confessors": confessors, "bells": bells,
 		"sarcophagi": sarcophagi, "glyphs": glyphs, "mirror": mirror, "priests": priests,
-		"pilgrim_cell": specials.pilgrim_cell,
+		"pilgrim_cell": specials.pilgrim_cell, "stone_npcs": specials.get("stone_npcs", []),
 	}
 
 

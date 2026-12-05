@@ -332,7 +332,7 @@ static func tag_of(id: String) -> String:
 ## peregrino, em células livres e alcançáveis. `free` vem embaralhado pela semente.
 static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionary,
 		free: Array, occupied: Dictionary, authored_second := false, rooms: RefCounted = null) -> Dictionary:
-	var out := {"room": {}, "traps": [], "wanderer": {}, "pilgrim_cell": Vector2i(-1, -1)}
+	var out := {"room": {}, "traps": [], "wanderer": {}, "pilgrim_cell": Vector2i(-1, -1), "stone_npcs": []}
 	var max_d := 0
 	for v in dist.values():
 		max_d = maxi(max_d, int(v))
@@ -393,6 +393,17 @@ static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionar
 	# 12.5: célula reservada para a volta do peregrino (só aparece se houver dívida pendente).
 	if stratum > 1:
 		out.pilgrim_cell = take.call(func(_c: Vector2i) -> bool: return true)
+	# D-255: até um encontro de cada tipo por estrato, sorteios independentes. A ordem e os
+	# salts não tocam no RNG do mercador errante, peregrino, eventos ou caminhos existentes.
+	for npc_kind in SurvivalCastingStones.NPC_KINDS:
+		var chance := float(SurvivalCastingStones.NPC_CHANCES.get(npc_kind, 0.0))
+		if _rng(seed, stratum, int(SurvivalCastingStones.NPC_SALTS.get(npc_kind, 0))).randf() >= chance:
+			continue
+		var scell: Vector2i = take.call(func(_c: Vector2i) -> bool: return true)
+		if scell == Vector2i(-1, -1):
+			continue
+		out.stone_npcs.append({"id": SurvivalCastingStones.encounter_id(stratum, npc_kind),
+			"kind": npc_kind, "cell": scell})
 	return out
 
 

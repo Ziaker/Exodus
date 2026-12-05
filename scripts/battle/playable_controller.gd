@@ -620,6 +620,8 @@ func _entry_cost(detail: Dictionary) -> int:
 	if not PASS_JUMP_PROVISIONAL and detail.get("pass", false): return 0
 	if detail.has("all_acts_spent"):
 		return int(detail.all_acts_spent)
+	if detail.has("stone"):
+		return SurvivalCastingStones.act_cost(String(detail.stone))
 	if detail.has("pray"):
 		return PrayerBook.act_cost(StringName(detail.pray))
 	if detail.is_empty() or not detail.has("skill"): return 1
@@ -636,6 +638,8 @@ func _planned_cost() -> int:
 func _planned_en() -> int:
 	var total := 0
 	for detail in _planned_skills:
+		if detail.has("stone"):
+			continue
 		if detail.has("skill") and StringName(detail.skill) != &"":
 			total += int(SkillBook.def(StringName(detail.skill)).en) + int(detail.get("extra", 0))
 	return total
@@ -644,6 +648,8 @@ func _planned_en() -> int:
 func _planned_hp() -> int:
 	var total := 0
 	for detail in _planned_skills:
+		if detail.has("stone"):
+			continue
 		if detail.has("skill") and StringName(detail.skill) != &"":
 			total += SkillBook.hp_cost_of(StringName(detail.skill), active_actor.stats.max_hp if active_actor != null else 0)
 	return total
@@ -652,6 +658,8 @@ func _planned_hp() -> int:
 func _planned_sp() -> int:
 	var total := 0
 	for detail in _planned_skills:
+		if detail.has("stone"):
+			continue
 		if detail.has("skill") and StringName(detail.skill) != &"":
 			total += int(SkillBook.def(StringName(detail.skill)).get("sp", 0))
 	return total
@@ -2667,10 +2675,21 @@ func en_extra_info() -> String:
 var _last_acts_spent: int = 1
 
 
+## D-255: hooks do Survival. A batalha normal nunca recebe uma pedra, então ambos são no-op.
+func _commit_casting_stone(_unit: BattleUnit, _stone_id: String, _acts: int) -> bool:
+	return true
+
+
+func _present_casting_stone(_unit: BattleUnit, _spell: StringName, _target: BattleUnit, _stone_id: String) -> void:
+	return
+
+
 func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planned: BattleUnit = null) -> bool:
 	var skill := StringName(detail.skill)
 	var d := SkillBook.def(skill)
 	var extra := int(detail.get("extra", 0))
+	var stone_id := String(detail.get("stone", ""))
+	var stone_mode := not stone_id.is_empty()
 	if unit.skill_cooldown(skill) > 0:
 		_append_log("%s cannot use %s (cooldown %d round(s))." % [unit.display_name, d.name, unit.skill_cooldown(skill)])
 		_event("%s  CD %dR" % [short_name(unit), unit.skill_cooldown(skill)])
@@ -2683,12 +2702,16 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		_append_log("%s is bound by Shesasa and cannot use %s." % [unit.display_name, d.name])
 		_event("%s  BOUND" % short_name(unit))
 		return true
-	if not SkillBook.affordable(skill, unit.acts_available, unit.current_en - extra, unit.current_hp, unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp):
+	var affordable := unit.acts_available >= int(d.get("acts", 1)) if stone_mode \
+			else SkillBook.affordable(skill, unit.acts_available, unit.current_en - extra, unit.current_hp,
+				unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp)
+	if not affordable:
 		_append_log("%s cannot pay %s any more." % [unit.display_name, d.name])
 		_event("%s  CAN'T PAY %s" % [short_name(unit), NameCase.of(String(d.name))])
 		return true
 	if _silence_blocks(unit, skill):
-		_pay_skill(unit, skill, extra)
+		# SILENCE bloqueia a pedra antes do commit: o ACT da fila se perde, a pedra não.
+		_pay_skill(unit, skill, extra, stone_mode)
 		_silence_cancel(unit, skill)
 		_refresh_all()
 		return true
@@ -2756,7 +2779,17 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 	_high_speed = SkillBook.is_high_speed(skill) or (d.kind in ["strike", "magic"] and unit.next_attack_high_speed)
 	if d.kind in ["strike", "magic"]:
 		unit.next_attack_high_speed = false
-	_last_acts_spent = _pay_skill(unit, skill, extra)
+	_last_acts_spent = _pay_skill(unit, skill, extra, stone_mode)
+	if stone_mode:
+		# COMMITTED: ACT real pago e uma unidade consumida, antes do arremesso.
+		if not _commit_casting_stone(unit, stone_id, _last_acts_spent):
+			return false
+		_append_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
+			unit.display_name, d.name, _last_acts_spent])
+		var stone_target: BattleUnit = target if target != null else (ally_target if ally_target != null else unit)
+		await _present_casting_stone(unit, skill, stone_target, stone_id)
+		if not is_inside_tree():
+			return true
 	unit.passive_stance = d.kind in ["buff", "heal"]
 	phase_text = ("REACTION " if reacting else "") + NameCase.of(String(d.name))
 	_append_log("%s uses %s." % [unit.display_name, d.name])
@@ -2806,7 +2839,7 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 	return true
 
 
-func _pay_skill(unit: BattleUnit, skill: StringName, extra: int) -> int:
+func _pay_skill(unit: BattleUnit, skill: StringName, extra: int, stone_mode: bool = false) -> int:
 	var d := SkillBook.def(skill)
 	var spent := 0
 	if bool(d.get("all_acts", false)):
@@ -2818,20 +2851,22 @@ func _pay_skill(unit: BattleUnit, skill: StringName, extra: int) -> int:
 		for _i in int(d.acts):
 			if unit.spend_act():
 				spent += 1
-	# D-244: Mattan costs PP **or** EN, never both — a caster that prays pays PP, the others EN.
-	var en_cost := int(d.en)
-	var pp_cost := int(d.get("pp", 0))
-	if PrayerBook.is_act_transfer(skill):
-		if unit.prays:
-			en_cost = 0
-		else:
-			pp_cost = 0
-	unit.current_en = maxi(0, unit.current_en - en_cost - extra)
-	unit.current_hp = maxi(1, unit.current_hp - SkillBook.hp_cost_of(skill, unit.stats.max_hp))
-	if int(d.get("sp", 0)) > 0:
-		unit.add_sp(-int(d.sp))
-	if pp_cost > 0 and unit.prays:
-		unit.change_pp(-pp_cost)
+	# D-255: a pedra paga o ACT original e ZERO HP/EN/PP/SP. Cooldown continua preservado.
+	if not stone_mode:
+		# D-244: Mattan costs PP **or** EN, never both — a caster that prays pays PP, the others EN.
+		var en_cost := int(d.en)
+		var pp_cost := int(d.get("pp", 0))
+		if PrayerBook.is_act_transfer(skill):
+			if unit.prays:
+				en_cost = 0
+			else:
+				pp_cost = 0
+		unit.current_en = maxi(0, unit.current_en - en_cost - extra)
+		unit.current_hp = maxi(1, unit.current_hp - SkillBook.hp_cost_of(skill, unit.stats.max_hp))
+		if int(d.get("sp", 0)) > 0:
+			unit.add_sp(-int(d.sp))
+		if pp_cost > 0 and unit.prays:
+			unit.change_pp(-pp_cost)
 	var cd := int(d.get("cooldown_rounds", 0))
 	if cd > 0:
 		unit.set_skill_cooldown(skill, cd)

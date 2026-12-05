@@ -82,3 +82,7 @@ sessão concorrente permanece fora desta entrega).
   afetadas; ghouls e pares em briga ficam fora do conjunto que o atordoamento existente move.
 - O coração do reroll usa o mesmo RNG da oferta e o mesmo contexto; `_absorb_final` garante que
   a opção escolhida depois do reroll é a nova, não a substituída.
+
+## D-255 — Casting Stones (sistema separado, 2026-12-05)
+
+As 15 Casting Stones são um sistema separado da D-241. Elas não entram nos pools de baús, mercador errante, loja do santuário ou drops; não alteram os 20 consumíveis D-241 nem o Pitch Vessel. Ver D-255 no GDD/DECISIONS e `tests/verify_casting_stones.gd`.

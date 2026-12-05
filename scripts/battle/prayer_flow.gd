@@ -19,6 +19,10 @@ var menu_ids: Array[StringName] = []
 var menu_info: Array[String] = []
 var _choice := -1
 var _plan_start_pp := 0
+## D-255: durante uma prece em pedra, os logs trocam o custo nominal em PP por "C. Stone".
+var _stone_pp_note := ""
+var _stone_pp_short := ""
+var _stone_alt_note := ""
 ## Undo stack of the plan: "entry" for an appended command, or the index of the queued
 ## spell that got +1 PP.
 var _history: Array = []
@@ -97,6 +101,9 @@ func recharge(unit: BattleUnit, details: Array) -> void:
 
 
 func _is_spell(d: Dictionary) -> bool:
+	# D-255: uma prece em pedra tem custo zero de PP; nunca entra no paid/owed do plano.
+	if d.has("stone"):
+		return false
 	return d.has("pray") and StringName(d.pray) != PrayerBook.PRAY
 
 
@@ -110,7 +117,7 @@ func _queue(details: Array, override_index := -1, extra_delta := 0, appended: Di
 	var queue: Array = []
 	for i in details.size():
 		var d: Dictionary = details[i]
-		if not d.has("pray"):
+		if not d.has("pray") or d.has("stone"):
 			continue
 		if StringName(d.pray) == PrayerBook.PRAY:
 			queue.append({"cmd": "PRAY"})
@@ -411,6 +418,21 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		if d.is_empty():
 			return false
 	var id := StringName(d.pray)
+	# D-255: pedra = ACT original, zero PP/EN/SP, extra 0, sem evolução/ZAHAV.
+	var stone_id := String(d.get("stone", ""))
+	var stone_mode := not stone_id.is_empty()
+	if stone_mode:
+		d["extra"] = 0
+		d["paid"] = 0
+		d["owed"] = 0
+		d["en_paid"] = false
+	if stone_mode:
+		var nominal_cost := _cost(d)
+		_stone_pp_note = "(%d PP)" % nominal_cost
+		_stone_pp_short = "%d PP" % nominal_cost
+		_stone_alt_note = "(C. Stone, %d ACT)" % PrayerBook.act_cost(id)
+	else:
+		_clear_stone_notes()
 	battle.tzaraat_begin_cast()
 	# D-244: Mattan spends every remaining free ACT (at least one) and gives it to the receiver.
 	var acts_needed := PrayerBook.act_cost(id)
@@ -434,28 +456,31 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			return true
 		d["target"] = transfer_target
 	# D-244 ZAHAV: the 20 SP are checked and paid with the rest of the cost.
-	if PrayerBook.sp_cost(id) > 0 and unit.current_sp < PrayerBook.sp_cost(id):
+	if not stone_mode and PrayerBook.sp_cost(id) > 0 and unit.current_sp < PrayerBook.sp_cost(id):
 		_release(unit, d, "not enough SP")
 		return true
 	# D-202 SEGER: a prece que estava na fila cai e o custo (ACT, PP, EN) se perde.
+	# D-255: SILENCE bloqueia a pedra antes do commit; o ACT da fila se perde e a pedra não.
 	if unit.is_silenced():
 		if all_acts:
 			acts_needed = unit.acts_available
 		for _a in acts_needed:
 			unit.spend_act()
-		if id != PrayerBook.PRAY:
+		if not stone_mode and id != PrayerBook.PRAY:
 			unit.change_pp(-_cost(d))
 			if bool(d.get("en_paid", PrayerBook.uses_en(id, unit))):
 				unit.current_en = maxi(0, unit.current_en - PrayerBook.en_cost(id))
-		if PrayerBook.sp_cost(id) > 0:
+		if not stone_mode and PrayerBook.sp_cost(id) > 0:
 			unit.add_sp(-PrayerBook.sp_cost(id))
 		d["done"] = true
 		battle._silence_cancel(unit, id)
+		_clear_stone_notes()
 		return true
 	# Pre-check EN cost before spending ACTs (Hasneh Habo'er, or angels using Esh Sinai).
-	var needs_en := bool(d.get("en_paid", PrayerBook.uses_en(id, unit)))
+	var needs_en := false if stone_mode else bool(d.get("en_paid", PrayerBook.uses_en(id, unit)))
 	if needs_en and unit.current_en < PrayerBook.en_cost(id):
 		_release(unit, d, "not enough EN")
+		_clear_stone_notes()
 		return true
 	# D-118 Nitzotz only works on a foe that is already burning (checked before any cost is paid).
 	if id == PrayerBook.NITZOTZ:
@@ -473,11 +498,24 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 	else:
 		for _a in acts_needed:
 			unit.spend_act()
+	# D-255: COMMITTED — ACT real pago e uma unidade consumida antes do arremesso.
+	if stone_mode:
+		if not battle._commit_casting_stone(unit, stone_id, acts_needed):
+			d["done"] = true
+			_clear_stone_notes()
+			return true
+		_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
+			unit.display_name, PrayerBook.spell_name(id), acts_needed])
+		var stone_target: BattleUnit = d.get("target", unit)
+		await battle._present_casting_stone(unit, id, stone_target, stone_id)
+		if not battle.is_inside_tree():
+			_clear_stone_notes()
+			return true
 	# D-124 VULN PIERCE: a prayer on allies / the caster itself is a non-offensive action.
 	unit.passive_stance = String(PrayerBook.entry(id).get("target", "self")) in ["ally", "allies", "self"]
-	if needs_en:
+	if not stone_mode and needs_en:
 		unit.current_en -= PrayerBook.en_cost(id)
-	if PrayerBook.sp_cost(id) > 0:
+	if not stone_mode and PrayerBook.sp_cost(id) > 0:
 		unit.add_sp(-PrayerBook.sp_cost(id))
 	d["done"] = true
 	var hud: Control = battle.hud
@@ -642,6 +680,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		elif id == PrayerBook.MISHPAT:
 			await fx.play_mishpat(unit, target)
 			if not battle.is_inside_tree() or not target.is_alive():
+				_clear_stone_notes()
 				return true
 			var dmg := PrayerBook.mishpat_damage(target.last_damage_dealt)
 			var applied := target.take_damage(dmg)
@@ -695,8 +734,10 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		battle.tzaraat_touch(unit, target)  # D-147/D-148: depois da limpeza da Tahorah, o +1 VENO do Tzaraat
 		if reacting and id in [PrayerBook.REFUAH, PrayerBook.HAGANAH, PrayerBook.TAHORAH, PrayerBook.GEVURAH, PrayerBook.MISHPAT, PrayerBook.ZOHAR, PrayerBook.SANVERIM, PrayerBook.NECHAMAH, PrayerBook.CHAKI]:
 			unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
-	_register_evolution(unit, id)
+	if not stone_mode:
+		_register_evolution(unit, id)
 	save(unit)
+	_clear_stone_notes()
 	battle._refresh_all()
 	return true
 
@@ -960,6 +1001,7 @@ func _release(unit: BattleUnit, d: Dictionary, why: String) -> void:
 		unit.change_pp(back)
 		_log("%s: %s, %d PP back to %s." % [PrayerBook.spell_name(StringName(d.pray)), why, back, unit.display_name])
 		_event("%s NOT CAST  +%d PP" % [PrayerBook.spell_name(StringName(d.pray)), back])
+	_clear_stone_notes()
 
 
 ## After a plan block: queued spells that never resolved give their PP back.
@@ -1558,7 +1600,16 @@ func battle_end(victory: bool) -> void:
 
 ## Diagnostics only (log_history); the Battle Log line is _event() (D-057).
 func _log(text: String) -> void:
+	if not _stone_pp_note.is_empty():
+		text = text.replace(_stone_pp_note, _stone_alt_note)
+		text = text.replace(_stone_pp_short, "C. Stone")
 	battle._append_log(text)
+
+
+func _clear_stone_notes() -> void:
+	_stone_pp_note = ""
+	_stone_pp_short = ""
+	_stone_alt_note = ""
 
 
 ## D-057: a prayer event sentence; D-048: prayer lines are shown in #f5f58c.
