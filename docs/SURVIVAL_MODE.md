@@ -650,7 +650,7 @@ visual é do criador.
 
 A D-241 aprova 20 novos consumíveis exclusivos do Survival, além dos cinco já existentes (BEAD, CHAKRA, MEDICINE, SOMA, BLAST STONE). O catálogo completo de nomes, alvos, efeitos, durações e preços provisórios está no [Apêndice A do GDD](GDD.md#apêndice-a--registro-de-decisões), decisão D-241. O [prompt de implementação por fases](plans/2026-12-04-prompt-consumiveis-survival-d241.md) especifica a auditoria, integração e testes.
 
-- Combate (12): Desert Dates, Barley Cake, Djed Amulet, Myrrh Oil, Black Kohl, Bitumen Jar, Natron Salt, Broken Sistrum, Pitch Vessel, Scorpion Seal, Flint Shard e Broken Ankh.
+- Combate (12): Desert Dates, Barley Cake, Djed Amulet, Myrrh Oil, Black Kohl, Bitumen Jar, Natron Salt, Broken Sistrum, Pitch Vessel (40 de dano fixo por inimigo, D-242), Scorpion Seal, Flint Shard e Broken Ankh.
 - Exploração (3): Waystone Scarab, Blood Scarab e Lunar Shard.
 - Recrutamento e progressão (2): Pomegranate Offering e Heart Scarab.
 - Economia (2): Merchant's Weight e Debtor's Seal.

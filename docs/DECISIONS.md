@@ -212,4 +212,6 @@ qualquer alteração em documentos ou código.
 
 | D-241 | 2026-12-04 (aprovação do criador; design confirmado, implementação pendente) | **20 consumíveis novos exclusivos do Survival:** buffs, debuffs, dano, limpeza, exploração, recrutamento, progressão, economia e preparação. Catálogo e efeitos completos no GDD. Scribe's Ostracon e qualquer equivalente de identificação antecipada de mímicas definitivamente rejeitados; sete conceitos anteriores substituídos. Economia final e contratos não especificados pendentes. | `docs/GDD.md` Apêndice A; `docs/SURVIVAL_MODE.md`; `docs/plans/2026-12-04-prompt-consumiveis-survival-d241.md` |
 
-Total: 181 decisões indexadas.
+| D-242 | 2026-12-04 (correção do criador à D-241; implementação pendente) | **Pitch Vessel causa 40 de dano fixo por inimigo**, em vez de 10. Alvo coletivo e demais condições da D-241 preservados; preço base de 40 Macca permanece provisório. | `docs/GDD.md` Apêndice A; `docs/SURVIVAL_MODE.md`; `docs/plans/2026-12-04-prompt-consumiveis-survival-d241.md` |
+
+Total: 182 decisões indexadas.
