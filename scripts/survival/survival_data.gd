@@ -82,8 +82,110 @@ const SHOP_ITEMS := [
 	{"id": "soma", "name": "SOMA", "price": 110, "kind": "full", "amount": 0,
 		"label": "SOMA (FULL) - 110M", "info": "Fully restores HP and EN (or PP) of one ally."},
 	{"id": "blast", "name": "BLAST STONE", "price": 35, "kind": "damage", "amount": 18,
-		"label": "BLAST STONE (18 DMG) - 35M", "info": "Deals 18 fixed damage to one foe."},
+		"label": "BLAST STONE (18 DMG) - 35M", "info": "Deals 18 fixed damage to one foe.",
+		"context": "battle", "target": "enemy"},
+	# D-241 / D-242 (criador 2026-12-04): 20 consumíveis novos exclusivos do Survival.
+	# `context`: onde o item pode ser usado (battle, map, shop, reward). `target`: alvo do
+	# resolvedor de batalha. Preços dados pela D-241 são referências provisórias de
+	# balanceamento; os marcados `price_pending` ainda não têm preço proposto e não podem
+	# ser comprados. A fonte/distribuição destes itens também aguarda decisão do criador:
+	# nenhum deles entra em SHOP_FIXED/SHOP_ROTATING nem no loot existente nesta etapa.
+	{"id": "desert_dates", "name": "DESERT DATES", "price": 25, "price_provisional": true,
+		"kind": "atk_stage", "amount": 1, "context": "battle", "target": "ally",
+		"label": "DESERT DATES - 25M",
+		"info": "Battle, one ally: +1 ATK stage until the end of the next round."},
+	{"id": "barley_cake", "name": "BARLEY CAKE", "price": 30, "price_provisional": true,
+		"kind": "def_stage", "amount": 1, "context": "battle", "target": "ally",
+		"label": "BARLEY CAKE - 30M",
+		"info": "Battle, one ally: +1 DEF stage and +1 MEF stage until the end of the current round."},
+	{"id": "djed_amulet", "name": "DJED AMULET", "price": 45, "price_provisional": true,
+		"kind": "sturdy", "amount": 0, "context": "battle", "target": "ally",
+		"label": "DJED AMULET - 45M",
+		"info": "Battle, one ally: STURDY until the end of the current round (D-139: absorbs a debilitating effect and is consumed)."},
+	{"id": "myrrh_oil", "name": "MYRRH OIL", "price": 65, "price_provisional": true,
+		"kind": "myrrh", "amount": 6, "agi": 4, "context": "battle", "target": "ally",
+		"label": "MYRRH OIL - 65M",
+		"info": "Battle, one ally: +6 temporary SP and +4 AGI until the end of the next round. The temporary SP leaves with the effect."},
+	{"id": "black_kohl", "name": "BLACK KOHL", "price": 25, "price_provisional": true,
+		"kind": "blind", "amount": 0, "context": "battle", "target": "enemy",
+		"label": "BLACK KOHL - 25M",
+		"info": "Battle, one enemy: BLIND until the end of the current round (narrower POINT zone)."},
+	{"id": "bitumen_jar", "name": "BITUMEN JAR", "price": 30, "price_provisional": true,
+		"kind": "slow", "amount": 0, "context": "battle", "target": "enemy",
+		"label": "BITUMEN JAR - 30M",
+		"info": "Battle, one enemy: SLOW until the end of the current round (acts last in the round)."},
+	{"id": "natron_salt", "name": "NATRON SALT", "price": 40, "price_provisional": true,
+		"kind": "dispel", "amount": 0, "context": "battle", "target": "enemy",
+		"label": "NATRON SALT - 40M",
+		"info": "Battle, one enemy: dispels every dispellable positive buff. Intrinsic traits are not removed."},
+	{"id": "broken_sistrum", "name": "BROKEN SISTRUM", "price": 60, "price_provisional": true,
+		"kind": "silence", "amount": 0, "context": "battle", "target": "enemy",
+		"label": "BROKEN SISTRUM - 60M",
+		"info": "Battle, one enemy: SILENCE until the end of the current round (blocks magic and prayers, including reactions)."},
+	{"id": "pitch_vessel", "name": "PITCH VESSEL", "price": 40, "price_provisional": true,
+		"kind": "pitch", "amount": 40, "context": "battle", "target": "all_enemies",
+		"label": "PITCH VESSEL - 40M",
+		"info": "Battle, all enemies: 40 fixed damage to each living enemy, once per target (D-242)."},
+	{"id": "scorpion_seal", "name": "SCORPION SEAL", "price": 45, "price_provisional": true,
+		"kind": "venom", "amount": 3, "context": "battle", "target": "enemy",
+		"label": "SCORPION SEAL - 45M",
+		"info": "Battle, one enemy: 3 VENO stacks and no initial damage (D-141: 1 damage per stack after every action)."},
+	{"id": "flint_shard", "name": "FLINT SHARD", "price": 50, "price_provisional": true,
+		"kind": "flint", "amount": 12, "vulnerable_amount": 30, "context": "battle", "target": "enemy",
+		"label": "FLINT SHARD - 50M",
+		"info": "Battle, one enemy: 12 fixed damage, or 30 if the target is vulnerable when the item resolves."},
+	{"id": "waystone_scarab", "name": "WAYSTONE SCARAB", "price": 80, "price_provisional": true,
+		"kind": "waystone", "amount": 0, "context": "map", "target": "none",
+		"label": "WAYSTONE SCARAB - 80M",
+		"info": "Map: travel to an activated Waystone of this stratum, the sanctuary included. Does not activate unknown stones, escape a battle or skip required progression."},
+	{"id": "blood_scarab", "name": "BLOOD SCARAB", "price": -1, "price_pending": true,
+		"kind": "blood_scarab", "amount": 3, "steps": 8, "context": "map", "target": "none",
+		"label": "BLOOD SCARAB",
+		"info": "Map: stuns common enemies within 3 cells for 8 player steps. The guardian and ghouls are not affected and new enemies still spawn."},
+	{"id": "lunar_shard", "name": "LUNAR SHARD", "price": -1, "price_pending": true,
+		"kind": "lunar", "amount": 0, "context": "map", "target": "none",
+		"label": "LUNAR SHARD",
+		"info": "Map: advances immediately to the next moon phase. Present enemies stay and the spawn clock is not reset."},
+	{"id": "pomegranate_offering", "name": "POMEGRANATE OFFERING", "price": -1, "price_pending": true,
+		"kind": "pomegranate", "amount": 20, "context": "map", "target": "none",
+		"label": "POMEGRANATE OFFERING",
+		"info": "Map: the next eligible victory's ally offer chance gains +20 percentage points, never during a FULL MOON. Does not force a recruit."},
+	{"id": "heart_scarab", "name": "HEART SCARAB", "price": -1, "price_pending": true,
+		"kind": "heart_scarab", "amount": 0, "context": "reward", "target": "none",
+		"label": "HEART SCARAB",
+		"info": "Reward: rerolls the current Fallen absorption or Hetem Sek options. The old offer is replaced and cannot be recovered."},
+	{"id": "merchants_weight", "name": "MERCHANT'S WEIGHT", "price": -1, "price_pending": true,
+		"kind": "merchants_weight", "amount": 0, "context": "shop", "target": "none",
+		"label": "MERCHANT'S WEIGHT",
+		"info": "Shop: one free stock reroll. Does not increase the paid reroll counter or its price."},
+	{"id": "debtors_seal", "name": "DEBTOR'S SEAL", "price": -1, "price_pending": true,
+		"kind": "debtor_seal", "amount": 0, "context": "map", "target": "none",
+		"label": "DEBTOR'S SEAL",
+		"info": "Map: arms a seal that blocks the next enemy theft of Macca. Consumed only when a theft is actually prevented."},
+	{"id": "tyet_knot", "name": "TYET KNOT", "price": -1, "price_pending": true,
+		"kind": "tyet", "amount": 0, "context": "map", "target": "none",
+		"label": "TYET KNOT",
+		"info": "Map: the party starts the next battle with STURDY during the first round. Consumed before combat and spends no ACT in battle."},
+	{"id": "broken_ankh", "name": "BROKEN ANKH", "price": 55, "price_provisional": true,
+		"kind": "cleanse", "amount": 0, "context": "battle", "target": "ally",
+		"label": "BROKEN ANKH - 55M",
+		"info": "Battle, one ally: removes every dissipable negative condition (burns, bleeds, VENO, BLIND, SILENCE, SLOW and the like). Never restores HP/EN/PP and never removes intrinsic conditions. 1 ACT; action or reaction."},
 ]
+## Itens do pacote D-241 na ordem do GDD (usado por menus e testes).
+const NEW_ITEM_IDS := [
+	"desert_dates", "barley_cake", "djed_amulet", "myrrh_oil", "black_kohl", "bitumen_jar",
+	"natron_salt", "broken_sistrum", "pitch_vessel", "scorpion_seal", "flint_shard",
+	"waystone_scarab", "blood_scarab", "lunar_shard", "pomegranate_offering", "heart_scarab",
+	"merchants_weight", "debtors_seal", "tyet_knot", "broken_ankh",
+]
+## Itens que aparecem na bolsa do mapa (os demais contextos têm interface própria).
+const MAP_BAG_ITEMS := ["waystone_scarab", "blood_scarab", "lunar_shard",
+	"pomegranate_offering", "tyet_knot", "debtors_seal"]
+## D-241: itens com preço provisório aprovado (podem ser vendidos pelo mercador errante).
+## Os 7 sem preço proposto continuam apenas em baús até o criador fixar a economia final.
+const D241_PRICED_ITEMS := ["desert_dates", "barley_cake", "djed_amulet", "myrrh_oil",
+	"black_kohl", "bitumen_jar", "natron_salt", "broken_sistrum", "pitch_vessel",
+	"scorpion_seal", "flint_shard", "waystone_scarab", "broken_ankh"]
 ## Sempre à venda; os outros 2 do estoque giram por estrato.
 const SHOP_FIXED := ["bead", "chakra"]
 const SHOP_ROTATING := ["medicine", "soma", "blast"]
@@ -1293,3 +1395,66 @@ static func shop_item(id: String) -> Dictionary:
 		if String(item.id) == id:
 			return item
 	return {}
+
+
+## D-241: onde o item pode ser executado. Itens antigos sem `context` valem nos dois lugares.
+static func item_context(id: String) -> String:
+	return String(shop_item(id).get("context", "both"))
+
+
+static func item_target(id: String) -> String:
+	return String(shop_item(id).get("target", "ally"))
+
+
+## D-241: preço ainda não proposto pelo criador (não pode ser comprado).
+static func item_price_pending(id: String) -> bool:
+	return bool(shop_item(id).get("price_pending", false))
+
+
+## Itens do pacote D-241 que podem ser usados num contexto ("battle", "map", "shop", "reward").
+static func items_in_context(context: String) -> Array[String]:
+	var out: Array[String] = []
+	for entry in SHOP_ITEMS:
+		var ctx := String(entry.get("context", "both"))
+		if ctx == context or ctx == "both":
+			out.append(String(entry.id))
+	return out
+
+
+# --------------------------------------------------------- D-241: regras puras dos itens
+
+## Lunar Shard: começo da próxima fase lunar, preservando o ciclo absoluto (FULL -> NEW seguinte).
+static func next_moon_steps(steps: int) -> int:
+	var rem := posmod(steps, SurvivalFortune.MOON_STEPS)
+	return steps + (SurvivalFortune.MOON_STEPS - rem)
+
+
+## Pomegranate Offering: +20 pontos percentuais, nunca durante a lua cheia, teto de 100%.
+static func pomegranate_offer_chance(base: float, moon: int) -> float:
+	if moon == SurvivalFortune.MOON_FULL:
+		return 0.0
+	return minf(1.0, base + 0.20)
+
+
+## Flint Shard: 12 fixos, 30 se o alvo estiver vulnerável no momento da resolução.
+static func flint_damage(def: Dictionary, vulnerable: bool) -> int:
+	return int(def.get("vulnerable_amount", 30)) if vulnerable else int(def.get("amount", 12))
+
+
+## Blood Scarab: ids dos inimigos comuns a até `radius` células (Manhattan) do jogador.
+## Guardião e ghoul não são comuns; elites continuam sendo inimigos comuns.
+static func blood_scarab_targets(entries: Array, cell: Vector2i, radius: int = 3) -> Array[String]:
+	var out: Array[String] = []
+	for entry in entries:
+		if not (entry is Dictionary):
+			continue
+		var e := entry as Dictionary
+		if bool(e.get("warden", false)) or bool(e.get("ghoul", false)) or e.has("fight"):
+			continue
+		var c: Variant = e.get("cell")
+		if not (c is Vector2i):
+			continue
+		var p := c as Vector2i
+		if absi(p.x - cell.x) + absi(p.y - cell.y) <= radius:
+			out.append(String(e.get("id", "")))
+	return out

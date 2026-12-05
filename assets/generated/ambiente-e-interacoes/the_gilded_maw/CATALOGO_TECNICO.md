@@ -26,7 +26,7 @@
 | [Ponte_de_Midas_Animada.blend](interacoes_estudo/Ponte_de_Midas_Animada.blend) | Crescimento editável da crosta das duas margens até formar a travessia, com o leito do canal preservado. |
 | [Estados ambientais de Midas no Godot](interacoes_estudo/LEIA-ME.md#estados-exportados-para-godot) | 18 cenas nativas independentes com os seis estados da porta, da ponte e da fonte. |
 
-Os materiais dos arquivos artísticos guardam os nós editáveis. Os GLBs de sala usam imagens embutidas em materiais já preparados para exportação. `tools/pack_gilded_vault_models.gd` empacota os monumentos, o horizonte e o mirante em cenas nativas. A cúpula retirada pela D-242 está arquivada em `gold_cloud_vault.scn` com sua animação de origem. O Godot acrescenta o filtro da exploração, a corrente e o brilho das moedas.
+Os materiais dos arquivos artísticos guardam os nós editáveis. Os GLBs de sala usam imagens embutidas em materiais já preparados para exportação. `tools/pack_gilded_vault_models.gd` empacota os monumentos, o horizonte e o mirante em cenas nativas. A cúpula retirada pela D-247 está arquivada em `gold_cloud_vault.scn` com sua animação de origem. O Godot acrescenta o filtro da exploração, a corrente e o brilho das moedas.
 
 ## Abóbadas modulares na escala do Survival
 
@@ -284,7 +284,7 @@ A faixa de piso amostrada teve zero pixels acima do limiar de mudança em cada u
 
 ### Carregamento isolado dos modelos
 
-Antes da D-242, em cinco processos novos do Godot 4.7.2 com renderizador Compatibility na RTX 2050, o carregamento dos 18 arquivos nativos usados na exploração levou **79–110 ms**, com mediana de **94 ms**. A releitura com os recursos em memória teve mediana de **0,10 ms**. Os arquivos somavam 2.037.236 bytes. A primeira leitura aumentou a memória estática reportada pelo motor em 2,28 MiB por processo.
+Antes da D-247, em cinco processos novos do Godot 4.7.2 com renderizador Compatibility na RTX 2050, o carregamento dos 18 arquivos nativos usados na exploração levou **79–110 ms**, com mediana de **94 ms**. A releitura com os recursos em memória teve mediana de **0,10 ms**. Os arquivos somavam 2.037.236 bytes. A primeira leitura aumentou a memória estática reportada pelo motor em 2,28 MiB por processo.
 
 O projeto de medição continha apenas os arquivos `.scn` e o auditor. Cada cópia foi conferida por SHA-256 e aberta na ordem em que a Boca Dourada carrega os modelos. Cada processo começou com o cache de recursos do Godot vazio. O cache de disco do Windows seguiu em operação. O tempo cobre a leitura dos recursos. A montagem do mapa, os efeitos e o primeiro quadro completo são medições do jogo que ainda precisam ser isoladas para explicar os 7,59 s da primeira abertura anterior.
 

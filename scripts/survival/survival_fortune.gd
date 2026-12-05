@@ -398,7 +398,10 @@ static func place_specials(seed: int, stratum: int, rows: Array, dist: Dictionar
 
 ## 13.2: estoque do mercador errante (2 consumíveis distintos).
 static func wanderer_items(seed: int, stratum: int) -> Array[String]:
+	# D-241: os 13 itens com preço provisório entram no estoque do mercador errante; os 7
+	# sem preço proposto ficam só nos baús até a economia final.
 	var pool: Array = SurvivalData.SHOP_FIXED.duplicate() + SurvivalData.SHOP_ROTATING.duplicate()
+	pool.append_array(SurvivalData.D241_PRICED_ITEMS)
 	_shuffle(pool, _rng(seed, stratum, 1302))
 	var out: Array[String] = []
 	for i in WANDERER_ITEMS:

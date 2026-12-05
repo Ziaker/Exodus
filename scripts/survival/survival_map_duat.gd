@@ -29,6 +29,8 @@ var index := 0
 var options: Array[Dictionary] = []
 var _soul := {}
 var _reward_rng: RandomNumberGenerator
+var _reward_share := 1.0
+var _reward_ctx: Dictionary = {}
 var _layer: CanvasLayer
 var fx: Node2D
 var _brush: Node2D
@@ -147,11 +149,46 @@ func _play() -> void:
 	var context := {"stratum": int(s.get("stratum", 1)),
 		"count": 4 if SurvivalRelics.party_has(s, "absorb_four") else SurvivalAbsorb.OPTION_COUNT,
 		"owned": m.get("skills", [])}
+	_reward_share = share
+	_reward_ctx = context
 	options = SurvivalDuat.reward(rng, _soul, share, context)
 	index = 0
 	view = "reward"
-	world.menu_feedback = "Up/Down: select   Z: choose"
+	world.menu_feedback = _reward_hint()
 	world._redraw()
+
+
+func _reward_hint() -> String:
+	var hint := "Up/Down: select   Z: choose"
+	if int(SurvivalState.data().get("heart_scarab", 0)) > 0:
+		hint += "   R: reroll (HEART SCARAB x%d)" % int(SurvivalState.data().get("heart_scarab", 0))
+	return hint
+
+
+## D-241 Heart Scarab fora de combate: um novo sorteio com o mesmo RNG substitui a oferta.
+## Consome o scarab só quando a troca acontece; a oferta antiga não pode ser recuperada.
+func reroll() -> bool:
+	if view != "reward" or _reward_rng == null or _soul.is_empty():
+		return false
+	var left := int(SurvivalState.data().get("heart_scarab", 0))
+	if left <= 0:
+		world.menu_feedback = "No HEART SCARAB — the offer is unchanged."
+		world._redraw()
+		return false
+	var fresh := SurvivalDuat.reward(_reward_rng, _soul, _reward_share, _reward_ctx)
+	if fresh.is_empty():
+		world.menu_feedback = "The new offer is empty — the old one stays."
+		world._redraw()
+		return false
+	if not SurvivalState.consume_item("heart_scarab"):
+		world.menu_feedback = "No HEART SCARAB — the offer is unchanged."
+		world._redraw()
+		return false
+	options = fresh
+	index = 0
+	world.menu_feedback = "HEART SCARAB spent: new offer (%d left)." % (left - 1)
+	world._redraw()
+	return true
 
 
 func _alive() -> bool:

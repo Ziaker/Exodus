@@ -3183,6 +3183,11 @@ func _venom_tick() -> void:
 	for unit in state.units:
 		if not unit.is_alive() or unit.venom_stacks <= 0:
 			continue
+		# D-241 Scorpion Seal: a aplicação não é uma ação de dano; o primeiro compasso após
+		# aplicar o veneno passa em branco e o sistema volta ao normal no seguinte.
+		if unit.venom_grace:
+			unit.venom_grace = false
+			continue
 		var applied := unit.take_hp_damage(unit.venom_stacks)
 		fx.play("VENOM", unit, applied)
 		_append_log("%s suffers venom: -%d HP." % [unit.display_name, applied])

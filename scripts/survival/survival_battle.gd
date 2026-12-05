@@ -457,6 +457,18 @@ func _create_units() -> void:
 		state.foes_first_round = 1
 		_post_curse = true
 		SurvivalState.patch({"foes_first_next": false})
+	# D-241 Tyet Knot: STURDY no grupo durante a primeira rodada, sem ACT de combate.
+	# `tyet_battle` é desarmado na hora, então recarregar o save não reaplica o efeito.
+	if bool(s.get("tyet_battle", false)):
+		var sturdy_units := 0
+		for u: BattleUnit in state.units:
+			if u.is_player and u.is_alive():
+				u.apply_sturdy(0, 2)
+				sturdy_units += 1
+		SurvivalState.patch({"tyet_battle": false})
+		if sturdy_units > 0:
+			_append_log("TYET KNOT: the party opens the battle with STURDY (round 1).")
+			_event("TYET KNOT  STURDY")
 
 
 func _refresh_all() -> void:
@@ -875,11 +887,26 @@ func _gilded_thief_after_turn(unit: BattleUnit) -> void:
 	var stolen := int(result.taken)
 	var escaped := bool(result.escape) and unit.is_alive()
 	_gilded_turns[unit.id] = int(result.turns)
-	_gilded_stolen[unit.id] = int(result.stolen_total)
-	if stolen > 0 or escaped:
+	# D-241 Debtor's Seal: bloqueia o próximo roubo de verdade. Só é consumido aqui, nunca ao
+	# armar; o Macca extra/passado e a recuperação da D-238 não são tocados.
+	var seal_blocked := false
+	var previous_stolen := int(_gilded_stolen.get(unit.id, 0))
+	if stolen > 0 and bool(SurvivalState.data().get("debtor_seal_armed", false)):
+		if SurvivalState.consume_item("debtors_seal"):
+			seal_blocked = true
+			SurvivalState.patch({"debtor_seal_armed": false})
+			_append_log("DEBTOR'S SEAL blocks %s's theft: %d MACCA kept." % [unit.display_name, stolen])
+			_event("DEBTOR'S SEAL  THEFT BLOCKED")
+			stolen = 0
+		else:
+			SurvivalState.patch({"debtor_seal_armed": false})
+	_gilded_stolen[unit.id] = previous_stolen if seal_blocked else int(result.stolen_total)
+	var recorded_stolen := previous_stolen if seal_blocked else int(result.stolen_total)
+	var recorded_balance := balance if seal_blocked else int(result.balance)
+	if recorded_stolen > 0 or escaped:
 		var foe_slot := int(String(unit.id).trim_prefix("foe_"))
 		SurvivalState.record_gilded_theft(_gilded_theft_key, encounter_ids, foe_slot,
-				int(result.balance), int(result.stolen_total), escaped)
+				recorded_balance, recorded_stolen, escaped)
 	if stolen > 0:
 		_append_log("%s steals %d MACCA (%d recoverable)." % [unit.display_name, stolen, int(_gilded_stolen[unit.id])])
 		_event("-%d MACCA" % stolen)
@@ -1033,7 +1060,7 @@ func _commands(unit: BattleUnit, reacting: bool = false) -> Array[String]:
 	var options := super._commands(unit, reacting)
 	if SurvivalDuat.is_anpu(unit) and not reacting:
 		options.insert(mini(1, options.size()), "DUAT")  # criador 2026-12-02: DUAT é o 2º item, logo após FIGHT
-	if SurvivalState.total_items() <= 0 and options.has("ITEM"):
+	if SurvivalState.battle_items() <= 0 and options.has("ITEM"):
 		options.erase("ITEM")
 	# D-111: a luta-teste não deixa absorver; o comando PARTY é só do turno do Fallen.
 	if duel:
@@ -1067,15 +1094,19 @@ func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target
 	if chosen_id.is_empty():
 		return false
 	var kind := String(SurvivalData.shop_item(chosen_id).get("kind", ""))
+	var item_target := String(SurvivalData.shop_item(chosen_id).get("target", "ally"))
 	var recipient: BattleUnit
-	if kind == "damage":
+	if item_target == "all_enemies":
+		recipient = null
+	elif item_target == "enemy" or kind == "damage":
 		recipient = await _wait_target("enemy")
 	else:
 		recipient = await _pick_ally()
-	if recipient == null:
+	if recipient == null and item_target != "all_enemies":
 		return false
 	detail["item"] = chosen_id
-	detail["recipient"] = recipient
+	if recipient != null:
+		detail["recipient"] = recipient
 	return true
 
 
@@ -1089,8 +1120,12 @@ func _item_free(id: String) -> int:
 
 
 func _repeat_choices(detail: Dictionary) -> bool:
-	if detail.has("item") and (_item_free(String(detail.item)) <= 0 or not (detail.recipient as BattleUnit).is_alive()):
-		return false
+	if detail.has("item"):
+		if _item_free(String(detail.item)) <= 0:
+			return false
+		var queued: Variant = detail.get("recipient")
+		if queued is BattleUnit and not (queued as BattleUnit).is_alive():
+			return false
 	return super._repeat_choices(detail)
 
 
@@ -1100,6 +1135,8 @@ func _wait_item_menu() -> String:
 	item_ids.clear()
 	for entry in SurvivalData.SHOP_ITEMS:
 		var id := String(entry.id)
+		if not SurvivalData.item_context(id) in ["battle", "both"]:
+			continue
 		var count := _item_free(id) if _exec_index < 0 else int(s.get(id, 0))
 		if count > 0:
 			labels.append("%s x%d" % [NameCase.of(String(entry.name)), count])
@@ -1161,6 +1198,204 @@ func cancel_item() -> void:
 		item_chosen.emit()
 
 
+## D-241: resolvedor único dos consumíveis novos de combate. O item e o ACT só são gastos
+## depois de todas as pré-condições; efeitos sem nada a fazer mantêm os dois (D-148).
+func _execute_item_effect(unit: BattleUnit, item_id: String, def: Dictionary,
+		recipient: BattleUnit, reacting: bool) -> bool:
+	var kind := String(def.get("kind", ""))
+	var amount := int(def.get("amount", 0))
+	# Durações "até o fim do próximo round" são de ROUND, não da vez de quem usou: o estágio
+	# sem dono cai na passagem de fim do round seguinte, inclusive se o item foi reação.
+	var owner_id: StringName = &""
+	var victims: Array[BattleUnit] = []
+	if kind == "pitch":
+		for u: BattleUnit in state.units:
+			if not u.is_player and u.is_alive() and not u.fled and not u.absorbed:
+				victims.append(u)
+		if victims.is_empty():
+			_append_log("%s: no living enemy for %s; item kept." % [unit.display_name, String(def.name)])
+			hud.feedback = "NO EFFECT — item and ACT kept."
+			return false
+	if recipient != null and not recipient.is_alive():
+		return false
+	# Nada a dissipar/limpar: não gasta o item nem o ato.
+	if kind == "dispel" and not SkillFx.has_dispellable_positive(recipient):
+		_append_log("%s: %s has no dispellable positive buff; item kept." % [unit.display_name, recipient.display_name])
+		hud.feedback = "NO EFFECT — item and ACT kept."
+		return false
+	if kind == "cleanse" and not SkillFx.has_dissipable_negative(recipient):
+		_append_log("%s: %s has no dissipable negative condition; item kept." % [unit.display_name, recipient.display_name])
+		hud.feedback = "NO EFFECT — item and ACT kept."
+		return false
+	if kind == "venom" and recipient.tzaraat:
+		_append_log("%s: %s cannot take VENO; item kept." % [unit.display_name, recipient.display_name])
+		hud.feedback = "NO EFFECT — item and ACT kept."
+		return false
+	if not unit.spend_act():
+		return false
+	if not SurvivalState.consume_item(item_id):
+		unit.grant_acts(1)
+		return false
+	var item_name := String(def.get("name", item_id))
+	match kind:
+		"atk_stage":
+			for _i in maxi(1, amount):
+				recipient.atk_stages.append({"round": state.round_number, "owner": owner_id})
+			fx.play("BUFF", recipient, 0)
+			_append_log("%s uses %s on %s: +%d ATK stage until the end of the next round." % [
+				unit.display_name, item_name, recipient.display_name, maxi(1, amount)])
+			_event("%s %s → %s  ATK ↑" % [short_name(unit), item_name, short_name(recipient)])
+			hud.feedback = "%s: +%d ATK stage | 1 ACT spent" % [recipient.display_name, maxi(1, amount)]
+		"def_stage":
+			for _i in maxi(1, amount):
+				recipient.def_round_stages.append({"round": state.round_number, "owner": owner_id, "round_end": true})
+				recipient.mef_stages.append({"round": state.round_number, "owner": owner_id, "round_end": true})
+			fx.play("BUFF", recipient, 0)
+			_append_log("%s uses %s on %s: +%d DEF and +%d MEF stage until the end of this round." % [
+				unit.display_name, item_name, recipient.display_name, maxi(1, amount), maxi(1, amount)])
+			_event("%s %s → %s  DEF/MEF ↑" % [short_name(unit), item_name, short_name(recipient)])
+			hud.feedback = "%s: +%d DEF / +%d MEF stage | 1 ACT spent" % [
+				recipient.display_name, maxi(1, amount), maxi(1, amount)]
+		"sturdy":
+			recipient.apply_sturdy(0, 1)
+			fx.play("BUFF", recipient, 0)
+			_append_log("%s uses %s on %s: STURDY until the end of this round." % [
+				unit.display_name, item_name, recipient.display_name])
+			_event("%s %s → %s  STURDY" % [short_name(unit), item_name, short_name(recipient)])
+			hud.feedback = "%s: STURDY | 1 ACT spent" % recipient.display_name
+		"myrrh":
+			var sp_gain := int(def.get("amount", 6))
+			var agi_gain := int(def.get("agi", 4))
+			recipient.add_sp(sp_gain)
+			recipient.sp_buffs.append({"round": state.round_number, "owner": owner_id, "amount": sp_gain})
+			recipient.agi_buffs.append({"round": state.round_number, "owner": owner_id, "amount": agi_gain})
+			fx.play("BUFF", recipient, 0)
+			_append_log("%s uses %s on %s: +%d temporary SP, +%d AGI until the end of the next round." % [
+				unit.display_name, item_name, recipient.display_name, sp_gain, agi_gain])
+			_event("%s %s → %s  +%d SP  +%d AGI" % [short_name(unit), item_name, short_name(recipient), sp_gain, agi_gain])
+			hud.feedback = "%s: +%d SP, +%d AGI | 1 ACT spent" % [recipient.display_name, sp_gain, agi_gain]
+		"blind":
+			var blind_blocked := _item_debuff(unit, recipient, &"blind", 1, item_name)
+			if not blind_blocked:
+				fx.play("WHITEN", recipient)
+			hud.feedback = "%s: %s | 1 ACT spent" % [recipient.display_name, "BLIND BLOCKED" if blind_blocked else "BLINDED"]
+		"slow":
+			var slow_blocked := _item_debuff(unit, recipient, &"slow", 1, item_name)
+			if not slow_blocked:
+				recipient.slow_ends_round = true
+				fx.play("WHITEN", recipient)
+			hud.feedback = "%s: %s | 1 ACT spent" % [recipient.display_name, "SLOW BLOCKED" if slow_blocked else "SLOWED"]
+		"silence":
+			var silence_blocked := _item_debuff(unit, recipient, &"silence", 1, item_name)
+			if not silence_blocked:
+				fx.play("WHITEN", recipient)
+			hud.feedback = "%s: %s | 1 ACT spent" % [recipient.display_name, "SILENCE BLOCKED" if silence_blocked else "SILENCED"]
+		"dispel":
+			var removed := SkillFx.dispel_positive(recipient)
+			fx.play("WHITEN", recipient)
+			_append_log("%s uses %s on %s: %d positive buff(s) dispelled." % [
+				unit.display_name, item_name, recipient.display_name, removed])
+			_event("%s %s → %s  DISPEL %d" % [short_name(unit), item_name, short_name(recipient), removed])
+			hud.feedback = "%s: %d buff(s) dispelled | 1 ACT spent" % [recipient.display_name, removed]
+		"pitch":
+			var total := 0
+			for foe in victims:
+				var hp_was := foe.current_hp
+				var dealt := foe.take_damage(amount)
+				total += dealt
+				fx.play("MAGIC", foe, dealt, unit)
+				_append_log("%s throws %s at %s: -%d %s." % [unit.display_name, item_name, foe.display_name,
+					dealt, "ES" if foe.last_hit_es and foe.current_hp == hp_was else "HP"])
+				_event("%s %s → %s  %d" % [short_name(unit), item_name, short_name(foe), dealt])
+			_append_log("%s hits every enemy for %d fixed damage (%d total)." % [item_name, amount, total])
+			hud.feedback = "%d fixed damage to each of %d enemies | 1 ACT spent" % [amount, victims.size()]
+		"venom":
+			var applied := recipient.add_venom(maxi(1, amount))
+			if applied > 0:
+				# D-241: 3 acúmulos sem dano inicial; o VENO cobra a partir da ação seguinte.
+				recipient.venom_grace = true
+			fx.play("WHITEN", recipient)
+			_append_log("%s uses %s on %s: +%d VENO (x%d), no initial damage." % [
+				unit.display_name, item_name, recipient.display_name, applied, recipient.venom_stacks])
+			_event("%s %s → %s  +%d VENO" % [short_name(unit), item_name, short_name(recipient), applied])
+			hud.feedback = "%s: VENO x%d | 1 ACT spent" % [recipient.display_name, recipient.venom_stacks]
+		"flint":
+			var vulnerable := recipient.is_vulnerable()
+			var power := SurvivalData.flint_damage(def, vulnerable)
+			var dealt := recipient.take_damage(power)
+			fx.play("MAGIC", recipient, dealt, unit)
+			_append_log("%s throws %s at %s: %d fixed damage%s." % [unit.display_name, item_name,
+				recipient.display_name, power, " (VULNERABLE)" if vulnerable else ""])
+			_event("%s %s → %s  %d%s" % [short_name(unit), item_name, short_name(recipient), dealt,
+				"  VULN" if vulnerable else ""])
+			hud.feedback = "%s: -%d HP%s | 1 ACT spent" % [recipient.display_name, dealt, " (VULNERABLE)" if vulnerable else ""]
+		"cleanse":
+			var removed := SkillFx.cleanse_all(recipient)
+			fx.play("HEAL", recipient, 0)
+			_append_log("%s uses %s on %s: %d negative condition(s) removed (no HP/EN/PP restored)." % [
+				unit.display_name, item_name, recipient.display_name, removed])
+			_event("%s %s → %s  CLEANSE %d" % [short_name(unit), item_name, short_name(recipient), removed])
+			hud.feedback = "%s: %d condition(s) removed | 1 ACT spent" % [recipient.display_name, removed]
+		_:
+			# Um kind novo sem resolvedor nunca pode sumir com o item.
+			unit.grant_acts(1)
+			var refund := {}
+			refund[item_id] = int(SurvivalState.data().get(item_id, 0)) + 1
+			SurvivalState.patch(refund)
+			_append_log("%s: %s has no resolver; item kept." % [unit.display_name, item_name])
+			return false
+	if reacting:
+		unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
+	_refresh_all()
+	return true
+
+
+## D-241: um debuff de item respeita Haganah/STURDY pela regra vigente (D-139). Devolve true
+## quando o efeito foi bloqueado (o item e o ato continuam gastos: a tentativa aconteceu).
+func _item_debuff(unit: BattleUnit, target: BattleUnit, id: StringName, rounds: int, item_name: String) -> bool:
+	if not target.haganah.is_empty():
+		_append_log("%s's shield blocks %s from %s." % [target.display_name, String(id).to_upper(), item_name])
+		_event("%s  RESISTS" % short_name(target))
+		return true
+	if _try_block_debilitating(target, id):
+		return true
+	SkillFx.apply_status(target, id, rounds)
+	_append_log("%s uses %s on %s: %s until the end of this round." % [
+		unit.display_name, item_name, target.display_name, String(id).to_upper()])
+	_event("%s %s → %s  %s" % [short_name(unit), item_name, short_name(target), String(id).to_upper()])
+	return false
+
+
+## Barley Cake: os estágios marcados `round_end` caem no fim do round em que foram usados,
+## sem esperar a vez do dono no round seguinte.
+func _expire_stages(owner: BattleUnit) -> void:
+	if owner == null:
+		for unit: BattleUnit in state.units:
+			for i in range(unit.atk_stages.size() - 1, -1, -1):
+				if bool(unit.atk_stages[i].get("round_end", false)):
+					unit.atk_stages.remove_at(i)
+					_append_log("%s: ATK stage ended (%d active)." % [unit.display_name, unit.atk_stages.size()])
+			for i in range(unit.mak_stages.size() - 1, -1, -1):
+				if bool(unit.mak_stages[i].get("round_end", false)):
+					unit.mak_stages.remove_at(i)
+			for i in range(unit.def_round_stages.size() - 1, -1, -1):
+				if bool(unit.def_round_stages[i].get("round_end", false)):
+					unit.def_round_stages.remove_at(i)
+					_append_log("%s: DEF stage ended (%d active)." % [unit.display_name, unit.def_round_stages.size()])
+			for i in range(unit.mef_stages.size() - 1, -1, -1):
+				if bool(unit.mef_stages[i].get("round_end", false)):
+					unit.mef_stages.remove_at(i)
+					_append_log("%s: MEF stage ended (%d active)." % [unit.display_name, unit.mef_stages.size()])
+			for i in range(unit.agi_buffs.size() - 1, -1, -1):
+				if bool(unit.agi_buffs[i].get("round_end", false)):
+					unit.agi_buffs.remove_at(i)
+			for i in range(unit.sp_buffs.size() - 1, -1, -1):
+				if bool(unit.sp_buffs[i].get("round_end", false)):
+					unit.add_sp(-int(unit.sp_buffs[i].get("amount", 0)))
+					unit.sp_buffs.remove_at(i)
+	super._expire_stages(owner)
+
+
 func _execute_command(unit: BattleUnit, command: String, reacting: bool = false, chain: bool = false, skill: Dictionary = {}, planned: BattleUnit = null) -> bool:
 	if command == "FLEE":
 		if duel or _has_warden() or not unit.is_fallen:
@@ -1218,11 +1453,17 @@ func _execute_command(unit: BattleUnit, command: String, reacting: bool = false,
 		return false
 	phase_text = "SELECT ITEM TARGET"
 	var kind := String(item_def.kind)
+	var target := String(item_def.get("target", "ally"))
 	# D-072: BLAST STONE mira um inimigo; os outros itens miram um aliado.
-	var side := "enemy" if kind == "damage" else "player"
-	var recipient: BattleUnit = await _planned_or_new_target(skill.get("recipient") if queued else null, side)
-	if recipient == null:
-		return false
+	var side := "enemy" if (target == "enemy" or kind == "damage") else "player"
+	var recipient: BattleUnit = null
+	if target != "all_enemies":
+		recipient = await _planned_or_new_target(skill.get("recipient") if queued else null, side)
+		if recipient == null:
+			return false
+	# D-241: os consumíveis novos têm resolvedores próprios; os cinco antigos seguem abaixo.
+	if not kind in ["hp", "en", "full", "damage"]:
+		return await _execute_item_effect(unit, chosen_id, item_def, recipient, reacting)
 	# Não gasta item nem ato num alvo já cheio: o Macca do vendedor vale.
 	var wasted := false
 	var en_full := recipient.current_pp >= PrayerBook.MAX_PP if recipient.prays \
@@ -1429,10 +1670,14 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 	for sk in unit.skills:
 		owned.append(sk)
 	var hp_share := float(unit.current_hp) / float(maxi(1, unit.stats.max_hp))
-	var options := SurvivalAbsorb.roll_options(run_rng, demon, owned, hp_share, absorb_context())
-	var pick: int = await _wait_absorb_choice(options, "", owned)
-	pick = clampi(pick, 0, options.size() - 1)
-	var chosen: Dictionary = options[pick]
+	var absorb_ctx := absorb_context()
+	var options := SurvivalAbsorb.roll_options(run_rng, demon, owned, hp_share, absorb_ctx)
+	# D-241 Heart Scarab: o reroll usa o mesmo RNG e o mesmo contexto da oferta original.
+	var reroll := func() -> Array:
+		return SurvivalAbsorb.roll_options(run_rng, demon, owned, hp_share, absorb_ctx)
+	var pick: int = await _wait_absorb_choice(options, "", owned, reroll)
+	pick = clampi(pick, 0, maxi(0, _absorb_final.size() - 1))
+	var chosen: Dictionary = _absorb_final[pick]
 	var base_before := unit.sp_base()
 	var fallen_sp_before := _fallen.stats.sp_value()
 	var hp_before := unit.stats.max_hp
@@ -1480,11 +1725,21 @@ func _perform_absorption(unit: BattleUnit, defender: BattleUnit) -> void:
 # ------------------------------------------------- Absorption reward panel
 
 var _reward_title := ""
+var _absorb_reroll: Callable = Callable()
+var _absorb_owned: Array = []
+var _absorb_note := ""
+## D-241: opções efetivamente exibidas no momento da escolha (o Heart Scarab pode substituí-las).
+var _absorb_final: Array[Dictionary] = []
 
 
-func _wait_absorb_choice(options: Array[Dictionary], title: String = "", owned: Array = []) -> int:
+func _wait_absorb_choice(options: Array[Dictionary], title: String = "", owned: Array = [],
+		reroll: Callable = Callable()) -> int:
 	_reward_title = title
 	absorb_options = options.duplicate(true)
+	_absorb_final.clear()
+	_absorb_owned = owned
+	_absorb_reroll = reroll
+	_absorb_note = ""
 	for o in absorb_options:
 		o["detail"] = SurvivalAbsorb.option_detail(o, owned)
 	absorb_index = 0
@@ -1496,7 +1751,10 @@ func _wait_absorb_choice(options: Array[Dictionary], title: String = "", owned: 
 		await absorb_chosen
 		_hide_absorb_overlay()
 	var chosen := absorb_index
+	_absorb_final.assign(absorb_options)
 	absorb_options.clear()
+	_absorb_reroll = Callable()
+	_absorb_owned = []
 	return chosen
 
 
@@ -1515,6 +1773,37 @@ func submit_absorb_choice(index: int) -> void:
 	absorb_chosen.emit()
 
 
+## D-241 Heart Scarab: troca a oferta atual por um novo sorteio do mesmo RNG. Consome o
+## scarab só quando a troca realmente acontece; a oferta antiga é descartada.
+func reroll_absorb_choice() -> bool:
+	if hud == null or hud.mode != "absorb_choice" or not _absorb_reroll.is_valid():
+		return false
+	var left := int(SurvivalState.data().get("heart_scarab", 0))
+	if left <= 0:
+		_absorb_note = "NO HEART SCARAB — the offer is unchanged."
+		if _absorb_panel != null:
+			_absorb_panel.queue_redraw()
+		return false
+	var fresh: Variant = _absorb_reroll.call()
+	if not (fresh is Array) or (fresh as Array).is_empty():
+		_absorb_note = "THE NEW OFFER IS EMPTY — the old one stays."
+		if _absorb_panel != null:
+			_absorb_panel.queue_redraw()
+		return false
+	if not SurvivalState.consume_item("heart_scarab"):
+		_absorb_note = "NO HEART SCARAB — the offer is unchanged."
+		return false
+	absorb_options.clear()
+	absorb_options.assign(fresh)
+	for o in absorb_options:
+		o["detail"] = SurvivalAbsorb.option_detail(o, _absorb_owned)
+	absorb_index = 0
+	_absorb_note = "HEART SCARAB spent: new offer (%d left)." % (left - 1)
+	if _absorb_panel != null:
+		_absorb_panel.queue_redraw()
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	if hud == null or not is_instance_valid(hud) or hud.mode != "absorb_choice" or not (event is InputEventKey):
 		return
@@ -1526,6 +1815,11 @@ func _input(event: InputEvent) -> void:
 			move_absorb_cursor(-1)
 		KEY_RIGHT, KEY_DOWN:
 			move_absorb_cursor(1)
+		KEY_R:
+			if _absorb_reroll.is_valid():
+				reroll_absorb_choice()
+			else:
+				return
 		KEY_Z, KEY_ENTER, KEY_KP_ENTER:
 			submit_absorb_choice(absorb_index)
 		KEY_X, KEY_ESCAPE:
@@ -1618,8 +1912,14 @@ func _draw_absorb_overlay() -> void:
 	if detail != "":
 		_absorb_panel.draw_multiline_string(hud.ui_font, Vector2(bounds.position.x + 16.0, bounds.position.y + 124.0),
 				detail, HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 32.0, 13, 3, Color.WHITE)
-	_draw_centered(_absorb_panel, bold, "Z / Enter: choose    Left / Right: select",
+	var hint := "Z / Enter: choose    Left / Right: select"
+	if _absorb_reroll.is_valid():
+		hint += "    R: reroll (HEART SCARAB x%d)" % int(SurvivalState.data().get("heart_scarab", 0))
+	_draw_centered(_absorb_panel, bold, hint,
 			bounds.get_center().x, bounds.end.y - 12.0, 10, Color("f7f3ed"))
+	if _absorb_note != "":
+		_draw_centered(_absorb_panel, bold, _absorb_note,
+				bounds.get_center().x, bounds.end.y - 26.0, 10, Color("f5e08e"))
 
 
 # ------------------------------------------------- 3 Continues (no stat loss)
@@ -2848,7 +3148,13 @@ func _offer_flow() -> void:
 	var s := SurvivalState.data()
 	var number := int(s.get("battles", 0))
 	var seed := int(s.get("seed", 1))
-	var chance := SurvivalFortune.offer_chance(int(s.get("stratum", 1)), SurvivalFortune.moon_now(s))
+	var moon := SurvivalFortune.moon_now(s)
+	var chance := SurvivalFortune.offer_chance(int(s.get("stratum", 1)), moon)
+	# D-241 Pomegranate Offering: +20 p.p. na próxima vitória elegível; lua cheia não gasta.
+	if bool(s.get("pomegranate_armed", false)) and moon != SurvivalFortune.MOON_FULL:
+		chance = SurvivalData.pomegranate_offer_chance(chance, moon)
+		SurvivalState.patch({"pomegranate_armed": false})
+		_append_log("POMEGRANATE OFFERING: ally offer chance +20 percentage points (now %d%%)." % int(round(chance * 100.0)))
 	if not SurvivalAllies.offer_rolls(seed, number, chance):
 		return
 	var pool := offer_pool()

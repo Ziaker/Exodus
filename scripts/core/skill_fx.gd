@@ -158,6 +158,36 @@ static func tick(unit: BattleUnit) -> Dictionary:
 	return result
 
 
+## D-241 Natron Salt: existe algum buff positivo dissipável para remover?
+static func has_dispellable_positive(unit: BattleUnit) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	for id in [&"sturdy", &"taunt", &"zohar", &"mekhat"]:
+		if unit.has_status(id):
+			return true
+	return not unit.atk_stages.is_empty() or not unit.mak_stages.is_empty() \
+			or not unit.def_stages.is_empty() or not unit.def_round_stages.is_empty() \
+			or not unit.mef_stages.is_empty() or not unit.agi_buffs.is_empty() \
+			or not unit.sp_buffs.is_empty() or unit.next_attack_high_speed \
+			or unit.gevurah_bonus > 0.0 or unit.regen_rounds > 0 \
+			or not unit.mends.is_empty() or not unit.haganah.is_empty()
+
+
+## D-241 Broken Ankh: existe alguma condição negativa dissipável para limpar?
+static func has_dissipable_negative(unit: BattleUnit) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	if not unit.burns.is_empty() or not unit.bleeds.is_empty() or unit.venom_stacks > 0 \
+			or not unit.venom_clouds.is_empty():
+		return true
+	for id in NEGATIVE_STATUSES:
+		if unit.has_status(id):
+			return true
+	return unit.paralyzed_acts > 0 or unit.trapped_actions > 0 \
+			or unit.weaken_mef_penalty > 0 or unit.weaken_mak_penalty > 0 \
+			or unit.seshen_magi_penalty > 0 or unit.sun_mark_hits > 0
+
+
 ## D-139 STURDY: blocks a debilitating effect when no Haganah/Aegis Iris shield already absorbed it,
 ## consuming STURDY (and Stone Body's +15 DEF) in the process. Priority: AEGIS IRIS / Haganah first,
 ## preserving STURDY; if not shielded, STURDY absorbs the debuff and breaks.
@@ -238,6 +268,7 @@ static func cleanse_all(unit: BattleUnit) -> int:
 	if unit.venom_stacks > 0:
 		removed += 1
 		unit.venom_stacks = 0  # D-141: VENO sai com limpeza
+		unit.venom_grace = false
 	if not unit.venom_clouds.is_empty():
 		removed += unit.venom_clouds.size()
 		unit.venom_clouds.clear()  # D-142 Metut iguep: Tahorah/cleanse remove as nuvens ativas

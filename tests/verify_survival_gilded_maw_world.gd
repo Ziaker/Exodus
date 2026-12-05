@@ -206,12 +206,12 @@ func _run() -> void:
 		var visual: Node3D = world._gilded_visual
 		var eye: float = world.EYE_HEIGHT
 		check(visual.find_child("GoldSkyModel", true, false) == null,
-			"D-242 does not mount the old wavy sky dome")
+			"D-247 does not mount the old wavy sky dome")
 		var environments := visual.find_children("*", "WorldEnvironment", false, false)
 		var horizon_background := environments[0] as WorldEnvironment if environments.size() == 1 else null
 		check(horizon_background != null and horizon_background.environment.background_mode == Environment.BG_COLOR
 				and horizon_background.environment.background_color.is_equal_approx(Color("191613")),
-			"D-242 reveals the existing background shown in option B")
+			"D-247 reveals the existing background shown in option B")
 		_verify_cave(visual, world)
 		_verify_cathedral_walls(visual)
 		check(not _wall_occludes(visual, Vector3(35, eye, 100), Vector3(42, eye, 100)),

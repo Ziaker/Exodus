@@ -1,5 +1,5 @@
 extends SceneTree
-## Grava VÍDEO da aba FUNDO PSICODÉLICO das configurações, usando eventos de mouse/teclado reais (D-241).
+## Grava VÍDEO da aba FUNDO PSICODÉLICO das configurações, usando eventos de mouse/teclado reais (D-246).
 ## Uso: Godot --path . --resolution 816x624 --fixed-fps 30 --write-movie <arquivo.avi> --script res://tools/record_settings_fx.gd
 ## Saves isolados: apontar APPDATA para captures/ antes de rodar.
 

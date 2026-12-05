@@ -65,6 +65,8 @@ var waystone_open := false
 var waystone_index := 0
 var waystone_feedback := ""
 var active_waystone: Dictionary = {}
+## D-241: true enquanto o menu aberto é o destino do Waystone Scarab (consome só ao viajar).
+var waystone_scarab := false
 var map_open := false
 var map_pan := Vector2i.ZERO
 var map_cell_px := 10
@@ -2417,7 +2419,7 @@ func shop_rows() -> Array[Dictionary]:
 	var s := SurvivalState.data()
 	var rows: Array[Dictionary] = []
 	var rerolls := shop_rerolls()
-	for id in SurvivalData.shop_stock(int(s.get("seed", 1)) + rerolls * 7_919, SurvivalState.stratum()):
+	for id in SurvivalData.shop_stock(int(s.get("seed", 1)) + shop_reroll_index() * 7_919, SurvivalState.stratum()):
 		var item := SurvivalData.shop_item(id)
 		rows.append({"kind": "item", "id": id, "price": SurvivalState.item_price(id),
 			"label": String(item.name), "info": String(item.info), "owned": int(s.get(id, 0))})
@@ -2434,6 +2436,11 @@ func shop_rows() -> Array[Dictionary]:
 	# D-143 (13.3): troca paga das ofertas.
 	rows.append({"kind": "reroll", "id": "reroll", "price": SurvivalFortune.reroll_price(SurvivalState.stratum(), rerolls),
 		"label": "REROLL OFFERS", "info": "New stock and relics. The price doubles each time in this stratum.", "owned": 0})
+	# D-241 Merchant's Weight: um reroll grátis, sem tocar no contador pago.
+	if int(s.get("merchants_weight", 0)) > 0:
+		rows.append({"kind": "free_reroll", "id": "merchants_weight", "price": 0,
+			"label": "FREE REROLL (MERCHANT'S WEIGHT x%d)" % int(s.get("merchants_weight", 0)),
+			"info": "New stock and relics. Free; the paid reroll counter and price do not change.", "owned": int(s.get("merchants_weight", 0))})
 	return rows
 
 
@@ -2441,17 +2448,27 @@ func shop_rerolls() -> int:
 	return int((SurvivalState.data().get("shop_rerolls", {}) as Dictionary).get(str(SurvivalState.stratum()), 0))
 
 
+## D-241: rerolls grátis por estrato, separados do contador pago (preço).
+func shop_free_rerolls() -> int:
+	return int((SurvivalState.data().get("shop_free_rerolls", {}) as Dictionary).get(str(SurvivalState.stratum()), 0))
+
+
+## Índice de estoque: pagos + grátis. Sem reroll grátis (saves antigos) é o mesmo de antes.
+func shop_reroll_index() -> int:
+	return shop_rerolls() + shop_free_rerolls()
+
+
 ## Relíquia à venda no estrato (semente + estrato; evita repetir relíquias já obtidas).
 func shop_relic(slot: int = 0) -> String:
 	var s := SurvivalState.data()
 	# D-143: as 2 relíquias da prateleira são sorteadas uma vez por "estrato:rerolls" e guardadas;
 	# antes, comprar a primeira mudava o sorteio e trocava a segunda na frente do jogador.
-	var key := "%d:%d" % [SurvivalState.stratum(), shop_rerolls()]
+	var key := "%d:%d" % [SurvivalState.stratum(), shop_reroll_index()]
 	var offers: Dictionary = s.get("shop_offers", {})
 	var pick: Array = offers.get(key, [])
 	if not offers.has(key):
 		var rng := RandomNumberGenerator.new()
-		rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271 + shop_rerolls() * 104_729) % 2147483647
+		rng.seed = (absi(int(s.get("seed", 1))) + SurvivalState.stratum() * 48_271 + shop_reroll_index() * 104_729) % 2147483647
 		pick = SurvivalRelics.roll(rng, s.get("relics", []), meta().get("unlocked", []), 2)
 		var saved := offers.duplicate()
 		saved[key] = pick
@@ -2492,6 +2509,23 @@ func confirm_shop() -> bool:
 		return false
 	var row: Dictionary = rows[clampi(shop_index, 0, rows.size() - 1)]
 	var ok := false
+	if String(row.kind) == "free_reroll":
+		var sf := SurvivalState.data()
+		var weight := int(sf.get("merchants_weight", 0))
+		if weight <= 0:
+			shop_feedback = "No MERCHANT'S WEIGHT in the bag."
+		else:
+			var free: Dictionary = (sf.get("shop_free_rerolls", {}) as Dictionary).duplicate()
+			free[str(SurvivalState.stratum())] = shop_free_rerolls() + 1
+			var sold_free: Array = (sf.get("market_relic_sold", []) as Array).duplicate()
+			sold_free.erase(SurvivalState.stratum())
+			# Atômico: gasta o item, gira o estoque e NÃO toca em shop_rerolls (preço/contador pago).
+			SurvivalState.patch({"merchants_weight": weight - 1, "shop_free_rerolls": free,
+				"shop_relic_sold": false, "market_relic_sold": sold_free})
+			shop_feedback = "The weight tips the shelves: free reroll (paid rerolls unchanged)."
+			ok = true
+		_redraw()
+		return ok
 	if String(row.kind) == "reroll":
 		var s0 := SurvivalState.data()
 		if int(s0.get("macca", 0)) < int(row.price):
@@ -2584,7 +2618,7 @@ func event_options() -> Array[Dictionary]:
 			# Uma dívida por vez: um segundo pagamento apagaria o peregrino que ainda vai voltar.
 			if not (st.get("pilgrim", {}) as Dictionary).is_empty():
 				return [{"id": "leave", "label": "LEAVE (ANOTHER PILGRIM OWES YOU)"}]
-			for item_id in SurvivalState.ITEM_KEYS:
+			for item_id in SurvivalAllies.ITEM_REQUESTS:
 				if int(st.get(item_id, 0)) > 0 and gifts.size() < 3:
 					gifts.append({"id": "give:" + item_id, "label": "GIVE %s" % String(SurvivalData.shop_item(item_id).get("name", item_id.to_upper()))})
 			gifts.append({"id": "leave", "label": "LEAVE"})
@@ -3410,6 +3444,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						move_menu(1)
 				KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: confirm_menu()
+				KEY_R:
+					if map_duat.active() and map_duat.view == "reward":
+						map_duat.reroll()
 				KEY_TAB:
 					if menu_tab == 2 and codex_mode == "spells":
 						cycle_spell_origin(1)
@@ -4157,12 +4194,18 @@ func _begin_battle(enemy: Dictionary) -> void:
 	# Salva TODOS os inimigos antes de super._begin_battle apagar a instância localmente:
 	# assim FLEE conserva o inimigo no mapa (com stun), e a vitória o remove via cleared_instances.
 	var full_list := enemies.serialise()
-	SurvivalState.patch({
+	var battle_patch := {
 		"encounter_id": SurvivalData.species_of(id),
 		"encounter_instance": id,
 		"encounter_trap": String(enemy.get("trap_id", "")),
 		"encounter_ghoul": ghoul_id,
-	})
+	}
+	# D-241 Tyet Knot: arma a aplicação na abertura desta batalha e desarma o mapa no mesmo
+	# patch; recarregar o save antes da luta não repete o efeito.
+	if bool(SurvivalState.data().get("tyet_armed", false)):
+		battle_patch["tyet_armed"] = false
+		battle_patch["tyet_battle"] = true
+	SurvivalState.patch(battle_patch)
 	super._begin_battle(enemy)
 	SurvivalState.patch({"enemies": full_list})
 
@@ -4695,6 +4738,10 @@ func menu_rows() -> Array[Dictionary]:
 	var s := SurvivalState.data()
 	for id in ["bead", "medicine", "chakra", "soma"]:
 		rows.append({"type": "item", "id": id, "name": String(SurvivalData.shop_item(id).name), "count": int(s.get(id, 0))})
+	# D-241: os consumíveis de exploração/preparação só aparecem quando há algum na bolsa.
+	for id in SurvivalData.MAP_BAG_ITEMS:
+		if int(s.get(id, 0)) > 0:
+			rows.append({"type": "item", "id": id, "name": String(SurvivalData.shop_item(id).name), "count": int(s.get(id, 0))})
 	# D-201: os papiros de reza na bolsa.
 	var scrolls: Array = s.get("papyri", [])
 	var listed := {}
@@ -4864,18 +4911,28 @@ func confirm_menu() -> void:
 			menu_sub = "choice"
 			menu_sub_index = 0
 		menu_feedback = _menu_hint()
+	elif String(row.id).begins_with("papyrus:"):
+		var learner := _first_learner(String(row.id).get_slice(":", 1))
+		if learner < 0:
+			menu_feedback = "No human in the group can learn it."
+			_redraw()
+			return
+		menu_target = learner
+		menu_feedback = "Use %s on whom? Up/Down: select   Z: use   X: back" % String(row.name)
 	elif int(row.count) <= 0:
 		menu_feedback = "No %s in the bag." % String(row.name)
-	else:
-		if String(row.id).begins_with("papyrus:"):
-			var learner := _first_learner(String(row.id).get_slice(":", 1))
-			if learner < 0:
-				menu_feedback = "No human in the group can learn it."
-				_redraw()
-				return
-			menu_target = learner
+	elif SurvivalData.item_target(String(row.id)) == "none":
+		# D-241: itens de exploração/preparação resolvem sem alvo de aliado.
+		var def := SurvivalData.shop_item(String(row.id))
+		if String(def.get("kind", "")) == "waystone":
+			open_waystone_scarab()
 		else:
-			menu_target = maxi(0, neediest_unit(String(SurvivalData.shop_item(String(row.id)).get("kind", ""))))
+			menu_feedback = use_item_on_map(String(row.id), "")
+			_sync_party_from_state()
+			_redraw()
+		return
+	else:
+		menu_target = maxi(0, neediest_unit(String(SurvivalData.shop_item(String(row.id)).get("kind", ""))))
 		menu_feedback = "Use %s on whom? Up/Down: select   Z: use   X: back" % String(row.name)
 	_redraw()
 
@@ -4887,6 +4944,24 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 	var def := SurvivalData.shop_item(item_id)
 	var s := SurvivalState.data()
 	var kind := String(def.get("kind", ""))
+	# D-241: itens de exploração/preparação resolvem por si, sem alvo de aliado.
+	match kind:
+		"blood_scarab":
+			return _use_blood_scarab()
+		"lunar":
+			return _use_lunar_shard()
+		"pomegranate":
+			return _use_pomegranate()
+		"tyet":
+			return _use_tyet()
+		"debtor_seal":
+			return _use_debtor_seal()
+		"waystone":
+			return "Choose an activated Waystone destination."
+		"merchants_weight":
+			return "Use MERCHANT'S WEIGHT at the shop."
+		"heart_scarab":
+			return "Use HEART SCARAB when a reward is offered."
 	var amount := int(def.get("amount", 0))
 	if kind in ["hp", "en"] and SurvivalRelics.party_has(s, "item_boost"):
 		amount = int(round(float(amount) * 1.5))
@@ -4938,6 +5013,75 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 	if not changes.is_empty():
 		SurvivalState.patch(changes)
 	return "%s used on %s." % [String(def.get("name", "?")), name]
+
+
+## D-241 Blood Scarab: atordoa inimigos comuns no raio por passos do jogador, sem tocar no
+## guardião/ghoul nem no relógio de surgimento. Sem alvo no raio, o item não é gasto.
+func _use_blood_scarab() -> String:
+	var def := SurvivalData.shop_item("blood_scarab")
+	if enemies == null:
+		return "There are no enemies on this map."
+	var radius := int(def.get("amount", 3))
+	var steps := int(def.get("steps", 8))
+	var ids := SurvivalData.blood_scarab_targets(enemies.entries, cell, radius)
+	if ids.is_empty():
+		return "No common enemy within %d cells; %s kept." % [radius, String(def.name)]
+	if not SurvivalState.consume_item("blood_scarab"):
+		return "No %s in the bag." % String(def.name)
+	var affected := 0
+	for entry in enemies.entries:
+		if ids.has(String(entry.get("id", ""))):
+			entry["stun"] = maxi(int(entry.get("stun", 0)), steps)
+			affected += 1
+	_save_state()
+	return "%s: %d common enemy(ies) stunned for %d player steps." % [String(def.name), affected, steps]
+
+
+## D-241 Lunar Shard: pula para o começo da próxima fase sem mexer no relógio de surgimento.
+func _use_lunar_shard() -> String:
+	if not SurvivalState.consume_item("lunar_shard"):
+		return "No LUNAR SHARD in the bag."
+	_moon_steps = SurvivalData.next_moon_steps(_moon_steps)
+	SurvivalState.patch({"moon_steps": _moon_steps})
+	var moon := SurvivalFortune.moon_index(_moon_steps)
+	if moon in [SurvivalFortune.MOON_FULL, SurvivalFortune.MOON_NEW]:
+		show_notice("%s MOON: %s" % ["FULL" if moon == SurvivalFortune.MOON_FULL else "NEW",
+			"demons grow stronger and bolder" if moon == SurvivalFortune.MOON_FULL else "demons grow weaker and calmer"], [], "risk")
+	_redraw()
+	return "LUNAR SHARD: the moon turns to %s." % SurvivalFortune.moon_name(moon)
+
+
+## D-241 Pomegranate Offering: arma +20 p.p. na próxima vitória elegível (nunca na lua cheia).
+func _use_pomegranate() -> String:
+	var s := SurvivalState.data()
+	if bool(s.get("pomegranate_armed", false)):
+		return "POMEGRANATE OFFERING is already prepared."
+	if not SurvivalState.consume_item("pomegranate_offering"):
+		return "No POMEGRANATE OFFERING in the bag."
+	SurvivalState.patch({"pomegranate_armed": true})
+	return "POMEGRANATE OFFERING prepared: +20 percentage points on the next eligible victory (a FULL MOON does not consume it)."
+
+
+## D-241 Tyet Knot: consome antes do combate e arma o STURDY da primeira rodada.
+func _use_tyet() -> String:
+	var s := SurvivalState.data()
+	if bool(s.get("tyet_armed", false)) or bool(s.get("tyet_battle", false)):
+		return "TYET KNOT is already prepared for the next battle."
+	if not SurvivalState.consume_item("tyet_knot"):
+		return "No TYET KNOT in the bag."
+	SurvivalState.patch({"tyet_armed": true})
+	return "TYET KNOT tied: the party will open the next battle with STURDY (no ACT is spent in battle)."
+
+
+## D-241 Debtor's Seal: armar não consome; o selo só sai quando impede um roubo de verdade.
+func _use_debtor_seal() -> String:
+	var s := SurvivalState.data()
+	if bool(s.get("debtor_seal_armed", false)):
+		return "DEBTOR'S SEAL is already armed."
+	if int(s.get("debtors_seal", 0)) <= 0:
+		return "No DEBTOR'S SEAL in the bag."
+	SurvivalState.patch({"debtor_seal_armed": true})
+	return "DEBTOR'S SEAL armed: the next enemy theft of Macca will be blocked (the seal is consumed then)."
 
 
 ## AI: passa para o próximo perfil do aliado selecionado. INSPECT: abre a lista do que cada skill faz.
@@ -6050,9 +6194,29 @@ func waystone_options() -> Array[Dictionary]:
 
 func close_waystone() -> void:
 	waystone_open = false
+	waystone_scarab = false
 	active_waystone = {}
 	_up_needs_release = true
 	refresh_front_picture()
+	_redraw()
+
+
+## D-241: abre o destino do Waystone Scarab numa posição válida do mapa, sem ativar nada novo.
+func open_waystone_scarab() -> void:
+	if encounter_pending or busy:
+		menu_feedback = "Not during a battle."
+		_redraw()
+		return
+	if int(SurvivalState.data().get("waystone_scarab", 0)) <= 0:
+		menu_feedback = "No WAYSTONE SCARAB in the bag."
+		_redraw()
+		return
+	waystone_scarab = true
+	active_waystone = {"id": "", "label": "WAYSTONE SCARAB", "sanctuary": false}
+	waystone_open = true
+	waystone_index = 0
+	waystone_feedback = "Choose an activated Waystone of this stratum, the sanctuary or LEAVE."
+	_up_needs_release = true
 	_redraw()
 
 
@@ -6065,6 +6229,11 @@ func confirm_waystone() -> String:
 	if id == "leave":
 		close_waystone()
 		return id
+	# D-241: o scarab só é consumido quando um destino válido é confirmado.
+	if waystone_scarab and not SurvivalState.consume_item("waystone_scarab"):
+		waystone_feedback = "No WAYSTONE SCARAB in the bag."
+		close_waystone()
+		return ""
 	var dest: Vector2i = opt.cell
 	close_waystone()
 	# D-183: o clarão ciano cobre a tela no instante da troca e se desfaz ondulando.

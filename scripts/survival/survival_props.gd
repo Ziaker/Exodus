@@ -14,6 +14,10 @@ const NECROPOLE_RARE_CHESTS := 3
 const MAZE_CHESTS := 11
 const MAZE_RARE_CHESTS := 2
 const CHEST_MAX_DEGREE := 2
+## D-241 (fonte provisória autorizada pelo criador em 2026-12-05): chance de um consumível
+## novo como drop EXTRA do baú. Os valores são provisórios; o loot/macca antigos não mudam.
+const D241_CHEST_CHANCE_NORMAL := 0.20
+const D241_CHEST_CHANCE_RARE := 0.35
 
 const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 
@@ -397,6 +401,14 @@ static func roll_chest_loot(seed: int, stratum: int, chest: Dictionary,
 			macca = (12 + rng.randi_range(0, 12)) * stratum
 			var pick2: String = ["bead", "chakra", "blast"][rng.randi_range(0, 2)]
 			items[pick2] = 1
+
+	# D-241: drop extra de um consumível novo, provisório. A rolagem vem DEPOIS do loot
+	# antigo, então macca, itens antigos e relíquia continuam idênticos para a mesma semente.
+	var d241_chance := D241_CHEST_CHANCE_RARE if tier == "rare" else D241_CHEST_CHANCE_NORMAL
+	if rng.randf() < d241_chance and not SurvivalData.NEW_ITEM_IDS.is_empty():
+		var new_pick: String = String(SurvivalData.NEW_ITEM_IDS[
+			rng.randi_range(0, SurvivalData.NEW_ITEM_IDS.size() - 1)])
+		items[new_pick] = int(items.get(new_pick, 0)) + 1
 
 	if macca > 0:
 		parts.append("+%dM" % macca)

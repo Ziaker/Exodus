@@ -1,5 +1,5 @@
 extends SceneTree
-## Grava VÍDEO do fundo psicodélico (protótipo) na luta real do Survival (D-241: visual animado = vídeo).
+## Grava VÍDEO do fundo psicodélico (protótipo) na luta real do Survival (D-246: visual animado = vídeo).
 ## Uso: Godot --path . --resolution 816x624 --fixed-fps 30 --write-movie <arquivo.avi> --script res://tools/record_stage_psy.gd -- <estrato 1|2> <modo -1..8> <segundos> [intensidade]
 ## modo -1 = sem efeito (referência). Saves isolados em captures/ (APPDATA apontando para lá).
 

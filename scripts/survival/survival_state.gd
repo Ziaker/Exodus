@@ -23,7 +23,11 @@ const STRATUM_STATE_KEYS := ["cell", "facing", "visited", "seen", "map_seen", "e
 const MIN_SAVE_VERSION := 3
 ## D-205: o personagem principal, quando tratado como um membro (DUAT do Anpu).
 const HERO_UID := "hero"
-const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast"]
+const ITEM_KEYS := ["bead", "chakra", "medicine", "soma", "blast",
+	"desert_dates", "barley_cake", "djed_amulet", "myrrh_oil", "black_kohl", "bitumen_jar",
+	"natron_salt", "broken_sistrum", "pitch_vessel", "scorpion_seal", "flint_shard",
+	"waystone_scarab", "blood_scarab", "lunar_shard", "pomegranate_offering", "heart_scarab",
+	"merchants_weight", "debtors_seal", "tyet_knot", "broken_ankh"]
 
 
 static func _zero_gains() -> Dictionary:
@@ -86,6 +90,35 @@ static func _default_state(who: String = "fallen") -> Dictionary:
 		"medicine": 0,
 		"soma": 0,
 		"blast": 0,
+		# D-241: os 20 consumíveis entram na mesma bolsa (nunca em um inventário paralelo).
+		# Saves antigos não têm estas chaves; `read_slot` preenche com 0 sem descartar a run.
+		"desert_dates": 0,
+		"barley_cake": 0,
+		"djed_amulet": 0,
+		"myrrh_oil": 0,
+		"black_kohl": 0,
+		"bitumen_jar": 0,
+		"natron_salt": 0,
+		"broken_sistrum": 0,
+		"pitch_vessel": 0,
+		"scorpion_seal": 0,
+		"flint_shard": 0,
+		"waystone_scarab": 0,
+		"blood_scarab": 0,
+		"lunar_shard": 0,
+		"pomegranate_offering": 0,
+		"heart_scarab": 0,
+		"merchants_weight": 0,
+		"debtors_seal": 0,
+		"tyet_knot": 0,
+		"broken_ankh": 0,
+		# D-241: efeitos armados persistem no save e são consumidos no gatilho correto.
+		"pomegranate_armed": false,
+		"debtor_seal_armed": false,
+		"tyet_armed": false,
+		"tyet_battle": false,
+		# Merchant's Weight: rerolls grátis por estrato, separados dos pagos (preço/contador).
+		"shop_free_rerolls": {},
 		"continues": SurvivalData.MAX_CONTINUES,
 		"defeated": [],
 		## Instâncias derrotadas no estrato atual (desacoplado de species_id para múltiplas patrulhas).
@@ -345,6 +378,16 @@ static func _valid_state(s: Dictionary) -> bool:
 		return false
 	if s.has("ai_no_kill") and not (s.get("ai_no_kill") is bool):
 		return false
+	# D-241: efeitos armados e rerolls grátis da loja.
+	for flag in ["pomegranate_armed", "debtor_seal_armed", "tyet_armed", "tyet_battle"]:
+		if s.has(flag) and not (s.get(flag) is bool):
+			return false
+	if not (s.get("shop_free_rerolls") is Dictionary):
+		return false
+	for k in (s.get("shop_free_rerolls") as Dictionary).keys():
+		if not (k is String) or not String(k).is_valid_int() \
+				or not _in_range((s.get("shop_free_rerolls") as Dictionary)[k], 0, 60):
+			return false
 	if not (s.get("encounter_instance") is String) or not (s.get("encounter_ghoul") is String):
 		return false
 	if not (s.get("stunned_enemies") is Dictionary):
@@ -1016,18 +1059,20 @@ static func sanctuary_heal() -> bool:
 
 static func item_price(item_id: String) -> int:
 	var item := SurvivalData.shop_item(item_id)
-	if item.is_empty():
-		return 0
+	if item.is_empty() or SurvivalData.item_price_pending(item_id):
+		return -1
 	return SurvivalData.price(int(item.price), stratum(), data())
 
 
 static func buy_item(item_id: String) -> bool:
+	if not ITEM_KEYS.has(item_id):
+		return false
 	var item := SurvivalData.shop_item(item_id)
-	if item.is_empty():
+	if item.is_empty() or SurvivalData.item_price_pending(item_id):
 		return false
 	var s := data()
 	var cost := item_price(item_id)
-	if int(s.get("macca", 0)) < cost or int(s.get(item_id, 0)) >= 99:
+	if cost < 0 or int(s.get("macca", 0)) < cost or int(s.get(item_id, 0)) >= 99:
 		return false
 	s["macca"] = int(s.get("macca", 0)) - cost
 	s[item_id] = int(s.get(item_id, 0)) + 1
@@ -1036,6 +1081,8 @@ static func buy_item(item_id: String) -> bool:
 
 
 static func consume_item(item_id: String) -> bool:
+	if not ITEM_KEYS.has(item_id):
+		return false
 	var s := data()
 	var count := int(s.get(item_id, 0))
 	if count <= 0:
@@ -1051,6 +1098,20 @@ static func total_items() -> int:
 	for key in ITEM_KEYS:
 		total += int(s.get(key, 0))
 	return total
+
+
+## D-241: quantos itens desta bolsa cabem num contexto (batalha, mapa, loja, recompensa).
+static func total_items_in(context: String) -> int:
+	var s := data()
+	var total := 0
+	for key in SurvivalData.items_in_context(context):
+		total += int(s.get(key, 0))
+	return total
+
+
+## D-241: o comando ITEM da batalha só aparece com item executável em combate.
+static func battle_items() -> int:
+	return total_items_in("battle")
 
 
 static func _valid_gilded_theft(ledger: Variant) -> bool:

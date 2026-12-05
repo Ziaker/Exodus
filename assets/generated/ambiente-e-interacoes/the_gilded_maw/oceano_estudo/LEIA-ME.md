@@ -93,7 +93,7 @@ O vídeo `captures/gilded_sea_coins/moedas_fora_do_mar.mp4` mostra seis segundos
 
 ### Fundo da opção B
 
-A D-242 aplica a opção B no Survival, com a cúpula ondulada retirada da Boca Dourada. O [vídeo de doze segundos](../../../../../captures/gilded_current_4939064/mirantes_opcao_b_survival.mp4) alterna o leste e o oeste, mostrando as ondas e as moedas que caem sobre a pedra com o filtro misto. A captura carrega o mapa e o HUD do Survival num perfil de teste. As gravações anteriores desta página ainda mostram a cúpula.
+A D-247 aplica a opção B no Survival, com a cúpula ondulada retirada da Boca Dourada. O [vídeo de doze segundos](../../../../../captures/gilded_current_4939064/mirantes_opcao_b_survival.mp4) alterna o leste e o oeste, mostrando as ondas e as moedas que caem sobre a pedra com o filtro misto. A captura carrega o mapa e o HUD do Survival num perfil de teste. As gravações anteriores desta página ainda mostram a cúpula.
 
 Os testes rodaram no Godot 4.7.2 com a `main` e `origin/main` em `4939064c39a31182cfd988f205bfa89a8db43088`. O teste da cúpula falhou antes da mudança. Na versão com B, a cena mundial registrou **zero falhas, 50 salas com teto e 100 focos dourados**. [Teste antes](../../../../../captures/gilded_current_4939064/ceu_b_antes.log) · [Teste depois](../../../../../captures/gilded_current_4939064/ceu_b_depois.log).
 
@@ -103,7 +103,7 @@ Os testes rodaram no Godot 4.7.2 com a `main` e `origin/main` em `4939064c39a311
 
 As moedas usam faixas de animação individuais, amostradas do controlador existente a 60 Hz. A forma das ondas vem do shader do mar. No Godot 4.7.2, a cena foi reaberta em projeto vazio, com o arquivo nativo e o auditor. Os testes confirmaram a opção B e **sete moedas pousando no parapeito leste e sete no oeste**, com interseção na pedra seca. [Log da reabertura](../../../../../captures/gilded_current_4939064/coast_b_reopen.log).
 
-O vídeo de **20 segundos** anterior à D-242 percorre os corredores cobertos de `III-P3` e `III-P4` até os mirantes `III-L2` e `III-L3`. A gravação usa o filtro do jogo sobre a cena isolada com a cúpula original. [Vídeo da travessia](../../../../../captures/gilded_coast_review/visita_ao_oceano.mp4) · [Quadros da aproximação](../../../../../captures/gilded_coast_review/travessia_mirantes.png).
+O vídeo de **20 segundos** anterior à D-247 percorre os corredores cobertos de `III-P3` e `III-P4` até os mirantes `III-L2` e `III-L3`. A gravação usa o filtro do jogo sobre a cena isolada com a cúpula original. [Vídeo da travessia](../../../../../captures/gilded_coast_review/visita_ao_oceano.mp4) · [Quadros da aproximação](../../../../../captures/gilded_coast_review/travessia_mirantes.png).
 
 Para reproduzir, copie a [planta `Abobadas.scn`](../interacoes_estudo/abobadas_exportadas/Abobadas.scn) para o projeto isolado. Preserve os caminhos dos arquivos do horizonte, do filtro e dos controladores de moedas e fontes. Inclua `tools/gilded_review_fountains.gd`. Abra [pack_gilded_coast_review.gd](../../../../../tools/pack_gilded_coast_review.gd) como `pack.gd`. Copie a cena gerada para um segundo projeto com [audit_gilded_coast_review.gd](../../../../../tools/audit_gilded_coast_review.gd) como `audit.gd`.
 

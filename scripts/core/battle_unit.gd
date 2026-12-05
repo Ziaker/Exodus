@@ -96,6 +96,9 @@ var sturdy_zahav: bool = false
 var skill_cooldowns: Dictionary = {}
 ## D-141 VENO: acúmulos permanentes; cada ação de qualquer lutador causa `venom_stacks` direto no HP.
 var venom_stacks: int = 0
+## D-241 Scorpion Seal: o primeiro compasso global depois de aplicar o VENO não o faz sangrar
+## (o item não causa dano inicial). Depois disso o VENO funciona normalmente.
+var venom_grace: bool = false
 ## D-147 Tzaraat (doença angelical permanente; hoje só a Yoch infectada, desligado até a D-226): imune a novos
 ## acúmulos de VENO e aplica +1 VENO a quem atinge (ver `BattlePlayable.tzaraat_touch`).
 var tzaraat: bool = false
@@ -107,6 +110,7 @@ var tz_cast_seen: int = -1
 func add_venom(amount: int) -> int:
 	if tzaraat or amount <= 0:
 		return 0
+	venom_grace = false
 	venom_stacks += amount
 	return amount
 ## D-142 Seshen / Shesasa / Metut iguep: penalidade de MAK/MEF até o fim do round e nuvens de veneno empilháveis.
