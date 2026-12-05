@@ -1657,6 +1657,7 @@ func _absorb_mark_c(foe: BattleUnit, x: float, y: float, can: bool, chance: int,
 
 ## Remocao de arte do aperto do ABSORB (criador 2026-12-04, variacao 2 "texto" da opcao C): enquanto o Fallen
 ## aperta contra `unit`, a arte dele e gravada com letras hebraicas; a fracao recortada = chance de absorver.
+const CarveFx := preload("res://scripts/battle/absorb_carve.gd")
 const CARVE_GREEN := Color("81e6a8")
 const CARVE_SMOOTH := 0.2
 var _carve_stamps: Dictionary = {}  # id do inimigo -> {stamps, total} (calculado uma vez por arte)
@@ -1682,10 +1683,10 @@ func _carve_textures(unit: BattleUnit, texture: Texture2D, art: Rect2) -> Array:
 	if img == null:
 		return []
 	if not _carve_stamps.has(unit.id):
-		_carve_stamps[unit.id] = AbsorbCarve.build_stamps(img, float(img.get_width()) / maxf(1.0, art.size.x))
+		_carve_stamps[unit.id] = CarveFx.build_stamps(img, float(img.get_width()) / maxf(1.0, art.size.x))
 	var data: Dictionary = _carve_stamps[unit.id]
 	if not _carve.has(unit.id):
-		var st := AbsorbCarve.make_state(img)
+		var st: Dictionary = CarveFx.make_state(img)
 		_carve[unit.id] = {"state": st, "art_tex": ImageTexture.create_from_image(st.art), "rim_tex": ImageTexture.create_from_image(st.rim)}
 	var entry: Dictionary = _carve[unit.id]
 	var smooth := 0.0
@@ -1696,8 +1697,8 @@ func _carve_textures(unit: BattleUnit, texture: Texture2D, art: Rect2) -> Array:
 	var chance := base + steal
 	if presses > 0 and float(unit.current_sp) - steal <= 0.0:
 		chance = 100.0
-	var n := AbsorbCarve.count_for(data.stamps, int(data.total), clampf(chance / 100.0, 0.0, 1.0))
-	if AbsorbCarve.carve(entry.state, data.stamps, n):
+	var n: int = CarveFx.count_for(data.stamps, int(data.total), clampf(chance / 100.0, 0.0, 1.0))
+	if CarveFx.carve(entry.state, data.stamps, n):
 		(entry.art_tex as ImageTexture).update(entry.state.art)
 		(entry.rim_tex as ImageTexture).update(entry.state.rim)
 	return [entry.art_tex, entry.rim_tex]

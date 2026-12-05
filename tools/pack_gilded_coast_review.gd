@@ -1,5 +1,5 @@
 extends SceneTree
-## Packs the modular vault atlas with the existing Survival sea, sky and coin motions.
+## Packs the modular vault atlas with the existing Survival sea and fountain motions.
 ## Run in the isolated review project, with the visual inputs at their original paths.
 
 const COINS := preload("res://scripts/survival/the_gilded_maw/sea_coin_jumps.gd")
@@ -31,7 +31,8 @@ func _run() -> void:
 	var horizon := _scene(ART + "landmarks/sea_horizon.scn")
 	_adopt(stage, horizon, "Oceano")
 	horizon.position = Vector3(20.0, 0.0, 100.0)
-	_install_current(horizon)
+	var current_shader := _shader("res://scripts/survival/the_gilded_maw/gold_current.gdshader")
+	_install_current(horizon, current_shader)
 	var jumps := _install_coins(stage, horizon, grid)
 	if jumps.size() != 14:
 		_fail("The two lookouts must receive all fourteen authored coin routes.")
@@ -40,6 +41,12 @@ func _run() -> void:
 	_mount_camera(stage, grid)
 	_install_filter(stage)
 	_install_environment(stage)
+	# Let the embedded controller see the untouched source geometry when the saved scene opens.
+	root.remove_child(stage)
+	if not _attach_fountains(stage, current_shader):
+		stage.free()
+		_fail("Could not embed the fountain controller and its source flow.")
+		return
 	var packed := PackedScene.new()
 	var result := packed.pack(stage)
 	stage.free()
@@ -50,7 +57,7 @@ func _run() -> void:
 	if not dependencies.is_empty():
 		_fail("The scene references files outside its package: " + str(dependencies))
 		return
-	print("D03 COAST PACK | 14 individually looping coins, sky, 2 sea surfaces and 4 crests")
+	print("D03 COAST PACK | 14 individually looping coins, 2 sea surfaces and 4 crests")
 	quit()
 
 
@@ -71,8 +78,7 @@ func _adopt(parent: Node, child: Node, title: String, owner_node: Node = null) -
 		node.owner = stage
 
 
-func _install_current(horizon: Node3D) -> void:
-	var shader := _shader("res://scripts/survival/the_gilded_maw/gold_current.gdshader")
+func _install_current(horizon: Node3D, shader: Shader) -> void:
 	var gold := _current(shader, horizon.position.x, Color("a96321"), false)
 	var copper := _current(shader, horizon.position.x, Color("9e5023"), false)
 	var breaker := _current(shader, horizon.position.x, Color("bd802c"), true)
@@ -94,6 +100,27 @@ func _current(shader: Shader, shore_x: float, tint: Color, breaker: bool) -> Sha
 	material.set_shader_parameter("gold", tint)
 	material.set_shader_parameter("breaker", breaker)
 	return material
+
+
+func _attach_fountains(stage: Node3D, shader: Shader) -> bool:
+	var adapter := _embedded_script("res://tools/gilded_review_fountains.gd")
+	var flow := _embedded_script("res://scripts/survival/the_gilded_maw/fountain_flow.gd")
+	if adapter == null or flow == null:
+		return false
+	var node := Node.new()
+	node.set_script(adapter)
+	node.set("flow_program", flow)
+	node.set("flow_shader", shader)
+	_adopt(stage, node, "Fontes")
+	return true
+
+
+func _embedded_script(path: String) -> GDScript:
+	var script := GDScript.new()
+	script.source_code = FileAccess.get_file_as_string(path)
+	if script.source_code.is_empty() or script.reload() != OK:
+		return null
+	return script
 
 
 func _install_coins(stage: Node3D, horizon: Node3D, grid: Dictionary) -> Array[Dictionary]:
@@ -178,14 +205,6 @@ func _mount_camera(stage: Node3D, grid: Dictionary) -> void:
 	rig.position = Vector3(room[0] + 2.0 - offset[2], offset[1], room[1] + offset[0])
 	camera.look_at_from_position(rig.position, rig.position + Vector3.RIGHT)
 	camera.position = Vector3.ZERO
-	var sky := _scene(ART + "blender_models/gold_cloud_vault.scn")
-	sky.scale = Vector3.ONE * 3.0
-	var player := sky.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var clips := player.get_animation_list()
-	if not clips.is_empty():
-		player.get_animation(clips[0]).loop_mode = Animation.LOOP_LINEAR
-		player.autoplay = clips[0]
-	_adopt(rig, sky, "Ceu_Dourado", stage)
 
 
 func _install_filter(stage: Node3D) -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Measures the native models loaded by GildedMawVisual, in its load order.
-## Run from an isolated project containing the 18 .scn files at their original paths.
+## Run from an isolated project containing the native scenes at their original paths.
 
 const ASSETS := "res://assets/generated/survival/the_gilded_maw/"
 
@@ -38,7 +38,6 @@ func _model_paths() -> PackedStringArray:
 	for zone in range(1, 6):
 		for variant in range(3):
 			paths.append(ASSETS + "landmarks/zone_%d_%d.scn" % [zone, variant])
-	paths.append(ASSETS + "blender_models/gold_cloud_vault.scn")
 	paths.append(ASSETS + "landmarks/sea_horizon.scn")
 	paths.append(ASSETS + "landmarks/sea_lookout.scn")
 	return paths

@@ -1,4 +1,3 @@
-class_name AbsorbCarve
 extends RefCounted
 
 ## Efeito do aperto do ABSORB (criador 2026-12-04, variacao "texto" da opcao C): a arte do inimigo vai sendo

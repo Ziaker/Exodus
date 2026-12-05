@@ -108,7 +108,6 @@ def main():
     args = parser.parse_args()
     names = [f"zone_{zone}_{variation}" for zone in range(1, 6) for variation in range(3)]
     models = [ASSETS / "landmarks" / f"{name}.glb" for name in (*names, "sea_horizon", "sea_lookout")]
-    models.append(ASSETS / "blender_models/gold_cloud_vault.glb")
     catalog = [review(path) for path in models]
     if args.native_report:
         natives = json.loads(args.native_report.read_text(encoding="utf-8"))["native_models"]

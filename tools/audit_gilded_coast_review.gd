@@ -47,14 +47,16 @@ func _run() -> void:
 
 
 func _verify_anatomy(stage: Node3D) -> Dictionary:
-	var sky := stage.get_node("Olho/Ceu_Dourado/AnimationPlayer") as AnimationPlayer
+	var world := stage.get_node("Ambiente") as WorldEnvironment
 	var sea := stage.get_node("Oceano")
 	var walls := stage.get_node("Abobadas/Modulos")
 	var fields := sea.find_children("Monetary sea field*", "MeshInstance3D", true, false)
 	var crests := sea.find_children("Far gold crest*", "MeshInstance3D", true, false)
-	var list := sky.get_animation_list()
-	if list.is_empty() or not sky.is_playing() or walls.get_child_count() != 109 or fields.size() != 2 or crests.size() != 4:
-		_fail("The standalone room, sky or ocean inventory differs from the authored scene.")
+	var option_b := stage.get_node_or_null("Olho/Ceu_Dourado") == null \
+			and world.environment.background_mode == Environment.BG_COLOR \
+			and world.environment.background_color.is_equal_approx(Color("191613"))
+	if not option_b or walls.get_child_count() != 109 or fields.size() != 2 or crests.size() != 4:
+		_fail("The standalone room, background or ocean inventory differs from the authored scene.")
 		return {}
 	for surface: MeshInstance3D in fields + crests:
 		var material: Material = surface.material_override
@@ -63,8 +65,7 @@ func _verify_anatomy(stage: Node3D) -> Dictionary:
 		if not material is ShaderMaterial:
 			_fail("The native ocean lost its current shader.")
 			return {}
-	return {"modules": walls.get_child_count(), "fields": fields.size(), "crests": crests.size(),
-			"sky_animation": list[0]}
+	return {"modules": walls.get_child_count(), "fields": fields.size(), "crests": crests.size(), "option_b": option_b}
 
 
 func _mount_lip_shapes(stage: Node3D) -> void:
@@ -130,8 +131,6 @@ func _seek_age(player: AnimationPlayer, route: Dictionary, age: float) -> void:
 func _capture(stage: Node3D, grid: Dictionary, output: String) -> bool:
 	var rig := stage.get_node("Olho") as Node3D
 	var camera := rig.get_node("Visao") as Camera3D
-	var sky := rig.get_node("Ceu_Dourado")
-	var basis_before: Basis = sky.global_basis
 	var offset: Array = grid.camera.offset
 	var routes: Array = stage.get_meta("coin_routes")
 	for side in [1, -1]:
@@ -148,8 +147,6 @@ func _capture(stage: Node3D, grid: Dictionary, output: String) -> bool:
 				return false
 		rig.global_position = start
 		camera.look_at(rig.global_position + Vector3(side, 0, 0))
-		if not sky.global_basis.is_equal_approx(basis_before):
-			return false
 		var directory := output.path_join(name)
 		DirAccess.make_dir_recursive_absolute(directory)
 		for frame in APPROACH_FRAMES + LOOKOUT_FRAMES:

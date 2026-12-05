@@ -172,10 +172,6 @@ func _capture_room_atlas() -> int:
 		push_error("Could not start the atlas on the authored third stratum.")
 		return 3
 	var visual: Node3D = world._gilded_visual
-	var sky := visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if sky != null:
-		sky.pause()
-		sky.seek(0.0, true)
 	var rooms := MAP.rooms()
 	var records: Array[Dictionary] = []
 	var coast: Array[Dictionary] = []
@@ -341,7 +337,6 @@ func _native_catalog() -> Array[Dictionary]:
 			paths.append(GildedMawVisual.LANDMARK_ROOT + "zone_%d_%d.scn" % [zone, variant])
 	for id in ["sea_horizon", "sea_lookout"]:
 		paths.append(GildedMawVisual.LANDMARK_ROOT + id + ".scn")
-	paths.append(GildedMawVisual.MODEL_ROOT + "gold_cloud_vault.scn")
 
 	var models: Array[Dictionary] = []
 	for path in paths:

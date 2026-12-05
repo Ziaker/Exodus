@@ -74,6 +74,12 @@ o autor decidir explicitamente.
     (captura real ou mock fiel, rotuladas A/B/C, mesmo enquadramento e escala). Proibido
     perguntar só em texto ou com medidas (px, limites, nomes de função) no lugar da imagem.
 
+16. **Visual animado exige vídeo (D-241).** Tudo que tem movimento (fundo, efeito, VFX,
+    transição, protótipo) é entregue ao criador como **vídeo** que mostra o movimento; imagens
+    paradas e contact sheets não bastam. Em perguntas de decisão (obrigação 15), as opções
+    A/B/C de algo animado vêm como vídeos lado a lado, mesmo enquadramento e escala. O agente
+    assiste/inspeciona o vídeo inteiro antes de entregar.
+
 ## Evidência mínima por tipo de trabalho
 
 - **Código:** comando de parse/teste + saída real + hash do diff antes de declarar pronto.

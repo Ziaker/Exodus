@@ -16,7 +16,6 @@ const DARK := Color("524c47")
 const CEILING := 1.45
 const LOOKOUT_LIP_HEIGHT := 0.12
 const LOOKOUT_LIP_DEPTH := 0.28
-const MODEL_ROOT := "res://assets/generated/survival/the_gilded_maw/blender_models/"
 const LANDMARK_ROOT := "res://assets/generated/survival/the_gilded_maw/landmarks/"
 const VAULTS := ["I", "II", "III", "IV", "V"]
 const VARIANTS := 3
@@ -28,7 +27,6 @@ var _vault_assets: Array[PackedScene] = []
 var _lookout_asset: PackedScene
 var _sea_coin_jumps := SEA_COIN_JUMPS.new()
 var _fountain_flow := FOUNTAIN_FLOW.new()
-var _sky: Node3D
 var _camera: Camera3D
 var _gold_cores: Array[MeshInstance3D] = []
 var _lights: Array[SpotLight3D] = []
@@ -57,30 +55,19 @@ func install(world: Node3D, camera: Camera3D, parallax: Control, cell: Vector2i)
 			if asset == null:
 				return false
 			_vault_assets.append(asset)
-	var sky_asset := load(MODEL_ROOT + "gold_cloud_vault.scn") as PackedScene
 	var horizon_asset := load(LANDMARK_ROOT + "sea_horizon.scn") as PackedScene
 	_lookout_asset = load(LANDMARK_ROOT + "sea_lookout.scn") as PackedScene
-	if sky_asset == null or horizon_asset == null or _lookout_asset == null:
+	if horizon_asset == null or _lookout_asset == null:
 		return false
-	# Keep the sky behind the exterior crests and towers on both sides of zone III.
+	# Keep the exterior crests and towers in view on both sides of zone III.
 	camera.far = maxf(camera.far, 76.0)
 	_camera = camera
-	_sky = sky_asset.instantiate() as Node3D
-	_sky.name = "GoldSkyModel"
-	_sky.scale = Vector3.ONE * 3.0
-	add_child(_sky)
 	var horizon := horizon_asset.instantiate() as Node3D
 	horizon.name = "DrownedHorizon"
 	horizon.position = Vector3(20.0, 0.0, 100.0)
 	add_child(horizon)
 	_install_gold_current(horizon)
 	_sea_coin_jumps.install(horizon, rims, LOOKOUT_LIP_DEPTH)
-	var animation := _sky.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if animation != null:
-		var clips := animation.get_animation_list()
-		if not clips.is_empty():
-			animation.get_animation(clips[0]).loop_mode = Animation.LOOP_LINEAR
-			animation.play(clips[0])
 	for child in world.get_children():
 		if child is MeshInstance3D:
 			child.hide()
@@ -133,8 +120,6 @@ func _current_material(shore_x: float, tint: Color, breaker: bool) -> ShaderMate
 
 
 func advance(cell: Vector2i, delta: float) -> void:
-	if _sky != null:
-		_sky.global_position = _camera.global_position
 	_sea_coin_jumps.advance(delta)
 	_fountain_flow.advance(delta)
 	if cell == _last_cell:
@@ -218,7 +203,8 @@ func _build_shell() -> void:
 							_quad(walls, left, right, cap[direction], cap[left_index])
 		if walkable:
 			_surface(floor, "WalkableFloor", STONE, true)
-			_surface(walls, "EnclosingWalls", STONE)
+			var wall_stone := DARK if MAP.zone_of(Vector2i(0, start)) == "IV" else STONE
+			_surface(walls, "EnclosingWalls", wall_stone)
 			if roofed:
 				_surface(ceiling, "EnclosingCeiling", DARK)
 

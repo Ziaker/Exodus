@@ -91,21 +91,27 @@ O vídeo `captures/gilded_sea_current/mar_de_ouro.mp4` mostra quatro segundos de
 
 O vídeo `captures/gilded_sea_coins/moedas_fora_do_mar.mp4` mostra seis segundos em cada lado, com o filtro do jogo. O mesmo comando de captura aceita `--coin-clip` para gravar os 360 quadros. A câmera baixa deixa as moedas deitadas quase de perfil na pedra. A forma circular fica mais legível no ar.
 
+### Fundo da opção B
+
+A D-242 aplica a opção B no Survival, com a cúpula ondulada retirada da Boca Dourada. O [vídeo de doze segundos](../../../../../captures/gilded_current_4939064/mirantes_opcao_b_survival.mp4) alterna o leste e o oeste, mostrando as ondas e as moedas que caem sobre a pedra com o filtro misto. A captura carrega o mapa e o HUD do Survival num perfil de teste. As gravações anteriores desta página ainda mostram a cúpula.
+
+Os testes rodaram no Godot 4.7.2 com a `main` e `origin/main` em `4939064c39a31182cfd988f205bfa89a8db43088`. O teste da cúpula falhou antes da mudança. Na versão com B, a cena mundial registrou **zero falhas, 50 salas com teto e 100 focos dourados**. [Teste antes](../../../../../captures/gilded_current_4939064/ceu_b_antes.log) · [Teste depois](../../../../../captures/gilded_current_4939064/ceu_b_depois.log).
+
 ### Visita costeira com cenário 3D completo
 
-[Boca_Dourada_Visita.scn](../interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) reúne os **109 módulos** da planta exportada, o céu animado, duas superfícies e quatro cristas do mar, o filtro misto e os **14 saltos de moedas**. A cena nativa pesa 2,38 MB e abre sozinha. Para mudar o ponto de observação no Godot, mova `Olho`. A rotação da câmera `Olho/Visao` permite virar sem girar o céu junto.
+[Boca_Dourada_Visita.scn](../interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) reúne os **109 módulos** da planta exportada, o fundo da opção B, duas superfícies e quatro cristas do mar, o filtro misto, os **14 saltos costeiros** e as [Fontes de Midas](../CATALOGO_TECNICO.md#fontes-na-cena-de-visita). A cena nativa pesa 2,16 MB e abre sozinha. Para mudar o ponto de observação no Godot, mova `Olho` e gire a câmera `Olho/Visao`.
 
-As moedas usam faixas de animação individuais, amostradas do controlador existente a 60 Hz. A forma das ondas continua no shader do mar e o céu conserva a animação de origem. No Godot 4.7.2, a cena foi reaberta em projeto vazio, com o arquivo nativo e o auditor. Os testes confirmaram **sete moedas pousando no parapeito leste e sete no oeste**, com interseção na pedra seca. O controle sem os parapeitos foi recusado com código 1. [Log do Godot](../../../../../captures/gilded_coast_review/verify_approach.log) · [Controle negativo](../../../../../captures/gilded_coast_review/negative.log).
+As moedas usam faixas de animação individuais, amostradas do controlador existente a 60 Hz. A forma das ondas vem do shader do mar. No Godot 4.7.2, a cena foi reaberta em projeto vazio, com o arquivo nativo e o auditor. Os testes confirmaram a opção B e **sete moedas pousando no parapeito leste e sete no oeste**, com interseção na pedra seca. [Log da reabertura](../../../../../captures/gilded_current_4939064/coast_b_reopen.log).
 
-O vídeo de **20 segundos** percorre os corredores cobertos de `III-P3` e `III-P4` até os mirantes `III-L2` e `III-L3`. A câmera para em cada borda para mostrar as ondas e os saltos. A gravação usa o filtro do jogo sobre a cena isolada. [Vídeo da travessia](../../../../../captures/gilded_coast_review/visita_ao_oceano.mp4) · [Quadros da aproximação](../../../../../captures/gilded_coast_review/travessia_mirantes.png).
+O vídeo de **20 segundos** anterior à D-242 percorre os corredores cobertos de `III-P3` e `III-P4` até os mirantes `III-L2` e `III-L3`. A gravação usa o filtro do jogo sobre a cena isolada com a cúpula original. [Vídeo da travessia](../../../../../captures/gilded_coast_review/visita_ao_oceano.mp4) · [Quadros da aproximação](../../../../../captures/gilded_coast_review/travessia_mirantes.png).
 
-Para reproduzir a partir da árvore local `9560e7ba9e45093429d486953187f5f8b259075c`, copie a [planta `Abobadas.scn`](../interacoes_estudo/abobadas_exportadas/Abobadas.scn) para o projeto isolado. Mantenha os arquivos do céu, do horizonte, do controlador de moedas e do filtro em seus caminhos originais no projeto. Abra [pack_gilded_coast_review.gd](../../../../../tools/pack_gilded_coast_review.gd) como `pack.gd`. Copie a cena gerada para um segundo projeto com [audit_gilded_coast_review.gd](../../../../../tools/audit_gilded_coast_review.gd) como `audit.gd`.
+Para reproduzir, copie a [planta `Abobadas.scn`](../interacoes_estudo/abobadas_exportadas/Abobadas.scn) para o projeto isolado. Preserve os caminhos dos arquivos do horizonte, do filtro e dos controladores de moedas e fontes. Inclua `tools/gilded_review_fountains.gd`. Abra [pack_gilded_coast_review.gd](../../../../../tools/pack_gilded_coast_review.gd) como `pack.gd`. Copie a cena gerada para um segundo projeto com [audit_gilded_coast_review.gd](../../../../../tools/audit_gilded_coast_review.gd) como `audit.gd`.
 
 ```powershell
-$d03Coast = Join-Path $PWD 'captures/gilded_coast_review'
+$d03Coast = Join-Path $PWD 'captures/gilded_current_4939064'
 $d03Grid = Join-Path $PWD 'captures/gilded_vault_modules/grid_tetos.json'
-.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/pack" --script res://pack.gd -- $d03Grid
-.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/verify" --script res://audit.gd -- $d03Grid "$d03Coast/approach_frames"
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/coast_pack_b" --script res://pack.gd -- $d03Grid
+.\Godot_v4.7.2-stable_win64_console.exe --path "$d03Coast/coast_reopen_b" --script res://audit.gd -- $d03Grid "$d03Coast/coast_frames_b"
 ```
 
 ## Reprodução

@@ -16,16 +16,17 @@
 | [Abobadas_da_Boca_Dourada.blend](Abobadas_da_Boca_Dourada.blend) | Planta modular das 50 câmaras e 59 passagens, com escala e pontos de encaixe extraídos da cena do Survival. |
 | [Abobadas_da_Boca_Dourada_Tetos.blend](Abobadas_da_Boca_Dourada_Tetos.blend) | Planta modular da `v.0012` com coberturas, cortes de inspeção e os 100 focos dourados da cena. |
 | [Abobadas.scn](interacoes_estudo/abobadas_exportadas/Abobadas.scn) | Planta de exploração empacotada para o Godot, com as 50 salas, 59 passagens e 100 focos nas posições do estudo. |
-| [Boca_Dourada_Visita.scn](interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) | [Visita costeira em primeira pessoa](oceano_estudo/LEIA-ME.md#visita-costeira-com-cenário-3d-completo) com planta, céu, mar e 14 saltos das moedas em uma cena independente. |
+| [Boca_Dourada_Visita.scn](interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) | [Visita em primeira pessoa](oceano_estudo/LEIA-ME.md#visita-costeira-com-cenário-3d-completo) com planta, fundo da opção B, mar, 14 saltos costeiros e as dez salas das Fontes de Midas animadas. |
 | [Abobadas_da_Boca_Dourada_Visita.blend](visita/Abobadas_da_Boca_Dourada_Visita.blend) | Planta editável com 202 câmeras de exploração e os dois mirantes montados com o oceano animado. |
 | [Monolitos_da_Cunhagem.blend](Monolitos_da_Cunhagem.blend) | Operador da Casa da Cunhagem com três estudos e controles da malha no Blender. |
 | [Denticao_da_Mandibula.blend](Denticao_da_Mandibula.blend) | Arcada editável de `V-P3`, com os 17 dentes, seis selos e a estrutura da sala com teto. |
 | [Arena_da_Mandibula.blend](interacoes_estudo/Arena_da_Mandibula.blend) | Prévia de batalha do estudo D, com o piso alinhado à base de três silhuetas 2D do Survival. A [exportação](interacoes_estudo/LEIA-ME.md#exportação-da-arena) fornece quatro GLBs e a cena nativa do Godot. |
 | [Compressao_do_Tesouro.blend](Compressao_do_Tesouro.blend) | Crista, torre e moedas do Oceano dos Tesouros em peças de origem, compressão, fundição e miniatura. |
 | [Midas_Ponte_e_Fonte.blend](interacoes_estudo/Midas_Ponte_e_Fonte.blend) | Ponte e fonte em seis estados por objeto. |
+| [Ponte_de_Midas_Animada.blend](interacoes_estudo/Ponte_de_Midas_Animada.blend) | Crescimento editável da crosta das duas margens até formar a travessia, com o leito do canal preservado. |
 | [Estados ambientais de Midas no Godot](interacoes_estudo/LEIA-ME.md#estados-exportados-para-godot) | 18 cenas nativas independentes com os seis estados da porta, da ponte e da fonte. |
 
-Os materiais dos arquivos artísticos guardam os nós editáveis. Os GLBs de sala usam imagens embutidas em materiais já preparados para exportação. `tools/pack_gilded_vault_models.gd` empacota os monumentos, o horizonte e o mirante em cenas nativas. O céu usa `gold_cloud_vault.scn` com textura emissiva e uma animação importada. O Godot acrescenta o filtro da exploração, a corrente e o brilho das moedas.
+Os materiais dos arquivos artísticos guardam os nós editáveis. Os GLBs de sala usam imagens embutidas em materiais já preparados para exportação. `tools/pack_gilded_vault_models.gd` empacota os monumentos, o horizonte e o mirante em cenas nativas. A cúpula retirada pela D-242 está arquivada em `gold_cloud_vault.scn` com sua animação de origem. O Godot acrescenta o filtro da exploração, a corrente e o brilho das moedas.
 
 ## Abóbadas modulares na escala do Survival
 
@@ -120,7 +121,6 @@ Cada linha foi comparada entre GLB e `.scn` nativa. Os vértices são exportados
 | `zone_5_2` | 2.638 | 1.410 | 31 |
 | `sea_horizon` | 2.546 | 2.184 | 50 |
 | `sea_lookout` | 1.104 | 616 | 22 |
-| `gold_cloud_vault` | 1.600 | 800 | 1 |
 
 Os monumentos têm UV e normais em todas as superfícies. As posições e os limites das cenas nativas foram extraídos com os transforms das hierarquias. Cada módulo de sala entra na origem do centro correspondente da grade. A navegação segue as células e a fronteira do mirante. As formas decorativas são instanciadas sobre essa estrutura. Os geradores atuais entregam a malha leve única de cada modelo. A duração do carregamento em máquinas diferentes e a necessidade de LODs por modelo ainda precisam de medição.
 
@@ -133,6 +133,12 @@ Na `v.0012`, o Survival cobre as salas e os corredores da Boca Dourada com malha
 Em `98f5df6f79d34d73808ce6f3dbcc6922ee616f71`, `Godot --headless --path . --fixed-fps 60 --quit-after 1800 -s res://tests/verify_survival_gilded_maw_world.gd` passou de `room roofs=0`, `gold spots=0` e `failures=2` para `room roofs=50`, `gold spots=100` e `failures=0`. A checagem também confirmou as duas saídas visuais para o mar, as 14 moedas que pousam nas bordas e o limite de vértices por malha. As regressões de mapa da Boca Dourada, Necrópole e Santuário do Outro tiveram zero falhas. [Falha original](../../../../captures/gilded_roof/red.log) · [Teste após a correção](../../../../captures/gilded_roof/green.log).
 
 O novo painel veio de `audit_gilded_maw_render.gd -- --room-atlas --atlas-label=teto` e `python tools/sheet_gilded_room_atlas.py --atlas-label teto`. A captura contém 202 quadros. `audit_gold_spots.gd` registrou 16 pares com os focos acesos e apagados. Na vista oeste de `V-P3`, o efeito se concentra no piso à direita do personagem. A curva do teto perde detalhe onde o filtro escurece as junções com as paredes. [Antes e depois](../../../../captures/gilded_render_audit/room_atlas_teto/teto_antes_e_depois.png) · [Atlas com teto](../../../../captures/gilded_render_audit/room_atlas_teto/panorama.png) · [Comparação dos focos](../../../../captures/gilded_roof/comparacao_focos.png) · [Log dos focos](../../../../captures/gilded_roof/spot_audit.log).
+
+### Pedra escura da Catedral
+
+A D-243 aplica às paredes da Zona IV o mesmo material mineral escuro usado no teto. Na `v.0033`, a gravação percorreu os mesmos dois passos do comparativo. A área de exploração coincidiu pixel a pixel com a opção B nos 240 quadros. [Comparação A/B](../../../../captures/gilded_cathedral_paleta/catedral_pedra_A_B.mp4) · [Captura da versão aplicada](../../../../captures/gilded_cathedral_paleta/catedral_pedra_escura_survival.mp4) · [Verificação dos quadros](../../../../captures/gilded_cathedral_paleta/D243_comparacao_final.json).
+
+Na base `4939064c39a31182cfd988f205bfa89a8db43088`, o teste `verify_survival_gilded_maw_world.gd` encontrou as cinco divergências esperadas antes da alteração. Na implementação, confirmou cinco malhas de parede na Catedral com a pedra escura, 19 malhas de parede com a pedra das demais zonas, o material de piso e zero falhas na cena mundial. [Antes](../../../../captures/gilded_cathedral_paleta/D243_antes.log) · [Depois](../../../../captures/gilded_cathedral_paleta/D243_depois.log).
 
 ### Planta Blender com as coberturas
 
@@ -229,6 +235,12 @@ Na `main` em `102ce4cfa1f83277437681fdfc1921e4410156af`, o teste acima encontrou
 
 [Vídeo no Survival](../../../../captures/gilded_fountain_light/fontes_focos_dourados.mp4) · [Comparação](../../../../captures/gilded_fountain_light/comparacao.png) · [Falha original](../../../../captures/gilded_fountain_light/red.log) · [Teste após a integração](../../../../captures/gilded_fountain_light/green_final.log).
 
+### Fontes na cena de visita
+
+Execute [Boca_Dourada_Visita.scn](interacoes_estudo/visita_exportada/Boca_Dourada_Visita.scn) no Godot para iniciar o fluxo. A cena incorpora o controlador das fontes do Survival e associa cada foco à sua bacia pela posição no modelo. O material de corrente sobe pelos jatos no mesmo ritmo das moedas. Em `II-P3`, o reservatório invertido aparece escuro sob a abóbada, e as moedas se destacam ao passar pelo jato.
+
+Na `main` em `4939064c39a31182cfd988f205bfa89a8db43088`, a cena abriu em projeto vazio sem dependências externas. O auditor confirmou que a animação inicia ao abrir a cena e constatou 52 segmentos de jato, 164 moedas subindo e retornando fora de vista e 20 focos reagindo ao fluxo. O teste dos mirantes reencontrou as 14 moedas costeiras pousando sobre a pedra, sete de cada lado. [Vídeo em `II-P3`, com e sem filtro](../../../../captures/gilded_fountains_review/fontes_de_midas_visita.mp4) · [Teste das fontes](../../../../captures/gilded_fountains_review/final.log) · [Teste dos mirantes](../../../../captures/gilded_fountains_review/coast.log).
+
 ## Atlas visual das 50 salas
 
 Antes da revisão dos tetos, o Godot registrou 200 vistas do centro das salas, uma por direção, e mais duas na borda dos mirantes. São quadros de 804 × 490 da cena de exploração, com os modelos, a luz e o filtro do Survival. Para manter a comparação, a coleta pausa o céu no primeiro quadro e limpa o aviso de transição entre as zonas. As capturas incluem personagens e objetos que já ocupam as salas na seed usada pelo perfil de renderização.
@@ -272,13 +284,13 @@ A faixa de piso amostrada teve zero pixels acima do limiar de mudança em cada u
 
 ### Carregamento isolado dos modelos
 
-Em cinco processos novos do Godot 4.7.2 com renderizador Compatibility na RTX 2050, o carregamento dos 18 arquivos nativos usados na exploração levou **79–110 ms**, com mediana de **94 ms**. A releitura com os recursos em memória teve mediana de **0,10 ms**. Os arquivos somam 2.037.236 bytes. A primeira leitura aumentou a memória estática reportada pelo motor em 2,28 MiB por processo.
+Antes da D-242, em cinco processos novos do Godot 4.7.2 com renderizador Compatibility na RTX 2050, o carregamento dos 18 arquivos nativos usados na exploração levou **79–110 ms**, com mediana de **94 ms**. A releitura com os recursos em memória teve mediana de **0,10 ms**. Os arquivos somavam 2.037.236 bytes. A primeira leitura aumentou a memória estática reportada pelo motor em 2,28 MiB por processo.
 
 O projeto de medição continha apenas os arquivos `.scn` e o auditor. Cada cópia foi conferida por SHA-256 e aberta na ordem em que a Boca Dourada carrega os modelos. Cada processo começou com o cache de recursos do Godot vazio. O cache de disco do Windows seguiu em operação. O tempo cobre a leitura dos recursos. A montagem do mapa, os efeitos e o primeiro quadro completo são medições do jogo que ainda precisam ser isoladas para explicar os 7,59 s da primeira abertura anterior.
 
 As cinco rodadas abriram 18 de 18 arquivos com zero falhas. O controle com a cena do mirante ausente abriu 17 de 18 e retornou código 1 com o nome do arquivo ausente. Base local `9560e7ba9e45093429d486953187f5f8b259075c`. [Cinco medições e tempos por arquivo](../../../../captures/gilded_native_startup/results.json) · [Inventário com hashes](../../../../captures/gilded_native_startup/sources.json) · [Controle negativo](../../../../captures/gilded_native_startup/missing.log).
 
-Para reproduzir, monte um projeto Godot vazio com o renderizador Compatibility, copie o auditor para o projeto e mantenha os 18 arquivos nas posições originais em `res://assets/generated/survival/the_gilded_maw/`. Em cada rodada, abra um processo novo com a linha abaixo.
+Para medir a versão atual, monte um projeto Godot vazio com o renderizador Compatibility, copie o auditor para o projeto e mantenha os 17 arquivos da tabela nas posições originais em `res://assets/generated/survival/the_gilded_maw/`. Em cada rodada, abra um processo novo com a linha abaixo.
 
 ```powershell
 .\Godot_v4.7.2-stable_win64_console.exe --path captures/gilded_native_startup/project --script res://audit.gd

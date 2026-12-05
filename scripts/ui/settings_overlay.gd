@@ -40,7 +40,36 @@ const SP_STYLE_FOCUS := 9  ## linha de foco do estilo da barra de SP (pedido do 
 const ABSORB_STYLE_FOCUS := 10  ## linha de foco do visual da chance de ABSORB (pedido do criador, 2026-12-04)
 const FOCUS_ROWS := 14  ## 3 estilos + 5 alavancas + velocidade + barra de SP + ABSORB + 3 botões do rodapé
 const SP_STYLE_LABELS := {&"current": "ATUAL", &"a": "A", &"b": "B", &"c": "C"}
-const ABSORB_STYLE_LABELS := {&"current": "ATUAL (SEM MARCA)", &"a": "A  NÚMERO", &"b": "B  MEDIDOR", &"c": "C  CARTÃO"}
+const ABSORB_STYLE_LABELS := {&"current": "ATUAL", &"a": "A NÚM.", &"b": "B MED.", &"c": "C CART."}
+
+## Aba FUNDO PSICODÉLICO (pedido do criador, 2026-12-04): cada efeito com prévia ao vivo sobre o fundo real do estrato,
+## sliders e opção de desligar. O índice do efeito = índice em GameSettings.STAGE_FX_IDS (0 = desligado).
+const FX_SHADER := preload("res://scenes/battle/stage_psychedelic.gdshader")
+const FX_REF_PATHS := ["res://scenes/battle/stage_fx_ref/stage_ref_s1.png", "res://scenes/battle/stage_fx_ref/stage_ref_s2.png"]
+const FX_REF_NAMES := ["NECRÓPOLE · ESTRATO 1", "SANTUÁRIO · ESTRATO 2"]
+const FX_OPTIONS := [
+	{"name": "DESLIGADO", "desc": "Fundo original do jogo, sem efeito"},
+	{"name": "A · Maré", "desc": "Ondas balançam o ambiente e giram a cor"},
+	{"name": "B · Vórtice", "desc": "Torção em espiral, bordas de cor separadas"},
+	{"name": "C · Derretimento", "desc": "O fundo escorre e rasga em faixas"},
+	{"name": "D · Entrelaçado", "desc": "Linhas alternadas deslizam em sentidos opostos"},
+	{"name": "E · Ciclo de paleta", "desc": "A luz vira um arco-íris que gira"},
+	{"name": "F · Camadas fluidas", "desc": "Duas cópias do ambiente fluem e se fundem"},
+	{"name": "G · Espiral", "desc": "Giro e zoom que crescem para fora"},
+	{"name": "H · Cortina", "desc": "Colunas balançam e faixas de cor correm"},
+	{"name": "I · Lente de lava", "desc": "Bolhas ampliam o ambiente e pintam a cor"},
+]
+const FX_SLIDERS := [
+	{"key": "stage_fx_amount", "label": "Intensidade da distorção", "min": 0.0, "max": 1.5, "fmt": "pct", "def": 0.55},
+	{"key": "stage_fx_speed", "label": "Velocidade da animação", "min": 0.25, "max": 2.0, "fmt": "x", "def": 1.0},
+	{"key": "stage_fx_color", "label": "Força das cores", "min": 0.0, "max": 1.5, "fmt": "pct", "def": 1.0},
+]
+const FX_SLIDER_FOCUS := 10  ## linhas 10..12 = sliders; 13 = botão desligar; 14..16 = rodapé
+const FX_OFF_FOCUS := 13
+const FX_FOOTER_FOCUS := 14
+const FX_FOCUS_ROWS := 17
+const TAB_RECTS := [Rect2(196, 26, 140, 26), Rect2(342, 26, 160, 26)]
+const TAB_NAMES := ["RITMO / COMBATE", "FUNDO PSICODÉLICO"]
 
 const TEST_MODES := [
 	{"id": "attack", "label": "Ataque"},
@@ -88,6 +117,17 @@ var _hitboxes: Array[Dictionary] = []
 var _focus_index: int = 0
 var _arena_box := Rect2(396, 144, 366, 174)
 
+## Aba ativa (0 = ritmo/combate, 1 = fundo psicodélico) e estado da aba do fundo.
+var _tab: int = 0
+var _fx_root: Control
+var _fx_thumbs: Array[ColorRect] = []
+var _fx_big: ColorRect
+var _fx_refs: Array[Texture2D] = []
+var _fx_ref_idx: int = 0
+var _fx_focus: int = 0
+var _fx_drag: int = -1
+var _fx_tracks: Array[Rect2] = [Rect2(), Rect2(), Rect2()]
+
 
 func _ready() -> void:
 	name = "SettingsOverlay"
@@ -105,11 +145,13 @@ func _ready() -> void:
 	ui_bold = SystemFont.new()
 	(ui_bold as SystemFont).font_names = PackedStringArray(["Tahoma", "Arial", "sans-serif"])
 	(ui_bold as SystemFont).font_weight = 700
+	_build_fx_nodes()
 	reload_from_settings()
 
 
 func reload_from_settings() -> void:
 	draft = GameSettings.load_settings()
+	_fx_update_params()
 	saved_style = StringName(str(draft.get("rhythm_style", String(GameSettings.DEFAULT_RHYTHM_STYLE))))
 	_sync_focus_to_style()
 	_reset_arena_cycle()
@@ -229,6 +271,8 @@ func restore_defaults() -> void:
 	test_ptr_px = BattleMath.DEFAULT_POINTER_PX
 	test_blast_half = BattleMath.BEAM_HALF_WIDTH
 	_focus_index = 0
+	_fx_focus = 0
+	_fx_update_params()
 	_reset_arena_cycle()
 	_result_title = "Padrão restaurado (Opção 1 · Tinta & Rabisco)"
 	_result_sub = "Todas as 5 alavancas de contra-ataque ligadas"
@@ -442,8 +486,18 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## O overlay usa mouse_filter STOP: a interface consome o mouse antes do _unhandled_input, então o mouse
+## é tratado aqui (e aceito); o teclado continua em _unhandled_input.
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
+		_unhandled_input(event)
+		accept_event()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _tab == 1 and _fx_input(event):
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var pos: Vector2 = (event as InputEventMouseButton).position
@@ -459,6 +513,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var pos: Vector2 = (event as InputEventMouseMotion).position
 		for i in _hitboxes.size():
+			if String(_hitboxes[i].action) == "tab":
+				continue
 			if (_hitboxes[i].rect as Rect2).has_point(pos):
 				_focus_index = i
 				queue_redraw()
@@ -469,6 +525,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match k:
 		KEY_ESCAPE, KEY_X:
 			cancel_and_close()
+			get_viewport().set_input_as_handled()
+		KEY_Q, KEY_E, KEY_PAGEUP, KEY_PAGEDOWN:
+			set_tab(1)
 			get_viewport().set_input_as_handled()
 		KEY_UP:
 			_focus_index = posmod(_focus_index - 1, FOCUS_ROWS)
@@ -572,6 +631,12 @@ func _activate_action(action: String, arg: Variant) -> void:
 			restore_defaults()
 		"cancel":
 			cancel_and_close()
+		"tab":
+			set_tab(int(arg))
+		"fx":
+			select_fx(int(arg))
+		"fx_ref":
+			set_fx_ref(int(arg))
 
 
 func _str(font: Font, text: String, x: float, baseline: float, px: int, color: Color,
@@ -589,15 +654,25 @@ func _str(font: Font, text: String, x: float, baseline: float, px: int, color: C
 func _draw() -> void:
 	_hitboxes.clear()
 	draw_rect(Rect2(Vector2.ZERO, SCREEN), BG_SCRIM)
-	var win := Rect2(24, 18, 768, 588)
+	var win := Rect2(24, 18, 768, 602)
 	draw_rect(win, PANEL_BG)
 	draw_rect(win, GOLD_DIM, false, 1.5)
 	draw_rect(win.grow(-3), Color(1, 1, 1, 0.16), false, 1.0)
 
 	# Header
-	_str(ui_bold, "CONFIGURAÇÕES — LINHAS DE RITMO", 40, 44, 16, GOLD)
-	_str(ui_font, "1/2/3: Estilo  |  Espaço/Z: Bater  |  Esc: Voltar", 776, 44, 10, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_str(ui_bold, "CONFIGURAÇÕES", 40, 44, 16, GOLD)
+	for ti in TAB_RECTS.size():
+		var tr: Rect2 = TAB_RECTS[ti]
+		var t_sel := (ti == _tab)
+		draw_rect(tr, Color(GOLD, 0.22) if t_sel else CARD_BG)
+		draw_rect(tr, GOLD if t_sel else Color(1, 1, 1, 0.20), false, 1.4 if t_sel else 1.0)
+		_str(ui_bold, String(TAB_NAMES[ti]), tr.get_center().x, tr.position.y + 17, 10, GOLD if t_sel else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_str(ui_font, "1/2/3: Estilo  |  Espaço/Z: Bater  |  Q/E: Aba  |  Esc: Voltar" if _tab == 0 else "↑/↓: Efeito  |  ←/→: Slider  |  Q/E: Aba  |  Esc: Voltar",
+		776, 44, 10, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(40, 56), Vector2(776, 56), Color(GOLD_DIM, 0.55), 1.0)
+	if _tab == 1:
+		_draw_fx_tab()
+		return
 
 	# Left column: 3 Visual Styles + 5 Counter-Attack Levers
 	_str(ui_bold, "ESTILO VISUAL (PADRÃO PRINCIPAL: OPÇÃO 1)", 40, 82, 11, GOLD)
@@ -655,7 +730,7 @@ func _draw() -> void:
 		draw_rect(sp_row, GOLD, false, 1.6)
 	# Visual da chance de ABSORB (sobre os inimigos e no aperto): Atual / A / B / C
 	var ab_row := Rect2(40, 538, 326, 30)
-	_draw_stepper_row(ab_row, "Visual do ABSORB", String(ABSORB_STYLE_LABELS.get(absorb_style(), "A  NÚMERO")), "absorb_style_delta", -1, 1)
+	_draw_stepper_row(ab_row, "Visual do ABSORB", String(ABSORB_STYLE_LABELS.get(absorb_style(), "A NÚM.")), "absorb_style_delta", -1, 1)
 	if _focus_index == ABSORB_STYLE_FOCUS:
 		draw_rect(ab_row, GOLD, false, 1.6)
 
@@ -706,6 +781,7 @@ func _draw() -> void:
 	_draw_footer_btn(Rect2(40, 578, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _focus_index == 11)
 	_draw_footer_btn(Rect2(282, 578, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _focus_index == 12)
 	_draw_footer_btn(Rect2(550, 578, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _focus_index == 13)
+	_append_tab_hitboxes()
 
 
 func _draw_arena_canvas(cur_style: StringName) -> void:
@@ -826,3 +902,257 @@ func _draw_footer_btn(r: Rect2, label: String, col: Color, action: String, focus
 	draw_rect(r, GOLD if focused else Color(col, 0.78), false, 2.0 if focused else 1.3)
 	_str(ui_bold, label, r.get_center().x, r.position.y + 24, 11, col, HORIZONTAL_ALIGNMENT_CENTER)
 	_hitboxes.append({"rect": r, "action": action, "arg": null})
+
+
+# ---------------------------------------------------------------- aba FUNDO PSICODÉLICO
+
+func _append_tab_hitboxes() -> void:
+	for ti in TAB_RECTS.size():
+		_hitboxes.append({"rect": TAB_RECTS[ti], "action": "tab", "arg": ti})
+
+
+func set_tab(index: int) -> void:
+	_tab = clampi(index, 0, 1)
+	_fx_drag = -1
+	if _fx_root != null:
+		_fx_root.visible = (_tab == 1)
+	if _tab == 1:
+		_fx_focus = fx_index()
+		_fx_update_params()
+	queue_redraw()
+
+
+func fx_index() -> int:
+	return maxi(0, GameSettings.STAGE_FX_IDS.find(StringName(str(draft.get("stage_fx", "off")))))
+
+
+func fx_value(k: int) -> float:
+	var sl: Dictionary = FX_SLIDERS[k]
+	var v: Variant = draft.get(String(sl.key), sl.def)
+	return clampf(float(v) if (v is float or v is int) else float(sl.def), float(sl.min), float(sl.max))
+
+
+func select_fx(index: int) -> void:
+	index = clampi(index, 0, GameSettings.STAGE_FX_IDS.size() - 1)
+	draft["stage_fx"] = String(GameSettings.STAGE_FX_IDS[index])
+	GameSettings.save_settings(draft)  # vale na hora, como os demais
+	_fx_focus = index
+	_fx_update_params()
+	queue_redraw()
+
+
+func set_fx_ref(index: int) -> void:
+	_fx_ref_idx = clampi(index, 0, FX_REF_PATHS.size() - 1)
+	_fx_update_params()
+	queue_redraw()
+
+
+func set_fx_value(k: int, value: float, save: bool) -> void:
+	var sl: Dictionary = FX_SLIDERS[k]
+	draft[String(sl.key)] = clampf(value, float(sl.min), float(sl.max))
+	if save:
+		GameSettings.save_settings(draft)
+	_fx_update_params()
+	queue_redraw()
+
+
+func _fx_value_from_x(k: int, x: float) -> float:
+	var tr: Rect2 = _fx_tracks[k]
+	var sl: Dictionary = FX_SLIDERS[k]
+	var f := clampf((x - tr.position.x) / maxf(1.0, tr.size.x), 0.0, 1.0)
+	return lerpf(float(sl.min), float(sl.max), f)
+
+
+func _fx_thumb_rect(i: int) -> Rect2:
+	return Rect2(44, 69.5 + i * 49, 57, 43)
+
+
+func _fx_big_rect() -> Rect2:
+	return Rect2(414, 96, 330, 252)
+
+
+func _fx_make_rect(mode: int) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = FX_SHADER
+	mat.set_shader_parameter("use_source", true)
+	mat.set_shader_parameter("mode", mode)
+	rect.material = mat
+	_fx_root.add_child(rect)
+	return rect
+
+
+func _build_fx_nodes() -> void:
+	_fx_root = Control.new()
+	_fx_root.name = "FxPreviews"
+	_fx_root.size = SCREEN
+	_fx_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_root.visible = false
+	add_child(_fx_root)
+	for path in FX_REF_PATHS:
+		_fx_refs.append(load(String(path)) as Texture2D)
+	for i in FX_OPTIONS.size():
+		var th := _fx_make_rect(i - 1)
+		var tr := _fx_thumb_rect(i)
+		th.position = tr.position
+		th.size = tr.size
+		_fx_thumbs.append(th)
+	_fx_big = _fx_make_rect(-1)
+	var br := _fx_big_rect()
+	_fx_big.position = br.position
+	_fx_big.size = br.size
+
+
+func _fx_update_params() -> void:
+	if _fx_root == null or _fx_refs.is_empty():
+		return
+	var tex: Texture2D = _fx_refs[_fx_ref_idx]
+	var sz := Vector2(tex.get_size()) if tex != null else Vector2(544, 415)
+	var rects: Array[ColorRect] = _fx_thumbs.duplicate()
+	rects.append(_fx_big)
+	for r in rects:
+		var mat := r.material as ShaderMaterial
+		mat.set_shader_parameter("src_tex", tex)
+		mat.set_shader_parameter("stage_size", sz)
+		mat.set_shader_parameter("amount", fx_value(0))
+		mat.set_shader_parameter("speed", fx_value(1))
+		mat.set_shader_parameter("color_amt", fx_value(2))
+	(_fx_big.material as ShaderMaterial).set_shader_parameter("mode", fx_index() - 1)
+
+
+func _fx_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			for hb in _hitboxes:
+				if (hb.rect as Rect2).has_point(mb.position):
+					if String(hb.action) == "fx_slider":
+						_fx_drag = int(hb.arg)
+						_fx_focus = FX_SLIDER_FOCUS + _fx_drag
+						set_fx_value(_fx_drag, _fx_value_from_x(_fx_drag, mb.position.x), false)
+					else:
+						_activate_action(String(hb.action), hb.get("arg"))
+					break
+			get_viewport().set_input_as_handled()
+			return true
+		if _fx_drag >= 0:
+			GameSettings.save_settings(draft)
+			_fx_drag = -1
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if event is InputEventMouseMotion:
+		var pos: Vector2 = (event as InputEventMouseMotion).position
+		if _fx_drag >= 0:
+			set_fx_value(_fx_drag, _fx_value_from_x(_fx_drag, pos.x), false)
+			get_viewport().set_input_as_handled()
+			return true
+		for hb in _hitboxes:
+			if hb.has("focus") and (hb.rect as Rect2).has_point(pos):
+				if _fx_focus != int(hb.focus):
+					_fx_focus = int(hb.focus)
+					queue_redraw()
+				break
+		return false
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return false
+	var k := (event as InputEventKey).keycode
+	match k:
+		KEY_ESCAPE, KEY_X:
+			cancel_and_close()
+		KEY_Q, KEY_E, KEY_PAGEUP, KEY_PAGEDOWN:
+			set_tab(0)
+		KEY_UP, KEY_DOWN:
+			_fx_focus = posmod(_fx_focus + (1 if k == KEY_DOWN else -1), FX_FOCUS_ROWS)
+			if _fx_focus < FX_OPTIONS.size():
+				select_fx(_fx_focus)
+			queue_redraw()
+		KEY_TAB:
+			_fx_focus = posmod(_fx_focus + 1, FX_FOCUS_ROWS)
+			queue_redraw()
+		KEY_LEFT, KEY_RIGHT:
+			var dir := -1.0 if k == KEY_LEFT else 1.0
+			if _fx_focus >= FX_SLIDER_FOCUS and _fx_focus < FX_SLIDER_FOCUS + 3:
+				var sk := _fx_focus - FX_SLIDER_FOCUS
+				var sl: Dictionary = FX_SLIDERS[sk]
+				set_fx_value(sk, fx_value(sk) + dir * (float(sl.max) - float(sl.min)) * 0.05, true)
+			elif _fx_focus < FX_OPTIONS.size():
+				select_fx(fx_index() + int(dir))
+		KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if _fx_focus < FX_OPTIONS.size():
+				select_fx(_fx_focus)
+			elif _fx_focus == FX_OFF_FOCUS:
+				select_fx(0)
+			elif _fx_focus == FX_FOOTER_FOCUS:
+				apply_and_close()
+			elif _fx_focus == FX_FOOTER_FOCUS + 1:
+				restore_defaults()
+			elif _fx_focus == FX_FOOTER_FOCUS + 2:
+				cancel_and_close()
+		_:
+			return false
+	get_viewport().set_input_as_handled()
+	return true
+
+
+func _draw_fx_tab() -> void:
+	var sel := fx_index()
+	# Coluna esquerda: DESLIGADO + A..I, cada um com a prévia viva (nó com shader) no quadrado à esquerda.
+	for i in FX_OPTIONS.size():
+		var o: Dictionary = FX_OPTIONS[i]
+		var r := Rect2(40, 68 + i * 49, 326, 46)
+		var is_sel := (i == sel)
+		draw_rect(r, Color("251d29e8") if is_sel else CARD_BG)
+		draw_rect(r, GOLD if is_sel else (Color(INK, 0.45) if _fx_focus == i else Color(1, 1, 1, 0.18)), false, 1.8 if is_sel else 1.0)
+		_str(ui_bold, String(o.name), r.position.x + 70, r.position.y + 19, 12, GOLD if is_sel else INK)
+		if is_sel:
+			_str(ui_bold, "ATIVO", r.end.x - 10, r.position.y + 19, 9, GREEN, HORIZONTAL_ALIGNMENT_RIGHT)
+		_str(ui_font, String(o.desc), r.position.x + 70, r.position.y + 35, 10, MUTED)
+		_hitboxes.append({"rect": r, "action": "fx", "arg": i, "focus": i})
+
+	# Coluna direita: prévia grande, referência, sliders, desligar.
+	var panel := Rect2(382, 68, 394, 496)
+	draw_rect(panel, Color("0d0a10eb"))
+	draw_rect(panel, Color(GOLD_DIM, 0.5), false, 1.2)
+	_str(ui_bold, "PRÉVIA AO VIVO", 396, 88, 12, GOLD)
+	_str(ui_font, String(FX_OPTIONS[sel].name), 762, 88, 10, CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	for ri in FX_REF_NAMES.size():
+		var rb := Rect2(396 + ri * 185, 356, 181, 24)
+		var r_sel := (ri == _fx_ref_idx)
+		draw_rect(rb, Color(GOLD, 0.22) if r_sel else CARD_BG)
+		draw_rect(rb, GOLD if r_sel else Color(1, 1, 1, 0.20), false, 1.3 if r_sel else 1.0)
+		_str(ui_bold, String(FX_REF_NAMES[ri]), rb.get_center().x, rb.position.y + 16, 10, GOLD if r_sel else INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_hitboxes.append({"rect": rb, "action": "fx_ref", "arg": ri})
+	var dim := 1.0 if sel > 0 else 0.5
+	for k in FX_SLIDERS.size():
+		var sl: Dictionary = FX_SLIDERS[k]
+		var sr := Rect2(396, 388 + k * 40, 366, 36)
+		var foc := (_fx_focus == FX_SLIDER_FOCUS + k)
+		draw_rect(sr, CARD_BG)
+		draw_rect(sr, GOLD if foc else Color(1, 1, 1, 0.14), false, 1.5 if foc else 1.0)
+		var v := fx_value(k)
+		var f := (v - float(sl.min)) / (float(sl.max) - float(sl.min))
+		var vt := "%d%%" % int(round(v * 100.0)) if String(sl.fmt) == "pct" else "%s×" % String.num(v, 2)
+		_str(ui_font, String(sl.label), sr.position.x + 10, sr.position.y + 15, 11, Color(INK, dim))
+		_str(ui_bold, vt, sr.end.x - 10, sr.position.y + 15, 11, Color(CYAN, dim), HORIZONTAL_ALIGNMENT_RIGHT)
+		var track := Rect2(sr.position.x + 10, sr.position.y + 23, sr.size.x - 20, 6)
+		_fx_tracks[k] = track
+		draw_rect(track, Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(track.position, Vector2(track.size.x * f, track.size.y)), Color(GOLD, 0.8 * dim))
+		var knob := Rect2(track.position.x + track.size.x * f - 4, track.position.y - 4, 8, 14)
+		draw_rect(knob, Color(GOLD if foc or _fx_drag == k else INK, dim))
+		_hitboxes.append({"rect": sr, "action": "fx_slider", "arg": k, "focus": FX_SLIDER_FOCUS + k})
+	var off := Rect2(396, 512, 366, 30)
+	var off_now := (sel == 0)
+	draw_rect(off, Color(GREEN, 0.16) if off_now else Color(RED, 0.14))
+	draw_rect(off, GOLD if _fx_focus == FX_OFF_FOCUS else (GREEN if off_now else RED), false, 1.8 if _fx_focus == FX_OFF_FOCUS else 1.2)
+	_str(ui_bold, "DESLIGADO — FUNDO ORIGINAL DO JOGO" if off_now else "DESLIGAR O FUNDO PSICODÉLICO", off.get_center().x, off.position.y + 20, 11,
+		GREEN if off_now else RED, HORIZONTAL_ALIGNMENT_CENTER)
+	_hitboxes.append({"rect": off, "action": "fx", "arg": 0, "focus": FX_OFF_FOCUS})
+	_str(ui_font, "Vale na hora e fica salvo. Só o fundo muda: interface e inimigos ficam intactos.", panel.get_center().x, 556, 9, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+
+	_draw_footer_btn(Rect2(40, 578, 226, 38), "APLICAR & SALVAR", GREEN, "apply", _fx_focus == FX_FOOTER_FOCUS)
+	_draw_footer_btn(Rect2(282, 578, 252, 38), "RESTAURAR PADRÃO (OP. 1)", GOLD, "restore", _fx_focus == FX_FOOTER_FOCUS + 1)
+	_draw_footer_btn(Rect2(550, 578, 226, 38), "VOLTAR (ESC / X)", INK, "cancel", _fx_focus == FX_FOOTER_FOCUS + 2)
+	_append_tab_hitboxes()

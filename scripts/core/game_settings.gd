@@ -17,6 +17,17 @@ const DEFAULT_SP_BAR_STYLE := &"c"
 ## A = numero no cursor, B = medidor, C = cartao. Padrao: A.
 const ABSORB_STYLES: Array[StringName] = [&"current", &"a", &"b", &"c"]
 const DEFAULT_ABSORB_STYLE := &"a"
+## Fundo psicodélico das arenas dos estratos (criador, 2026-12-04; protótipo): "off" = jogo original (padrão).
+## a..i = Maré, Vórtice, Derretimento, Entrelaçado, Ciclo de paleta, Camadas fluidas, Espiral, Cortina, Lente de lava
+## (índice = modo do shader scenes/battle/stage_psychedelic.gdshader).
+const STAGE_FX_IDS: Array[StringName] = [&"off", &"a", &"b", &"c", &"d", &"e", &"f", &"g", &"h", &"i"]
+const DEFAULT_STAGE_FX := &"off"
+const STAGE_FX_AMOUNT_RANGE := Vector2(0.0, 1.5)
+const STAGE_FX_SPEED_RANGE := Vector2(0.25, 2.0)
+const STAGE_FX_COLOR_RANGE := Vector2(0.0, 1.5)
+const DEFAULT_STAGE_FX_AMOUNT := 0.55
+const DEFAULT_STAGE_FX_SPEED := 1.0
+const DEFAULT_STAGE_FX_COLOR := 1.0
 const COUNTER_KEYS: Array[String] = [
 	"counter_wide_clash",
 	"counter_slow_mo",
@@ -92,6 +103,12 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 	var sp_name := StringName(str(raw.get("sp_bar_style", String(DEFAULT_SP_BAR_STYLE))))
 	if SP_BAR_STYLES.has(sp_name):
 		out["sp_bar_style"] = String(sp_name)
+	var fx_name := StringName(str(raw.get("stage_fx", String(DEFAULT_STAGE_FX))))
+	if STAGE_FX_IDS.has(fx_name):
+		out["stage_fx"] = String(fx_name)
+	out["stage_fx_amount"] = _clean_range(raw.get("stage_fx_amount"), STAGE_FX_AMOUNT_RANGE, DEFAULT_STAGE_FX_AMOUNT)
+	out["stage_fx_speed"] = _clean_range(raw.get("stage_fx_speed"), STAGE_FX_SPEED_RANGE, DEFAULT_STAGE_FX_SPEED)
+	out["stage_fx_color"] = _clean_range(raw.get("stage_fx_color"), STAGE_FX_COLOR_RANGE, DEFAULT_STAGE_FX_COLOR)
 	var ab_name := StringName(str(raw.get("absorb_style", String(DEFAULT_ABSORB_STYLE))))
 	if ABSORB_STYLES.has(ab_name):
 		out["absorb_style"] = String(ab_name)
@@ -99,6 +116,25 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		if raw.has(key):
 			out[key] = bool(raw[key])
 	return out
+
+
+static func _clean_range(value: Variant, bounds: Vector2, fallback: float) -> float:
+	if not (value is float or value is int):
+		return fallback
+	var v := float(value)
+	return clampf(v, bounds.x, bounds.y) if is_finite(v) else fallback
+
+
+## Fundo psicodélico (protótipo): modo do shader (0..8) ou -1 se desligado, mais os 3 sliders.
+static func stage_fx() -> Dictionary:
+	var d := load_settings()
+	var idx := STAGE_FX_IDS.find(StringName(str(d.get("stage_fx", "off"))))
+	return {
+		"mode": idx - 1,
+		"amount": float(d.get("stage_fx_amount", DEFAULT_STAGE_FX_AMOUNT)),
+		"speed": float(d.get("stage_fx_speed", DEFAULT_STAGE_FX_SPEED)),
+		"color": float(d.get("stage_fx_color", DEFAULT_STAGE_FX_COLOR)),
+	}
 
 
 static func load_settings() -> Dictionary:

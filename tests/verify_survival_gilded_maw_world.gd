@@ -86,6 +86,27 @@ func _verify_coin_jumps(visual: GildedMawVisual, ocean: Node3D) -> void:
 		"all fourteen coins eventually land on their dry outer rims after rising offshore")
 
 
+func _verify_cathedral_walls(visual: GildedMawVisual) -> void:
+	var cathedral_walls := 0
+	var walls := visual.find_children("EnclosingWalls*", "MeshInstance3D", false, false)
+	for wall: MeshInstance3D in walls:
+		var bounds := wall.global_transform * wall.get_aabb()
+		var cathedral := bounds.position.z >= 39.0 and bounds.end.z <= 80.0
+		var expected := GildedMawVisual.DARK if cathedral else GildedMawVisual.STONE
+		var material := wall.material_override as ShaderMaterial
+		check(material != null and material.get_shader_parameter("tone") == expected,
+			"D-243 wall material matches the approved Cathedral comparison at %s" % wall.name)
+		cathedral_walls += int(cathedral)
+	check(cathedral_walls == 5 and walls.size() > cathedral_walls,
+		"D-243 covers the five wall meshes shown in B and checks the other zones")
+	for floor_mesh: MeshInstance3D in visual.find_children("WalkableFloor*", "MeshInstance3D", false, false):
+		var floor_material := floor_mesh.material_override as ShaderMaterial
+		check(floor_material != null and floor_material.get_shader_parameter("tone") == GildedMawVisual.STONE,
+			"D-243 retains the existing floor stone")
+	print("GILDED CATHEDRAL | dark wall meshes=%d | other wall meshes=%d" %
+		[cathedral_walls, walls.size() - cathedral_walls])
+
+
 func _verify_fountains(visual: GildedMawVisual) -> void:
 	var anchor: Array = MAP.rooms()["II-P3"].center
 	var cell := Vector2i(int(anchor[0]), int(anchor[1]))
@@ -184,7 +205,15 @@ func _run() -> void:
 	if world._gilded_visual != null:
 		var visual: Node3D = world._gilded_visual
 		var eye: float = world.EYE_HEIGHT
+		check(visual.find_child("GoldSkyModel", true, false) == null,
+			"D-242 does not mount the old wavy sky dome")
+		var environments := visual.find_children("*", "WorldEnvironment", false, false)
+		var horizon_background := environments[0] as WorldEnvironment if environments.size() == 1 else null
+		check(horizon_background != null and horizon_background.environment.background_mode == Environment.BG_COLOR
+				and horizon_background.environment.background_color.is_equal_approx(Color("191613")),
+			"D-242 reveals the existing background shown in option B")
 		_verify_cave(visual, world)
+		_verify_cathedral_walls(visual)
 		check(not _wall_occludes(visual, Vector3(35, eye, 100), Vector3(42, eye, 100)),
 			"east overlook is open at eye level")
 		check(not _wall_occludes(visual, Vector3(5, eye, 100), Vector3(-2, eye, 100)),
@@ -224,8 +253,6 @@ func _run() -> void:
 				"Concentric lock", "Tooth coffer"]:
 			check(not visual.find_children(feature + "*", "MeshInstance3D", true, false).is_empty(),
 				"the Blender scene contains " + feature)
-		var sky_clip := visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		check(sky_clip != null and sky_clip.is_playing(), "the imported Blender sky clip is running")
 		var backdrop := world.find_child("FarBackdrop", true, false) as MeshInstance3D
 		check(backdrop != null and not backdrop.visible, "camera carries no image of the environment")
 		for piece: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):

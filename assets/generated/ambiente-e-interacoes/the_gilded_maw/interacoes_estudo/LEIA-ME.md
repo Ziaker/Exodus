@@ -94,15 +94,41 @@ python tools/audit_gilded_lock_access.py --grid captures/gilded_vault_modules/gr
 
 [Relatório com todos os fechamentos](../../../../../captures/gilded_lock_access/acessos.json) · [Saída da auditoria](../../../../../captures/gilded_lock_access/auditoria.log).
 
+### Encaixe do cofre em escala original na Catedral
+
+No projeto atual, um raio na altura dos olhos de Fallen encontrou a folha fechada nas três modalidades e no cofre duplo. A mesma linha ficou livre com as folhas abertas. A porta de pagamento ocupou 2,96 unidades de largura fechada e 3,36 aberta. Com a folha aberta, o cofre duplo ocupou 2,32 de profundidade, contra 1,49 fechado.
+
+A prévia no trecho entre `IV-L2` e `IV-P3` preserva a escala do modelo. No corredor, partes do cofre entram nas paredes. No centro de `IV-L2`, ele cabe entre as paredes, mas chega a ultrapassar o teto em 0,77 unidade durante a abertura. O ensaio B aplica à área varrida pelas dobradiças o mesmo cálculo de altura que o Survival já usa para abrigar as peças modeladas. Nas 56 poses amostradas, os vértices ficaram dentro das paredes e abaixo da abóbada. A folga da pedra é compatível com a escala original nessa prévia. A passagem do jogador, a montagem com a decoração e a posição do cofre exigem validação antes da integração.
+
+[Vídeo com os dois encaixes no Survival](../../../../../captures/gilded_lock_fit/cofre_encaixe_A_B.mp4) · [Teste das folhas e do alcance](../../../../../captures/gilded_lock_fit/probe_fit.log) · [Teste da abóbada durante a abertura](../../../../../captures/gilded_lock_fit/capture_revisao.log).
+
+[Cofre_e_Abobada_IV-L2.blend](Cofre_e_Abobada_IV-L2.blend) contém o recorte da sala exportado do Godot em escala original. No seletor de cenas, `A · Abóbada atual` e `B · Abóbada com folga` mostram o mesmo cofre sob os dois tetos. A linha do tempo anima os controles `abertura` dos dois cofres separadamente. Para editar uma pose isolada, selecione o cofre no Outliner e ajuste a propriedade no quadro desejado. As paredes continuam disponíveis na coleção `Pedra do Survival`, e a câmera em corte mostra o teto em arame para deixar a abertura visível.
+
+O Blender MCP 2.2 montou e salvou a cena. A reabertura do `.blend` com Blender 5.2.2 verificou 56 poses em cada versão. O teto A apresentou até 17 vértices do modelo-fonte acima da pedra, com interseção máxima de 0,772 unidade. Nenhum vértice ultrapassou o teto B. [Corte animado no Blender](../../../../../captures/gilded_lock_fit/export_blender/abobada_corte_blender.mp4) · [Teste do arquivo salvo](../../../../../captures/gilded_lock_fit/export_blender/verify_saved.log).
+
+O ensaio de travessia no Godot incluiu a decoração existente de `IV-L2`. No centro da sala, a folha externa cruza três vergas durante a abertura. O teste encontrou três encaixes livres. A gravação usa o que desloca o cofre meio bloco para oeste e conserva a orientação anterior. A abóbada foi recalculada só para essa posição. Nas 56 poses, o teste não detectou interseções com a pedra nem com a decoração. Fallen atravessou do leste para o oeste usando quatro passos normais do Survival.
+
+Fechado, o cofre ocupa o caminho central e deixa um desvio lateral navegável. O encaixe é adequado à inspeção do cofre, enquanto o uso para fechar um ramal ainda depende da posição e de uma regra de bloqueio aprovadas. [Abertura e travessia em primeira pessoa](../../../../../captures/gilded_lock_fit/travessia_cofre_IV-L2.mp4) · [Teste com as coordenadas dos encaixes e desvios](../../../../../captures/gilded_lock_fit/traversal_final.log).
+
 ## Midas na ponte e na fonte
 
 [Midas_Ponte_e_Fonte.blend](Midas_Ponte_e_Fonte.blend) contém os seis estágios de cada objeto, com as duas câmeras e a iluminação fixas dentro de cada estudo. Na ponte, a crosta invade o canal e se une numa faixa contínua entre as margens. Na fonte, o reservatório começa com uma boca aberta. Os jatos engrossam, a crosta ocupa a boca e o reservatório termina fundido ao contraforte. As mudanças estão na malha, nos veios de superfície e nas massas adicionadas. Os estados são experimentos de arte.
 
-As duas pranchas de `captures/gilded_midas_landscape/` mostram os seis estágios e o primeiro e último em primeira pessoa com o filtro do Godot. A boca da fonte lê melhor na câmera de exploração. No enquadramento geral, os veios iniciais ainda se confundem com a borda de bronze. Na ponte, a associação ao escoamento vem do canal lateral e das estrias da travessia. Uma futura animação contínua ajudaria a mostrar o congelamento do fluxo.
+As duas pranchas de `captures/gilded_midas_landscape/` mostram os seis estágios e o primeiro e último em primeira pessoa com o filtro do Godot. A boca da fonte lê melhor na câmera de exploração. No enquadramento geral, os veios iniciais ainda se confundem com a borda de bronze. Na ponte, a associação ao escoamento vem do canal lateral e das estrias da travessia.
 
 Para reproduzir, execute `runpy.run_path(path)["build"]()` no Blender MCP com o caminho de `tools/model_gilded_midas_landscape.py`. Abra a biblioteca em `captures/gilded_midas_landscape/` e execute o mesmo script com `-- --render-study`. O filtro recebe as visões com `tools/filter_gilded_study_matrix.gd -- gilded_midas_landscape fonte_1_pov fonte_6_pov ponte_1_pov ponte_6_pov`. Rode `python tools/sheet_gilded_midas_landscape.py` para remontar as pranchas.
 
 Na base `f0d8bf051f9bd4bf3a9df99e371770c60a4a36c5`, o Blender reabriu o arquivo final com `-- --verify-study` e registrou `MIDAS LANDSCAPE VERIFIED 12 2524`. A contagem inclui cada cena inteira. O máximo ficou abaixo de 3.000. Foram conferidas 12 vistas comparáveis e quatro vistas de exploração filtradas. A verificação geométrica identifica a travessia contínua nos dois últimos estados, sem testar jogabilidade ou colisão.
+
+### Crescimento da travessia
+
+[Ponte_de_Midas_Animada.blend](Ponte_de_Midas_Animada.blend) usa a malha da assimilação já modelada. Os Geometry Nodes fazem a crosta avançar a partir das margens, incluindo as estrias e os encaixes nas pedras. O leito monetário fica visível sob o vão até as duas frentes se encontrarem. No Outliner, o objeto `Midas · Crescimento da travessia` expõe a propriedade `crescimento`. A linha do tempo permite ver e editar as poses desse controle.
+
+O Blender MCP montou a cena. A reabertura do arquivo salvo conferiu 58 quadros, com pico de 2.636 vértices avaliados na cena inteira. A verificação por raios confirmou 24 extensões diferentes de apoio e a união completa apenas no quadro 47. O vídeo compara a câmera de exploração e o corte lateral sob o filtro misto do Godot. [Vídeo com filtro](../../../../../captures/gilded_midas_growth/ponte_de_midas_crescimento.mp4) · [Verificação do arquivo salvo](../../../../../captures/gilded_midas_growth/verify_saved_growth.log).
+
+Na prévia jogável do Survival, a malha avaliada do Blender entra no ramal das Fontes de Midas. A cena de revisão substitui duas faces do piso em `(8, 140)` pelo canal revestido e testa a passagem no eixo do deslocamento. O passo fica bloqueado enquanto faltar apoio. No quadro 46, há 46 de 47 pontos de apoio. No quadro 47, os 47 pontos estão apoiados e o deslocamento normal atravessa em dois passos, nos dois sentidos. Com o vão aberto, o circuito contorna a interrupção em 38 passos e a rota principal até a arena continua acessível. O conjunto visível da ponte e do canal chegou a 2.350 vértices no Godot.
+
+O ramal e a partida automática da animação pertencem ao ensaio local. A posição definitiva, o acionamento da Maldição de Midas e a persistência da transformação continuam sem definição. [Vídeo no Survival](../../../../../captures/gilded_midas_growth/ponte_de_midas_no_survival.mp4) · [Abrir prévia](../../../../../captures/gilded_midas_growth/jogar_ponte.cmd).
 
 ### Estados exportados para Godot
 
@@ -172,6 +198,12 @@ O Godot 4.7.2 reabriu a cena em um projeto isolado, sem os GLBs de origem, e des
 ```powershell
 & $d03Blender -b --factory-startup $d03Arena --python-exit-code 4 --python tools/export_gilded_battle_stage.py -- --output "$d03Art/interacoes_estudo/arena_exportada"
 ```
+
+### Entrada da Mandíbula no Survival
+
+Do corredor entre `V-P5` e `V-P6`, Fallen chega à arena em cinco passos. A malha da decoração ficou fora da linha da câmera durante a aproximação, em repouso e na altura do balanço do passo. Os dois ensaios abriram a batalha da célula `(25, 10)` no mesmo quadro, com as mesmas três figuras 2D e o HUD real. O comando FIGHT abriu a seleção de alvo e enfileirou o ataque a Lakshmi, guardiã usada pelo estrato hoje.
+
+O ensaio B usa a malha nativa da Mandíbula e o enquadramento exportado do Blender. O Godot reproduz o degradê de fundo do arquivo e aproxima as luminárias de área com luzes pontuais nas mesmas posições. O filtro misto incide sobre o cenário, atrás das figuras e do HUD. O cenário desenhou 4.736 triângulos. Os flancos continuam escuros, e a abertura central contrasta com a figura do guardião. A escolha do palco e o encontro de Ophaniel seguem em revisão. [Vídeo da exploração até a seleção de alvo](../../../../../captures/gilded_arena_in_survival/mandibula_survival_A_B.mp4) · [Renderização no Survival](../../../../../captures/gilded_arena_in_survival/final_B.log).
 
 ## Auditoria de entrega do prompt mestre
 

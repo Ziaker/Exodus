@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Exodus · Fundo psicodélico das arenas (protótipo, 3 opções)</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 18px; background: #120609; color: #d9b9a0; font: 13px/1.4 Consolas, monospace; }
+  h1 { font-size: 15px; margin: 0 0 4px; color: #e8c9a8; }
+  p.note { margin: 0 0 12px; color: #9a7a6a; max-width: 1120px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 544px); gap: 14px 14px; }
+  .grid.solo { grid-template-columns: 1088px; }
+  .cell { cursor: pointer; }
+  .cell.hidden { display: none; }
+  .lbl { margin: 0 0 4px; color: #e8c9a8; }
+  .lbl small { color: #8a6a5a; }
+  canvas { width: 544px; height: 298px; image-rendering: pixelated; display: block; border: 1px solid #3a1a22; background: #000; }
+  .solo canvas { width: 1088px; height: 596px; }
+  .bar { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .bar label { display: flex; gap: 6px; align-items: center; }
+  button { background: #2a111a; color: #e8c9a8; border: 1px solid #5c1c2b; padding: 3px 10px; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Fundo animado distorcido · arenas dos estratos · 3 opções</h1>
+<p class="note">Todas usam o ambiente atual do palco (céu plasma, lua, colinas, chão queimado com fissuras e brasas) como base.
+Só o fundo se distorce; sem inimigos, HUD ou efeitos de combate. Clique num painel para ampliar/voltar. Protótipo: nada disto está no jogo.</p>
+<div class="bar">
+  <button id="pause">pausar</button>
+  <label>intensidade <input id="amp" type="range" min="0" max="1.5" step="0.05" value="1"><span id="ampv">1.00</span></label>
+  <label>velocidade <input id="spd" type="range" min="0.2" max="2" step="0.05" value="1"><span id="spdv">1.00</span></label>
+</div>
+<div class="grid" id="grid"></div>
+
+<script>
+'use strict';
+const W = 272, H = 149, PIX = 2;            // 544x298 em células de 2 px (igual ao palco)
+const SVG_Y = 298 / 251, HORIZON = 214;
+const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bayer = (x, y) => BAYER[(x & 3) + (y & 3) * 4] / 16;
+const fract = v => v - Math.floor(v);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const mix = (a, b, k) => a + (b - a) * k;
+const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+
+/* ---------- cena do jogo (port de battle_stage_scene.gdshaderinc) ---------- */
+const C = {
+  FAR_HILL: [.208,.098,.141], MID_HILL: [.231,.153,.157],
+  SOIL_FAR: [.231,.153,.157], SOIL_MID: [.290,.200,.161], SOIL_NEAR: [.380,.267,.180],
+  CRACK: [.106,.059,.067], EMBER: [.733,.239,.282], MOON: [.682,.337,.365]
+};
+const FAR = [[0,168],[62,138],[95,143],[131,108],[170,134],[227,130],[268,94],[307,141],[371,127],[417,100],[460,131],[505,116],[544,145]];
+const MID = [[0,202],[84,188],[120,198],[187,169],[243,195],[315,181],[374,192],[437,162],[500,189],[544,174]];
+const hash2 = (x, y) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  return mix(mix(hash2(ix, iy), hash2(ix + 1, iy), fx), mix(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), fx), fy);
+}
+function ridge(pts, x, mid) {
+  for (let i = 0; i < pts.length - 1; i++) if (x <= pts[i + 1][0]) {
+    const k = (x - pts[i][0]) / (pts[i + 1][0] - pts[i][0]);
+    const y = mix(pts[i][1], pts[i + 1][1], k) * SVG_Y;
+    return mid ? 192 + (y - 192) * 0.45 : y;
+  }
+  return mid ? HORIZON : pts[pts.length - 1][1] * SVG_Y;
+}
+function crackEdge(qx, qy) {
+  const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
+  let d1 = 8, d2 = 8;
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+    const ox = hash2(ix + x, iy + y), oy = hash2(ix + x + 17, iy + y + 17);
+    const d = Math.hypot(x + ox - fx, y + oy - fy);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+// Bake do que é estático: chão/colinas, máscara de céu, lua, brasas
+const gR = new Float32Array(W * H), gG = new Float32Array(W * H), gB = new Float32Array(W * H);
+const isSky = new Uint8Array(W * H), isMoon = new Uint8Array(W * H), emberH = new Float32Array(W * H);
+(function bake() {
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
+    const i = cx + cy * W, px = cx * PIX, py = cy * PIX;
+    let col = null;
+    if (py >= ridge(FAR, px, false)) col = C.FAR_HILL;
+    if (py >= ridge(MID, px, true)) col = C.MID_HILL;
+    if (py >= HORIZON) {
+      const dy = Math.max(py - HORIZON, .5), z = 40 / dy;
+      const qx = (px - 272) * z / 40, qy = z, near = clamp(dy / (298 - HORIZON), 0, 1);
+      const patch = vnoise(qx * 1.3, qy * .9) + near * .55;
+      col = patch < .55 ? C.SOIL_FAR : (patch < .95 ? C.SOIL_MID : C.SOIL_NEAR);
+      const wx = qx * .9 + .6 * vnoise(qx * 1.7, qy * 1.7), wy = qy * .7 + .6 * vnoise(qx * 1.7 + 9, qy * 1.7 + 9);
+      const e = crackEdge(wx, wy);
+      const width = mix(0, .07, smooth(.18, 1, near)) * (.6 + .8 * vnoise(qx * 3, qy * 3));
+      if (e < width) { col = C.CRACK; const h = hash2(cx, cy); if (h > .985 && e < width * .4) emberH[i] = h; }
+      if (near < .07) col = C.MID_HILL;
+    }
+    if (col) { gR[i] = col[0]; gG[i] = col[1]; gB[i] = col[2]; }
+    else {
+      isSky[i] = 1;
+      const mx = (px - 426) / 37, my = (py - 85 * SVG_Y) / (37 * SVG_Y);
+      if (mx * mx + my * my < 1) isMoon[i] = 1;
+    }
+  }
+})();
+const PLASMA = [[.361,.110,.169],[.263,.102,.149],[.380,.267,.180],[.682,.337,.365],[.733,.239,.282],[.208,.098,.141]].map(c => c.map(v => v * .6));
+function plasma(cx, cy, t0, o) {
+  const t = t0 * .8, c0x = 68 + 40 * Math.sin(t * .5), c0y = 74 + 25 * Math.cos(t * .37);
+  const v = Math.sin(cx * .07 + t) + Math.sin(cy * .09 - t * 1.3) + Math.sin((cx + cy) * .05 + t * .7) + Math.sin(Math.hypot(cx - c0x, cy - c0y) * .12);
+  const lv = (v + 4) / 8 * 6 + t * .6;
+  const idx = Math.floor(lv) + (fract(lv) > bayer(cx, cy) ? 1 : 0);
+  const p = PLASMA[((idx % 6) + 6) % 6]; o[0] = p[0]; o[1] = p[1]; o[2] = p[2];
+}
+// "base": o fundo original do jogo, em qualquer célula (coords arredondadas, presas à tela)
+function base(cx, cy, t, o) {
+  cx = clamp(Math.round(cx), 0, W - 1); cy = clamp(Math.round(cy), 0, H - 1);
+  const i = cx + cy * W;
+  if (isSky[i]) {
+    plasma(cx, cy, t, o);
+    if (isMoon[i]) { o[0] = mix(o[0], C.MOON[0], .22); o[1] = mix(o[1], C.MOON[1], .22); o[2] = mix(o[2], C.MOON[2], .22); }
+  } else {
+    o[0] = gR[i]; o[1] = gG[i]; o[2] = gB[i];
+    if (emberH[i] && Math.sin(t * .7 + emberH[i] * 40) > .2) { o[0] = C.EMBER[0]; o[1] = C.EMBER[1]; o[2] = C.EMBER[2]; }
+  }
+}
+/* ---------- utilidades de cor ---------- */
+function hue(o, deg, sat) {
+  const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const r = o[0], g = o[1], b = o[2];
+  const Y = .299*r + .587*g + .114*b, I = .596*r - .274*g - .322*b, Q = .211*r - .523*g + .312*b;
+  const I2 = (I*cs - Q*sn) * sat, Q2 = (I*sn + Q*cs) * sat;
+  o[0] = Y + .956*I2 + .621*Q2; o[1] = Y - .272*I2 - .647*Q2; o[2] = Y - 1.106*I2 + 1.703*Q2;
+}
+// quantização com Bayer 4x4 — mantém o visual pixelado do jogo
+const LV = 7;
+function put(img, cx, cy, r, g, b) {
+  const k = bayer(cx, cy), p = (cx + cy * W) * 4;
+  img[p]   = clamp(Math.floor(clamp(r,0,1) * LV + k), 0, LV) / LV * 255;
+  img[p+1] = clamp(Math.floor(clamp(g,0,1) * LV + k), 0, LV) / LV * 255;
+  img[p+2] = clamp(Math.floor(clamp(b,0,1) * LV + k), 0, LV) / LV * 255;
+  img[p+3] = 255;
+}
+const MOONC = [213, 50];
+
+/* ---------- 0 · original ---------- */
+function fxOriginal(img, t, amp) {
+  const o = [0,0,0];
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { base(cx, cy, t, o); put(img, cx, cy, o[0], o[1], o[2]); }
+}
+
+/* ---------- A · Maré: o mundo inteiro ondula como líquido, matiz gira, anéis saem da lua ---------- */
+function fxMare(img, t, amp) {
+  const o = [0,0,0];
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
+    const mx = cx - MOONC[0], my = cy - MOONC[1], r = Math.hypot(mx, my);
+    const ex = cy < 107 ? 1 : .55;                       // chão ondula menos para continuar legível
+    let dx = (6 * Math.sin(cy * .12 + t * 1.6) + 3 * Math.sin(cy * .31 - t * 2.3)) * amp * ex;
+    let dy = 3.2 * Math.sin(cx * .09 + t * 1.2) * amp * ex;
+    // redemoinho em volta da lua
+    const sw = 1.4 * Math.exp(-r / 38) * Math.sin(t * .8) * amp, cs = Math.cos(sw), sn = Math.sin(sw);
+    const sx = cx + dx, sy = cy + dy;
+    const rx = MOONC[0] + (sx - MOONC[0]) * cs - (sy - MOONC[1]) * sn, ry = MOONC[1] + (sx - MOONC[0]) * sn + (sy - MOONC[1]) * cs;
+    base(rx, ry, t, o);
+    const h = (38 * Math.sin(cx * .025 + cy * .04 + t * .7) + 22 * Math.sin(r * .1 - t * 2)) * amp;
+    const sk = isSky[clamp(Math.round(rx),0,W-1) + clamp(Math.round(ry),0,H-1) * W] ? 1 : .35;   // colinas/chão mudam menos
+    hue(o, h * sk, 1 + .25 * amp * sk);
+    const ring = (sk === 1 ? .12 : .02) * amp * Math.sin(r * .35 - t * 3);
+    const g = sk === 1 ? 1.25 : 1.0;
+    put(img, cx, cy, o[0] * g + ring, o[1] * g + ring, o[2] * g + ring);
+  }
+}
+
+/* ---------- B · Túnel: o céu vira um vórtice em espiral rumo ao horizonte; colinas e chão ficam ---------- */
+const TUN = [[.07,.02,.06],[.36,.11,.17],[.73,.24,.28],[.82,.55,.24],[.42,.17,.50],[.12,.42,.40]];
+function fxTunel(img, t, amp) {
+  const o = [0,0,0];
+  const vx = 136, vy = 96;
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
+    const i = cx + cy * W;
+    if (isSky[i]) {
+      const dx = cx - vx, dy = (cy - vy) * 1.5, r = Math.hypot(dx, dy) + .001, a = Math.atan2(dy, dx);
+      const k = 520 / (r + 8) + t * 1.2 * (.4 + .6 * amp);
+      const arm = a / (2 * Math.PI) * 7 + t * .3;
+      const band = Math.floor(k * .8 + r * .09 * amp + arm * amp * 1.3);
+      const p = TUN[((band % 6) + 6) % 6];
+      const fade = .35 + .65 * smooth(4, 70, r);          // escuro no centro do túnel, vivo na borda
+      let rr = p[0] * fade, gg = p[1] * fade, bb = p[2] * fade;
+      // mantém a lua do ambiente por cima do túnel
+      if (isMoon[i]) { rr = mix(rr, C.MOON[0], .35); gg = mix(gg, C.MOON[1], .35); bb = mix(bb, C.MOON[2], .35); }
+      // mistura com o plasma original para o ambiente não sumir
+      plasma(cx, cy, t, o);
+      const m = .22 * (1 - amp * .5);
+      put(img, cx, cy, mix(rr, o[0], m), mix(gg, o[1], m), mix(bb, o[2], m));
+    } else {
+      // chão e colinas: tremor de calor leve + pulso de matiz nas fissuras
+      const sh = 1.4 * amp * Math.sin(cy * .35 + t * 2.4) * smooth(20, 60, cy - 100);
+      base(cx + sh, cy, t, o);
+      hue(o, 22 * amp * Math.sin(t * .9 + cx * .02), 1 + .4 * amp);
+      put(img, cx, cy, o[0] * 1.1, o[1] * 1.1, o[2] * 1.1);
+    }
+  }
+}
+
+/* ---------- C · Derretimento: pinga para baixo, rasga em faixas, canais RGB se separam, paleta pulsa ---------- */
+function fxDerrete(img, t, amp) {
+  const o = [0,0,0], a = [0,0,0], b = [0,0,0];
+  const frame = Math.floor(t * 7);
+  const split = (2 + 3.5 * Math.pow(Math.sin(t * .9), 2)) * amp;
+  const pulse = smooth(.8, .98, Math.sin(t * .45));
+  for (let cy = 0; cy < H; cy++) {
+    // faixas rasgadas: algumas linhas deslizam de lado, mudando ~7x por segundo
+    const band = Math.floor(cy / 5), bs = hash2(band, frame);
+    const tear = bs > .92 ? (bs - .92) * 200 * amp * (hash2(band, 3) > .5 ? 1 : -1) : 0;
+    for (let cx = 0; cx < W; cx++) {
+      const col = Math.floor(cx / 3), n = hash2(col, 7);
+      const drip = n * n * 12 * amp * (.5 + .5 * Math.sin(t * .6 + n * 6.28)) * (cy < 110 ? 1 : .5);
+      const sx = cx + tear, sy = cy - drip + 2 * Math.sin(cx * .08 + t);
+      base(sx + split, sy, t, o); base(sx, sy, t, a); base(sx - split, sy, t, b);
+      let r = o[0], g = a[1], bl = b[2];
+      // paleta que pulsa: gira o matiz e acende (quase solarização)
+      const px = [r, g, bl];
+      hue(px, 75 * pulse * amp + 18 * Math.sin(t * .6 + cy * .02), 1 + .5 * pulse * amp);
+      const lum = (cy & 1) ? .86 : 1;                       // linhas de varredura
+      put(img, cx, cy, px[0] * 1.2 * lum, px[1] * 1.2 * lum, px[2] * 1.2 * lum);
+    }
+  }
+}
+
+/* ---------- UI ---------- */
+const OPTS = [
+  { id: 'o', name: 'Original', sub: 'palco atual do jogo, sem distorção', fx: fxOriginal },
+  { id: 'a', name: 'A · Maré', sub: 'ondulação líquida + redemoinho da lua + matiz girando', fx: fxMare },
+  { id: 'b', name: 'B · Túnel', sub: 'céu vira vórtice espiral; colinas e chão preservados', fx: fxTunel },
+  { id: 'c', name: 'C · Derretimento', sub: 'pinga, rasga em faixas, RGB separado, paleta pulsa', fx: fxDerrete }
+];
+const grid = document.getElementById('grid');
+OPTS.forEach(op => {
+  const d = document.createElement('div'); d.className = 'cell'; d.dataset.id = op.id;
+  d.innerHTML = `<div class="lbl">${op.name} <small>${op.sub}</small></div><canvas width="${W}" height="${H}"></canvas>`;
+  grid.appendChild(d);
+  op.cv = d.querySelector('canvas'); op.ctx = op.cv.getContext('2d'); op.data = op.ctx.createImageData(W, H);
+  op.el = d;
+  d.onclick = () => {
+    const solo = grid.classList.contains('solo') && !d.classList.contains('hidden');
+    if (solo) { grid.classList.remove('solo'); OPTS.forEach(x => x.el.classList.remove('hidden')); }
+    else { grid.classList.add('solo'); OPTS.forEach(x => x.el.classList.toggle('hidden', x !== op)); }
+  };
+});
+let paused = false, amp = 1, spd = 1, T = 0, last = performance.now();
+document.getElementById('pause').onclick = e => { paused = !paused; e.target.textContent = paused ? 'continuar' : 'pausar'; };
+document.getElementById('amp').oninput = e => { amp = +e.target.value; document.getElementById('ampv').textContent = amp.toFixed(2); };
+document.getElementById('spd').oninput = e => { spd = +e.target.value; document.getElementById('spdv').textContent = spd.toFixed(2); };
+// gancho para captura determinística: ?t=3.5 congela no instante
+const q = new URLSearchParams(location.search);
+if (q.has('t')) { T = +q.get('t'); paused = true; }
+if (q.has('solo')) { const op = OPTS.find(x => x.id === q.get('solo')); if (op) op.el.click(); }
+window.setT = v => { T = v; paused = true; draw(); };
+function draw() {
+  OPTS.forEach(op => {
+    if (op.el.classList.contains('hidden')) return;
+    op.fx(op.data.data, T, amp);
+    op.ctx.putImageData(op.data, 0, 0);
+  });
+}
+function loop(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (!paused) T += dt * spd;
+  draw(); requestAnimationFrame(loop);
+}
+draw(); requestAnimationFrame(loop);
+window.sheet = function(ts, id) {   // auditoria: uma opção em vários instantes, empilhados
+  document.body.innerHTML = '<div id="sh" style="display:grid;grid-template-columns:repeat(2,544px);gap:6px"></div>';
+  const op = OPTS.find(x => x.id === id), im = new ImageData(W, H);
+  ts.forEach(tt => { const c = document.createElement('canvas'); c.width = W; c.height = H;
+    c.style.cssText = 'width:544px;height:298px;image-rendering:pixelated'; op.fx(im.data, tt, amp); c.getContext('2d').putImageData(im, 0, 0); document.getElementById('sh').appendChild(c); });
+};
+</script>
+</body>
+</html>
