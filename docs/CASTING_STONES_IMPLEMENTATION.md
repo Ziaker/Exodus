@@ -5,7 +5,9 @@
 fallback do Scribe sem magias desconhecidas continuam **pendentes do criador**. Nenhum visual
 foi declarado aprovado por este documento.
 
-**Base:** `main` publicada em `375eb7b` (D-248 a D-251) + trabalho concorrente preservado.
+**Base:** `main` publicada em `516909d` (D-252 a D-254) + D-255. O ID D-252 do lote PHYS
+remoto foi preservado; esta decisão foi renumerada de D-252 para D-255 para não colidir com
+D-252/D-253/D-254. O trabalho concorrente não commitado foi preservado.
 A decisão canônica é a **D-255** em `docs/DECISIONS.md`; o GDD, `SURVIVAL_MODE.md` e
 `COMBAT_SPEC.md` registram o mesmo contrato.
 
