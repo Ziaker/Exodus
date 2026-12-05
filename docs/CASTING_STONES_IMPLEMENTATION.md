@@ -1,8 +1,9 @@
 # D-255 — Casting Stones (implementação)
 
-**Status:** mecânica implementada e testada headless em 2026-12-05; **opção C aprovada pelo
-criador**. As figuras/diálogos dos quatro NPCs, o adversário concreto do Nameless Magus e o
-fallback do Scribe sem magias desconhecidas continuam pendentes do criador.
+**Status:** mecânica implementada e testada headless em 2026-12-05; **opções C do arremesso e
+das figuras dos quatro NPCs aprovadas pelo criador**. Os diálogos dos NPCs, o adversário
+concreto do Nameless Magus e o fallback do Scribe sem magias desconhecidas continuam
+pendentes do criador.
 
 **Base:** `main` publicada em `516909d` (D-252 a D-254) + D-255. O ID D-252 do lote PHYS
 remoto foi preservado; esta decisão foi renumerada de D-252 para D-255 para não colidir com
@@ -110,7 +111,7 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 - `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
 - `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
 - `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
-- `tests/verify_casting_stones.gd` — 1.329 verificações (catálogo, save, colocação, NPCs,
+- `tests/verify_casting_stones.gd` — 1.341 verificações (catálogo, save, colocação, NPCs,
   curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação, VFX hook).
 - `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
 
@@ -118,8 +119,9 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 
 1. **Estética do arremesso:** escolher A, B ou C após os vídeos; a variante A está ativa como
    placeholder.
-2. **Figuras/diálogos dos quatro NPCs:** as artes atuais são placeholders de corpo inteiro do
-   SMT VX; diálogos são provisórios.
+2. **Figuras dos NPCs:** opção C escolhida (Stonekeeper `P99_if魔界人1.png`, Engraver
+   `P99_if魔界人5.png`, Magus `P99_メシア02.png`, Scribe `P99_一般♂20.png`). Os **diálogos**
+   continuam provisórios até a homologação do criador.
 3. **Adversário do Nameless Magus:** confirmar o humano/mago existente, o custo da derrota e
    se o encontro é consumido na derrota (o modelo atual restaura HP/EN/grupo/continues e
    consome o encontro).
@@ -128,6 +130,6 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 
 ## Evidência
 
-Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1329 FAILED: 0`.
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1341 FAILED: 0`.
 Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
 entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).

@@ -3797,7 +3797,7 @@ Prompt de implementação: [2026-12-05-prompt-arremessaveis-phys-d253.md](plans/
 
 ### D-255 · Casting Stones (2026-12-05)
 
-**Mecânica implementada; opção C aprovada; figuras/diálogos dos NPCs, adversário do Magus e fallback do Scribe pendentes do criador.**
+**Mecânica implementada; opções C do arremesso e das figuras dos NPCs aprovadas; diálogos dos NPCs, adversário do Magus e fallback do Scribe pendentes do criador.**
 
 Quinze consumíveis exclusivos do Survival conjuram a magia ou prece original: MEND, IGNOMA, THUNDER CALL, WEAKEN, MARK OF SUN, Seti, Hema, Seshen, Kha Heka, Metut iguep, Refuah, Ra'am, Magen, Zohar e Mishpat. O item é `casting_stone_<magia>` e o nome exibido é `C. Stone: <grafia original>`. Qualquer personagem com o comando ITEM pode usar; não é preciso conhecer a magia.
 
@@ -3807,6 +3807,6 @@ No mapa, só MEND (20 HP) e Refuah (25 HP) são usáveis, sem custo de recurso, 
 
 **Economia e NPCs.** As pedras são exclusivas de quatro encontros por estrato, com sorteios independentes: The Stonekeeper (10%; 4 tipos distintos, 3 unidades por tipo), The Engraver (20%; 3 ofertas, troca 2 por 1, uma vez), The Nameless Magus (15%; duelo opcional, vitória dá 2 de um tipo) e The Forsaken Scribe (15%; 3 magias desconhecidas, priorizando uma de cada origem, 1 presente). Preço do Stonekeeper: 40 + 2 × EN base (Mazik/Animal) e 90 fixos (preces), sem inflação ou desconto. Não há drops, baús, estoque do santuário ou mercador errante com pedras.
 
-Ofertas, compras, troca, duelo e claim persistem no save v4; campos ausentes começam em zero/vazio. A opção C foi aprovada pelo criador em 2026-12-05: rotação com rastro de tinta/energia. A rocha é o único projétil; quando a magia original teria um voo próprio (IGNOMA, Seti, Hema, Kha Heka), o VFX entra diretamente no impacto, inclusive em alvos próprios e aliados. A apresentação não cria turno, hit, reação ou evento. As figuras/diálogos dos NPCs e o adversário concreto do Magus aguardam o criador. O fallback do Scribe sem magias desconhecidas não inventa prêmio.
+Ofertas, compras, troca, duelo e claim persistem no save v4; campos ausentes começam em zero/vazio. A opção C foi aprovada pelo criador em 2026-12-05: rotação com rastro de tinta/energia. A rocha é o único projétil; quando a magia original teria um voo próprio (IGNOMA, Seti, Hema, Kha Heka), o VFX entra diretamente no impacto, inclusive em alvos próprios e aliados. A apresentação não cria turno, hit, reação ou evento. As figuras dos NPCs usam a opção C escolhida; os diálogos, o adversário concreto do Magus e o fallback do Scribe aguardam o criador. O fallback do Scribe sem magias desconhecidas não inventa prêmio.
 
 Testes: `tests/verify_casting_stones.gd` (catálogo, save v3/v4, colocação, transações, curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação e VFX hook).

@@ -25,14 +25,15 @@ const NPC_TEXTS := {
 	"magus": "Name a stone and beat me for it. Or walk away.",
 	"scribe": "I carve stones for those who cannot pray. Take one, and forget my name.",
 }
-## Figuras provisórias de corpo inteiro (SMT VX já autorizado); a aparência final é do criador.
+## Figuras escolhidas pelo criador (opção C, 2026-12-05): corpo inteiro SMT VX já autorizado.
+## Os diálogos continuam provisórios até a homologação do criador.
 ## Caminho local para não criar dependência circular de class_name com SurvivalData.
 const NPC_REF_PICTURES := "res://Shin Megami Tensei VX The Genesis/Shin Megami Tensei The Genesis/Graphics/Pictures/"
 const NPC_PICTURE_FILES := {
-	"stonekeeper": "P99_魔界♂01a.png",
-	"engraver": "P99_魔界♂02a.png",
-	"magus": "P99_メシア04.png",
-	"scribe": "P99_メシア06.png",
+	"stonekeeper": "P99_if魔界人1.png",
+	"engraver": "P99_if魔界人5.png",
+	"magus": "P99_メシア02.png",
+	"scribe": "P99_一般♂20.png",
 }
 const ORIGIN_ORDER: Array[String] = ["mazik", "animal", "prayer"]
 

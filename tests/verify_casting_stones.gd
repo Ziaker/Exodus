@@ -54,6 +54,7 @@ func check(ok: bool, why: String) -> void:
 
 func _run() -> void:
 	await _test_catalog()
+	await _test_npc_figures()
 	await _test_inventory_and_save()
 	await _test_placement()
 	await _test_offers()
@@ -127,6 +128,22 @@ func _test_catalog() -> void:
 		check(not SurvivalData.SHOP_FIXED.has(id) and not SurvivalData.SHOP_ROTATING.has(id), "%s not in normal shop" % id)
 		check(not SurvivalAllies.ITEM_REQUESTS.has(id), "%s not a recruit gift" % id)
 	check(SurvivalData.shop_item("casting_stone_mend").is_empty() == false, "shop_item resolves a stone")
+
+
+func _test_npc_figures() -> void:
+	var expected := {
+		"stonekeeper": "P99_if魔界人1.png",
+		"engraver": "P99_if魔界人5.png",
+		"magus": "P99_メシア02.png",
+		"scribe": "P99_一般♂20.png",
+	}
+	var seen := {}
+	for kind in SurvivalCastingStones.NPC_KINDS:
+		var path := SurvivalCastingStones.npc_picture(kind)
+		check(path.ends_with(String(expected[kind])), "%s uses the approved option C figure" % kind)
+		check(FileAccess.file_exists(path), "%s figure exists: %s" % [kind, path])
+		check(not seen.has(path), "%s figure is distinct" % kind)
+		seen[path] = true
 
 
 # ------------------------------------------------------------------ estado/save
