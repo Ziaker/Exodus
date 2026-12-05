@@ -65,6 +65,7 @@ func _run() -> void:
 	await _test_npc_ui()
 	await _test_magus_duel()
 	await _test_upgrades_use_base()
+	await _test_vfx_targets()
 	await _test_battle_parity()
 	await _test_plan_flow()
 	await _test_queue_and_silence()
@@ -642,6 +643,29 @@ func _test_upgrades_use_base() -> void:
 	check(hero.acts_available == 3, "learned spell still uses the upgraded 1 ACT")
 	SkillBook.clear_survival_upgrades()
 	SurvivalState.patch({"skill_upgrades": {}})
+	b.queue_free()
+	await process_frame
+	SurvivalState.clear()
+
+
+# ------------------------------------------------------------------ VFX por alvo
+
+func _test_vfx_targets() -> void:
+	await _new_battle()
+	check(b.casting_stone_fx != null, "CastingStoneFX layer exists in the real battle HUD")
+	b.casting_stone_variant = "A"
+	var cases := [
+		["enemy single", hero, foes[0], "casting_stone_ignoma"],
+		["ally single", hero, ally, "casting_stone_refuah"],
+		["self", hero, hero, "casting_stone_mend"],
+		["all enemies", hero, null, "casting_stone_thunder_call"],
+		["all allies", hero, null, "casting_stone_magen"],
+	]
+	for c in cases:
+		await b._present_casting_stone(c[1], &"ignoma", c[2], c[3])
+		check(not bool(b.casting_stone_fx._active), "VFX %s cleaned up" % c[0])
+		check(not bool(b.casting_stone_fx.visible), "VFX %s hidden after cleanup" % c[0])
+	b.casting_stone_variant = "NONE"
 	b.queue_free()
 	await process_frame
 	SurvivalState.clear()

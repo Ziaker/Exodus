@@ -109,7 +109,7 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 - `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
 - `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
 - `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
-- `tests/verify_casting_stones.gd` — 1.301 verificações (catálogo, save, colocação, NPCs,
+- `tests/verify_casting_stones.gd` — 1.323 verificações (catálogo, save, colocação, NPCs,
   curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação, VFX hook).
 - `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
 
@@ -127,6 +127,6 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 
 ## Evidência
 
-Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1301 FAILED: 0`.
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1323 FAILED: 0`.
 Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
 entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).
