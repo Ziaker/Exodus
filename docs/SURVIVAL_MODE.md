@@ -402,7 +402,7 @@ Leituras aplicadas pelo agente, a confirmar:
 - **Mapa autoral:** grade 41×197, cinco zonas, 10 salas 5×5 por zona e 50 salas no total. Cada zona contém seis salas da espinha principal e dois circuitos laterais de duas salas; todos os circuitos retornam ao eixo. A entrada fica em I-P1 e a arena em V-P6.
 - **Compatibilidade:** runs modernas usam o mapa autoral no Estrato 3; saves legados continuam no labirinto gerado antigo. O marcador já existente do conteúdo autoral seleciona o Santuário no Estrato 2 e a Boca Dourada no 3.
 - **Economia exclusiva:** baús comuns têm 25% de Mimic. Acumuladores recebem 0% / 10% / 20% / 30% em ATK, MAK, DEF e MEF conforme o grupo carrega 0–99 / 100–249 / 250–499 / 500+ Macca. Ladrões retiram 10% do saldo atual por turno, com mínimo possível de 5 e máximo de 40; o valor acumulado volta se o ladrão for derrotado e desaparece se ele fugir após o terceiro turno.
-- **Visual:** o arquivo `The_Gilded_Maw_Monuments.blend` reúne três variações de cada família do briefing: lingotes suspensos, fontes ascendentes com reservatórios invertidos, ondas monetárias, fechaduras concêntricas e mandíbula com dentes-cofre. A Zona III também tem um horizonte de ondas e torres soterradas em malha. Os corredores são cobertos. A D-242 retira a cúpula ondulada da Boca Dourada e adota o fundo existente mostrado na opção B. Pilares fendidos iluminam o piso com ouro, cobre e prata. O filtro misto e a altura fixa do retrato 2D são preservados. As fechaduras e fontes dos modelos são cenográficas nesta revisão.
+- **Visual:** o arquivo `The_Gilded_Maw_Monuments.blend` reúne três variações de cada família do briefing: lingotes suspensos, fontes ascendentes com reservatórios invertidos, ondas monetárias, fechaduras concêntricas e mandíbula com dentes-cofre. A Zona III também tem um horizonte de ondas e torres soterradas em malha. Os corredores são cobertos. A D-247 retira a cúpula ondulada da Boca Dourada e adota o fundo existente mostrado na opção B. Pilares fendidos iluminam o piso com ouro, cobre e prata. O filtro misto e a altura fixa do retrato 2D são preservados. As fechaduras e fontes dos modelos são cenográficas nesta revisão.
 - **Catedral das Fechaduras:** a D-243 aplica às paredes da Zona IV o material de pedra escura usado no teto, conforme a opção B do comparativo em primeira pessoa.
 - **Limite de arte:** cada malha do cenário jogável respeita o teto de 3.000 vértices. O teste de cena valida o orçamento por malha.
 - **Guardião:** Ophaniel permanece planejado, mas sua arte e mecânicas não foram inventadas; o briefing exige autorização específica para alterá-las. A dungeon usa temporariamente a seleção atual de guardião do Survival.
@@ -646,6 +646,18 @@ Vídeo: `captures/survival_gameplay.mp4` (8,8 s). Stills auditados:
 no battlelog: `captures/timing_01_card_default.png`,
 `timing_02_log_attack.png`, `timing_03_log_counter.png`. O julgamento final do
 visual é do criador.
+
+## Novos consumíveis (D-241, criador 2026-12-04 — mecânica implementada em 2026-12-05; fonte provisória; visual e economia final pendentes)
+
+A D-241 aprova 20 novos consumíveis exclusivos do Survival, além dos cinco já existentes (BEAD, CHAKRA, MEDICINE, SOMA, BLAST STONE). O catálogo completo de nomes, alvos, efeitos, durações e preços provisórios está no [Apêndice A do GDD](GDD.md#apêndice-a--registro-de-decisões), decisão D-241. O [prompt de implementação por fases](plans/2026-12-04-prompt-consumiveis-survival-d241.md) especifica a auditoria, integração e testes.
+
+- Combate (12): Desert Dates, Barley Cake, Djed Amulet, Myrrh Oil, Black Kohl, Bitumen Jar, Natron Salt, Broken Sistrum, Pitch Vessel (40 de dano fixo por inimigo, D-242), Scorpion Seal, Flint Shard e Broken Ankh.
+- Exploração (3): Waystone Scarab, Blood Scarab e Lunar Shard.
+- Recrutamento e progressão (2): Pomegranate Offering e Heart Scarab.
+- Economia (2): Merchant's Weight e Debtor's Seal.
+- Preparação (1): Tyet Knot.
+
+Nenhum deles recupera/aumenta HP ou revive; não há extensão à campanha. **Scribe's Ostracon e qualquer equivalente que identifique mímicas antes da abertura estão definitivamente rejeitados.** A primeira lista de exploração foi substituída conforme D-241; não é backlog autorizado. A mecânica foi implementada e testada headless em 2026-12-05 (`tests/verify_d241_consumables.gd`, `tests/verify_d241_exploration.gd`). A fonte provisória autorizada pelo criador é: baús (todos os 20, chance provisória) e o mercador errante (os 13 com preço provisório da D-241); os 7 sem preço proposto não são vendidos. Visual e economia final continuam pendentes de julgamento/decisão do criador.
 
 ## Histórico
 
