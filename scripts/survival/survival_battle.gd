@@ -1331,7 +1331,8 @@ func _execute_item_effect(unit: BattleUnit, item_id: String, def: Dictionary,
 			hud.feedback = "%s: -%d HP%s | 1 ACT spent" % [recipient.display_name, dealt, " (VULNERABLE)" if vulnerable else ""]
 		"cleanse":
 			var removed := SkillFx.cleanse_all(recipient)
-			fx.play("HEAL", recipient, 0)
+			# Sem número de cura: o Broken Ankh não restaura HP/EN/PP.
+			fx.play("WHITEN", recipient)
 			_append_log("%s uses %s on %s: %d negative condition(s) removed (no HP/EN/PP restored)." % [
 				unit.display_name, item_name, recipient.display_name, removed])
 			_event("%s %s → %s  CLEANSE %d" % [short_name(unit), item_name, short_name(recipient), removed])
