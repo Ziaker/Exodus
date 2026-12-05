@@ -128,7 +128,7 @@ static func origin(id: String) -> String:
 static func act_cost(id: String) -> int:
 	if is_prayer(id):
 		return PrayerBook.act_cost(spell_of(id))
-	return int(SkillBook.def(spell_of(id)).get("acts", 1))
+	return int(SkillBook.def_base(spell_of(id)).get("acts", 1))
 
 
 ## 40 + 2 × EN base (Mazik/Animal) ou 90 fixos (preces). Sem inflação, desconto ou upgrade.
@@ -137,7 +137,7 @@ static func price(id: String) -> int:
 		return -1
 	if is_prayer(id):
 		return 90
-	return 40 + 2 * int(SkillBook.def(spell_of(id)).get("en", 0))
+	return 40 + 2 * int(SkillBook.def_base(spell_of(id)).get("en", 0))
 
 
 static func context(id: String) -> String:

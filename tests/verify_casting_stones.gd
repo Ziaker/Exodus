@@ -64,6 +64,7 @@ func _run() -> void:
 	await _test_field_heals()
 	await _test_npc_ui()
 	await _test_magus_duel()
+	await _test_upgrades_use_base()
 	await _test_battle_parity()
 	await _test_plan_flow()
 	await _test_queue_and_silence()
@@ -594,6 +595,53 @@ func _test_magus_duel() -> void:
 	check(bool(SurvivalState.stone_record(enc2).done), "Magus loss closes the encounter")
 	check(not bool(SurvivalState.stone_record(enc2).reward_pending), "Magus loss gives no reward")
 	check(int(SurvivalState.data().get(String(rec2.offers[0]), 0)) == 0, "Magus loss gives no stone")
+	b.queue_free()
+	await process_frame
+	SurvivalState.clear()
+
+
+# ------------------------------------------------------------------ upgrades D-218
+
+func _test_upgrades_use_base() -> void:
+	await _new_battle()
+	var upgrades := {"ignoma": {"power": 5, "en": 3, "act": 1}}
+	SurvivalState.patch({"skill_upgrades": upgrades})
+	SkillBook.set_survival_upgrades(upgrades)
+	var up := SkillBook.def(&"ignoma")
+	check(int(up.acts) == 1 and int(up.power) == 15 and int(up.en) == 2, "D-218 upgrades apply to the learned spell")
+	check(SurvivalCastingStones.act_cost("casting_stone_ignoma") == 2, "stone ACT uses the base 2, not the upgraded 1")
+	check(SurvivalCastingStones.price("casting_stone_ignoma") == 50, "stone price uses base EN 5, not upgraded 2")
+	_reset_units()
+	SurvivalState.patch({"casting_stone_ignoma": 1})
+	var target := foes[0]
+	var hp0 := target.current_hp
+	var ok_stone := await _cast_stone("casting_stone_ignoma", hero, target)
+	check(ok_stone, "stone cast with personal upgrades active")
+	check(hero.acts_available == 2, "stone paid the base 2 ACT, not the upgraded 1")
+	check(not SkillBook.is_stone_cast(), "stone cast mode is cleared after resolution")
+	var stone_damage := hp0 - target.current_hp
+	# Magia aprendida sem upgrade: mesma base da pedra.
+	SkillBook.set_survival_upgrades({})
+	_reset_units()
+	target = foes[0]
+	hp0 = target.current_hp
+	if not hero.skills.has("ignoma"):
+		hero.skills.append("ignoma")
+	var ok_base := await _cast_learned(&"ignoma", hero, target)
+	check(ok_base, "base learned IGNOMA resolves")
+	var base_damage := hp0 - target.current_hp
+	check(stone_damage == base_damage, "stone matches base IGNOMA, not the upgraded spell (%d vs %d)" % [stone_damage, base_damage])
+	# Magia aprendida COM upgrade continua recebendo o bônus e o ACT reduzido.
+	SkillBook.set_survival_upgrades(upgrades)
+	_reset_units()
+	target = foes[0]
+	hp0 = target.current_hp
+	var ok_up := await _cast_learned(&"ignoma", hero, target)
+	check(ok_up, "upgraded learned IGNOMA resolves")
+	check(hp0 - target.current_hp > base_damage, "learned spell still benefits from the D-218 power upgrade")
+	check(hero.acts_available == 3, "learned spell still uses the upgraded 1 ACT")
+	SkillBook.clear_survival_upgrades()
+	SurvivalState.patch({"skill_upgrades": {}})
 	b.queue_free()
 	await process_frame
 	SurvivalState.clear()

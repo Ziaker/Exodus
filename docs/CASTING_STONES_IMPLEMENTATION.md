@@ -42,6 +42,8 @@ preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT �
   resolvedor, tabela de potência ou efeito próprio.
 - `stone` é uma política explícita: ACT original, zero HP/EN/PP/SP, `extra=0`, sem ZAHAV,
   evolução, aprendizado, alteração de kit/raça ou bônus automático de relíquia.
+- Preço e ACT usam a ficha **base** (`SkillBook.def_base`); a resolução da pedra suspende os
+  upgrades D-218 do Anpu. A magia aprendida continua usando os upgrades normalmente.
 - Alvo, alcance, multiplicidade, POINT, timing, reação, condições, imunidades, duração,
   cooldown e IMMEDIATE são os da magia/prece.
 - SILENCE bloqueia quando bloquearia a magia. Antes do commit a pedra é preservada; depois do

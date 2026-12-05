@@ -94,6 +94,7 @@ func _init() -> void:
 
 
 func _build_ui() -> void:
+	SkillBook.set_stone_cast(false)
 	super._build_ui()
 	var run := SurvivalState.data()
 	var guardian := SurvivalStrata.warden_of(2)
@@ -1427,11 +1428,17 @@ func _execute_casting_stone(unit: BattleUnit, stone_id: String, recipient: Battl
 		var detail := {"pray": spell, "stone": stone_id, "stone_no_cost": true,
 			"target": recipient if recipient != null else unit, "extra": 0, "paid": 0, "owed": 0,
 			"en_paid": false}
-		return await prayer.execute(unit, detail, reacting)
+		SkillBook.set_stone_cast(true)
+		var ok_prayer: bool = await prayer.execute(unit, detail, reacting)
+		SkillBook.set_stone_cast(false)
+		return ok_prayer
 	var detail := {"skill": spell, "stone": stone_id, "stone_no_cost": true}
 	if recipient != null:
 		detail["ally"] = recipient
-	return await _execute_skill(unit, detail, reacting, recipient)
+	SkillBook.set_stone_cast(true)
+	var ok_skill: bool = await _execute_skill(unit, detail, reacting, recipient)
+	SkillBook.set_stone_cast(false)
+	return ok_skill
 
 
 ## D-255: o resolvedor original é o único dono do pagamento. Depois de gastar o ACT real,

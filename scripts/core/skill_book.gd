@@ -226,14 +226,14 @@ const DEFS := {
 	# aliado vivo. Sem dano, sem escala, sem efeito secundario. ZAHAV mantem o nome original, custa 18 EN
 	# + 20 SP e e IMEDIATO (resolve no anuncio, sem janela de reacao/interrupcao).
 	&"bestow": {"name": "Bestow", "acts": 1, "all_acts": true, "en": 10, "hp": 0, "pp": 0, "kind": "buff",
-		"cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
+		"grotesque": true, "cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
 		"info": "Bestow ALL ACT / 10 EN (STAT, 1T ally): hands every remaining free ACT to another living ally, 1:1."},
 	&"bestow_zahav": {"name": "Bestow", "acts": 1, "all_acts": true, "en": 18, "hp": 0, "pp": 0, "sp": 20,
 		"kind": "buff", "cat": "STAT", "targets": "1T", "immediate": true, "zahav": true, "zahav_of": &"bestow",
 		"fx": {"act_transfer": true, "no_damage": true},
 		"info": "Bestow (ZAHAV) ALL ACT / 18 EN / 20 SP (STAT, 1T ally, IMMEDIATE): hands every remaining free ACT to another living ally at once, with no reaction window."},
 	&"henek": {"name": "Henek", "acts": 1, "all_acts": true, "en": 10, "hp": 0, "pp": 0, "kind": "buff",
-		"cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
+		"egyptian": true, "cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
 		"info": "Henek ALL ACT / 10 EN (STAT, 1T ally): hands every remaining free ACT to another living ally, 1:1."},
 	&"henek_zahav": {"name": "Henek", "acts": 1, "all_acts": true, "en": 18, "hp": 0, "pp": 0, "sp": 20,
 		"kind": "buff", "cat": "STAT", "targets": "1T", "immediate": true, "zahav": true, "zahav_of": &"henek",
@@ -314,6 +314,9 @@ static func migrate_ids(skills: Array) -> Array:
 ## O dicionário é injetado só pela batalha do Survival e limpo ao sair dela, de modo
 ## que a campanha continua usando DEFS puro.
 static var _survival_upgrades: Dictionary = {}
+## D-255: durante a resolução de uma Casting Stone, `SkillBook.def` devolve a ficha BASE
+## (sem os upgrades D-218 do Anpu). A magia aprendida continua usando os upgrades normais.
+static var _stone_cast := false
 
 
 static func set_survival_upgrades(upgrades: Dictionary) -> void:
@@ -322,6 +325,19 @@ static func set_survival_upgrades(upgrades: Dictionary) -> void:
 
 static func clear_survival_upgrades() -> void:
 	_survival_upgrades = {}
+
+
+static func set_stone_cast(value: bool) -> void:
+	_stone_cast = value
+
+
+static func is_stone_cast() -> bool:
+	return _stone_cast
+
+
+## Ficha base sem upgrades D-218, para preço/ACT da pedra e comparação.
+static func def_base(skill: StringName) -> Dictionary:
+	return _def_raw(skill, true)
 
 
 ## The costs written inside `info` ("1 ACT / 10 EN") are never typed by hand any more: they are
@@ -348,7 +364,7 @@ static func def(skill: StringName) -> Dictionary:
 	return out
 
 
-static func _def_raw(skill: StringName) -> Dictionary:
+static func _def_raw(skill: StringName, base_only: bool = false) -> Dictionary:
 	var d: Dictionary = {}
 	if DEFS.has(skill):
 		d = DEFS[skill]
@@ -356,7 +372,7 @@ static func _def_raw(skill: StringName) -> Dictionary:
 		d = PrayerBook.as_skill_def(skill)
 	else:
 		return {}
-	if _survival_upgrades.is_empty():
+	if base_only or _stone_cast or _survival_upgrades.is_empty():
 		return d
 	var raw: Variant = _survival_upgrades.get(String(skill), null)
 	if not (raw is Dictionary):
