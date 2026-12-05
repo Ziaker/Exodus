@@ -646,6 +646,18 @@ no battlelog: `captures/timing_01_card_default.png`,
 `timing_02_log_attack.png`, `timing_03_log_counter.png`. O julgamento final do
 visual é do criador.
 
+## Novos consumíveis (D-241, criador 2026-12-04 — design aprovado; implementação pendente)
+
+A D-241 aprova 20 novos consumíveis exclusivos do Survival, além dos cinco já existentes (BEAD, CHAKRA, MEDICINE, SOMA, BLAST STONE). O catálogo completo de nomes, alvos, efeitos, durações e preços provisórios está no [Apêndice A do GDD](GDD.md#apêndice-a--registro-de-decisões), decisão D-241. O [prompt de implementação por fases](plans/2026-12-04-prompt-consumiveis-survival-d241.md) especifica a auditoria, integração e testes.
+
+- Combate (12): Desert Dates, Barley Cake, Djed Amulet, Myrrh Oil, Black Kohl, Bitumen Jar, Natron Salt, Broken Sistrum, Pitch Vessel, Scorpion Seal, Flint Shard e Broken Ankh.
+- Exploração (3): Waystone Scarab, Blood Scarab e Lunar Shard.
+- Recrutamento e progressão (2): Pomegranate Offering e Heart Scarab.
+- Economia (2): Merchant's Weight e Debtor's Seal.
+- Preparação (1): Tyet Knot.
+
+Nenhum deles recupera/aumenta HP ou revive; não há extensão à campanha. **Scribe's Ostracon e qualquer equivalente que identifique mímicas antes da abertura estão definitivamente rejeitados.** A primeira lista de exploração foi substituída conforme D-241; não é backlog autorizado. Valores finais de economia, contratos não especificados e visual aguardam definição conforme a decisão. Esta seção registra design, não mudança jogável.
+
 ## Histórico
 
 Fases 1–3 vieram da sessão concorrente Antigravity; fases 4–5 e a expansão
