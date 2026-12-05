@@ -404,6 +404,44 @@ func grant_acts(amount: int) -> void:
 func store_acts(amount: int) -> void:
 	stored_acts = clampi(stored_acts + amount, 0, BattleMath.MAX_STORED_ACTS)
 
+
+## D-244: how many acts this unit can still receive without losing any (room in the
+## available acts plus room in the stock, D-005).
+func act_receive_capacity() -> int:
+	return maxi(0, BattleMath.MAX_AVAILABLE_ACTS - acts_available) \
+			+ maxi(0, BattleMath.MAX_STORED_ACTS - stored_acts)
+
+
+## D-244: true when every one of `amount` acts fits in this unit (available first, then stock).
+func can_receive_acts(amount: int) -> bool:
+	return amount >= 0 and amount <= act_receive_capacity()
+
+
+## D-244 (creator 2026-12-05): the ACT Baton Pass. Hands `amount` free acts of this unit to
+## `receiver`, 1:1. All-or-nothing: nothing moves unless the receiver fits every act in its
+## available acts + stock, so a transfer never discards an act (D-005). Returns the acts moved.
+## `amount < 0` means every free act of this unit.
+func transfer_acts_to(receiver: BattleUnit, amount: int = -1) -> int:
+	if receiver == null or receiver == self:
+		return 0
+	if not is_alive() or not receiver.is_alive():
+		return 0
+	if receiver.is_player != is_player:
+		return 0
+	var moving := acts_available if amount < 0 else mini(amount, acts_available)
+	if moving <= 0 or not receiver.can_receive_acts(moving):
+		return 0
+	var moved := 0
+	for _i in moving:
+		if not spend_act():
+			break
+		moved += 1
+	if moved <= 0:
+		return 0
+	receiver.grant_acts(moved)
+	return moved
+
+
 func add_sp(amount: int) -> void:
 	current_sp = maxi(0, current_sp + amount)
 

@@ -53,6 +53,12 @@ static func eligible(battle, unit: BattleUnit, skill: StringName, acts: int, che
 static func has_target(battle, unit: BattleUnit, skill: StringName) -> bool:
 	if unit.is_player:
 		return true
+	# D-244: the ACT Baton Pass targets another living ally of the caster, never a hero.
+	if bool(SkillFx.fx_of(skill).get("act_transfer", false)):
+		for ally in battle._allies_of(unit):
+			if battle._transfer_ok(unit, ally, maxi(1, unit.acts_available)):
+				return true
+		return false
 	var needs_cond := not String(SkillFx.fx_of(skill).get("cond", "")).is_empty() or bool(SkillFx.fx_of(skill).get("req_venom", false))
 	for hero in battle._party_targets():
 		if hero.is_alive() and (not needs_cond or SkillFx.cond_met(skill, hero, false)):

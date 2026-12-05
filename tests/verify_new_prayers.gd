@@ -233,6 +233,10 @@ func _run() -> void:
 		PrayerBook.ADINUT: &"play_adin",
 	}
 	for spell_id in PrayerBook.SPELLS.keys():
+		if spell_id in [PrayerBook.MATTAN, PrayerBook.MATTAN_ZAHAV]:
+			# D-244: the creator deferred every VFX of the ACT Baton Pass; the D-113 coverage
+			# stays pending for Mattan only, by explicit decision.
+			continue
 		check(d113_methods.has(spell_id), "D-113: Prayer '%s' must be registered in the Hebrew VFX coverage map" % spell_id)
 		if d113_methods.has(spell_id):
 			var m: StringName = d113_methods[spell_id]

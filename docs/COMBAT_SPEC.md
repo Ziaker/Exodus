@@ -277,6 +277,34 @@
   **mais** 2 novos simultaneamente disponíveis. **IMPLEMENTADO:** o excedente é
   **adiado** ao estoque (`stored_acts`), limitado a 4, e pode reaparecer em rodada
   posterior. Atos novos e bônus entram primeiro; o que sobrar volta ao estoque.
+- **D-244 (criador, 2026-12-05): DOA de ACT (*baton pass*) — Bestow (Mazik), Mattan (Prece) e Henek (Heka); IMPLEMENTADO.**
+  As três skills transferem **todos os ACT livres restantes** do usuário para **outro aliado vivo**,
+  **1:1** e **incluindo o ACT usado no lançamento** (1→1, 2→2, 3→3, 4→4). **Sem dano, sem escala, sem
+  efeito secundário e sem criar ACT novo** — a soma `acts_available + stored_acts` dos dois lados fica
+  **constante** na transferência bem-sucedida. **Custos:** Bestow 10 EN, Henek 10 EN, Mattan **2 PP ou
+  10 EN** (o jogador escolhe quando os dois cobrem; **nunca** cobra os dois). **ZAHAV** mantém o **nome
+  original** e é **IMEDIATO** (resolve no anúncio, sem janela de reação nem interrupção): Bestow/Henek
+  **18 EN + 20 SP**; Mattan **3 PP ou 18 EN + 20 SP**. **Alvo:** apenas **outro aliado vivo** — nunca o
+  próprio usuário, um mortal ou a facção oposta. Se o alvo cair antes da resolução, escolhe-se outro
+  aliado válido; sem nenhum válido, a ação **cancela sem custo** (contrato da D-057). **Capacidade
+  (D-005):** recusa lançar quando o total `disponível + estoque` do receptor não couber **todos** os ACT;
+  a capacidade é **rechecada na resolução**; a transferência é **atômica** (nada se move se não couber
+  tudo) e **nenhum ACT é descartado**. **Só no turno próprio** (nunca Reação), **sem cooldown, penalidade
+  ou limite artificial** — transferências circulares (A→B, B→A) são permitidas. **Interrupção normal:**
+  nenhuma transferência ocorre, os ACT comprometidos se perdem e o receptor não recebe nada; o bônus da
+  **D-049** continua **+1 por comando perdido**, nunca multiplicado pela quantidade de ACT.
+  **PASS/REST:** o receptor a 0 ACT age normalmente **no mesmo round** (a transferência não inicia
+  round); quem já repousou recebe os ACT no **estoque** para o round seguinte, **sem** segunda
+  recuperação de EN nem segundo REST. **Distribuição:** entra no sorteio como o resto (Bestow e Henek em
+  `SURVIVAL_SKILLS`; Mattan em `HUMAN_RANDOM_PRAYERS`, `ANGEL_RANDOM_PRAYERS` e no pool humano da
+  D-111). **Interações indefinidas, apenas registradas:** SILENCE bloqueia (STAT); paralisia e
+  impedimentos seguem o fluxo normal; Tzaraat (D-147/D-148) **não** é aplicado por Mattan — ele segue o
+  caminho das rezas de suporte em aliado (Refuah/Haganah), não o das rezas de dano. **VFX: nenhum**
+  (adiados ao criador). Implementação: `BattleUnit.transfer_acts_to()` e `act_receive_capacity()`,
+  `SkillBook` (Bestow/Henek + ZAHAV), `PrayerBook` (Mattan + ZAHAV), `SkillFx.fx_cond_met()` com
+  `act_transfer`, `PlayableController._transfer_receiver_for()`/`_apply_act_transfer()`,
+  `PrayerFlow` (PP **ou** EN, `ALL ACT`, 20 SP), `AllyAI._try_act_transfer()`,
+  `EnemyActionValidator.has_target()`. Testes: `tests/verify_d244_act_transfer.gd`.
 - **D-057 (criador, 2026-11-25): o turno vai até zerar os atos.** Depois da fila, os atos
   que sobraram (não planejados ou devolvidos por recusa de novo alvo) são
   planejados de novo **no mesmo turno**; o turno só acaba com 0 atos, com REST ou com PASS (D-105). Isso substitui

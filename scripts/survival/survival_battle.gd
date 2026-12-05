@@ -12,6 +12,7 @@ const NECROPOLE_VISUAL := preload("res://scripts/survival/necropole_visual.gd")
 const SANCTUARY_ARENA := preload("res://scripts/survival/sanctuary_of_the_other/arena_stage.gd")
 const DUNGEON_PROTO := preload("res://prototypes/dungeon-crawler/dungeon_proto.gd")
 const GILDED_RULES := preload("res://scripts/survival/the_gilded_maw/rules.gd")
+const STAGE_PSY := preload("res://scripts/battle/stage_psychedelic.gd")
 
 var demon_def: Dictionary = {}
 ## Demônios desta luta (o tocado no mapa + reforços por tier).
@@ -105,6 +106,7 @@ func _build_ui() -> void:
 		stage.add_child(arena)
 		if not arena.install(stage, SurvivalState.data()):
 			arena.queue_free()
+	STAGE_PSY.install(stage)   # PROTÓTIPO: só age com o meta exodus_stage_psy
 
 
 ## D-114 / criador 2026-11-27: palco 3D real da Necrópole Saturnina no fundo da batalha do Estrato 1.
@@ -2281,7 +2283,7 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 				if u.is_player:
 					ordered.append(u)
 			for u in ordered:
-				if u != null and u.is_alive() and (_target_filter_skill == &"" or SkillFx.cond_met(_target_filter_skill, u, false)):
+				if u != null and u.is_alive() and _target_ok(u):
 					return u
 			return null
 		return _weakest_ally(_auto_actor) if side == "player" else _auto_target(_auto_actor)

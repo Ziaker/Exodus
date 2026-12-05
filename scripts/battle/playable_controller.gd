@@ -71,6 +71,9 @@ var reaction_actor: BattleUnit
 var offer_reserve := false
 var target_side := "enemy"
 var _target_filter_skill: StringName = &""
+## D-244: the caster and the amount of acts of a filtered target pick (ACT transfer receivers).
+var _target_filter_caster: BattleUnit = null
+var _target_filter_acts: int = -1
 var action_attacker: BattleUnit
 var action_defender: BattleUnit
 var phase_text := "PLAYER COMMAND"
@@ -707,11 +710,19 @@ func target_units() -> Array[BattleUnit]:
 	return hud.players
 
 
+## D-244: one place for the target filter, so skills whose validity depends on the caster
+## (the ACT transfer receivers) work in the picker, the cursor and the click.
+func _target_ok(u: BattleUnit) -> bool:
+	if _target_filter_skill == &"":
+		return u.is_alive()
+	return u.is_alive() and SkillFx.cond_met(_target_filter_skill, u, false, _target_filter_caster, _target_filter_acts)
+
+
 func first_living_target() -> int:
 	var units := target_units()
 	if _target_filter_skill != &"":
 		for i in units.size():
-			if units[i].is_alive() and SkillFx.cond_met(_target_filter_skill, units[i], false):
+			if _target_ok(units[i]):
 				return i
 	for i in units.size():
 		if units[i].is_alive():
@@ -719,10 +730,15 @@ func first_living_target() -> int:
 	return -1
 
 
-func _wait_filtered_target(side: String, filter_skill: StringName) -> BattleUnit:
+func _wait_filtered_target(side: String, filter_skill: StringName,
+		caster: BattleUnit = null, acts: int = -1) -> BattleUnit:
 	_target_filter_skill = filter_skill
+	_target_filter_caster = caster
+	_target_filter_acts = acts
 	var chosen: BattleUnit = await _wait_target(side)
 	_target_filter_skill = &""
+	_target_filter_caster = null
+	_target_filter_acts = -1
 	return chosen
 
 
@@ -733,7 +749,7 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 	# D-057: queuing several commands on one target keeps the cursor on the last target.
 	var units := target_units()
 	var valid_cursor: bool = same_side and hud.target >= 0 and hud.target < units.size() and units[hud.target].is_alive()
-	if valid_cursor and _target_filter_skill != &"" and not SkillFx.cond_met(_target_filter_skill, units[hud.target], false):
+	if valid_cursor and _target_filter_skill != &"" and not _target_ok(units[hud.target]):
 		valid_cursor = false
 	if not valid_cursor:
 		hud.target = first_living_target()
@@ -745,7 +761,7 @@ func _wait_target(side: String = "enemy") -> BattleUnit:
 	for u in units:
 		if u.is_alive():
 			living.append(u)
-	if living.size() == 1 and (_target_filter_skill == &"" or SkillFx.cond_met(_target_filter_skill, living[0], false)):
+	if living.size() == 1 and (_target_filter_skill == &"" or _target_ok(living[0])):
 		var only := units.find(living[0])
 		_selected_target = only
 		hud.target = only
@@ -769,8 +785,9 @@ func submit_target(index: int) -> void:
 	var u: BattleUnit = target_units()[index]
 	if not u.is_alive():
 		return
-	if _target_filter_skill != &"" and not SkillFx.cond_met(_target_filter_skill, u, false):
-		var msg := "NO VENOM" if bool(SkillFx.fx_of(_target_filter_skill).get("req_venom", false)) else "INVALID TARGET"
+	if _target_filter_skill != &"" and not _target_ok(u):
+		var msg := "NO VENOM" if bool(SkillFx.fx_of(_target_filter_skill).get("req_venom", false)) else \
+				("NO ACT ROOM" if bool(SkillFx.fx_of(_target_filter_skill).get("act_transfer", false)) else "INVALID TARGET")
 		hud.announce(msg)
 		return
 	_selected_target = index
@@ -1490,6 +1507,14 @@ func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target
 		return true
 	var skill := StringName(detail.skill)
 	var d := SkillBook.def(skill)
+	# D-244: the ACT transfer chooses its receiver now (another living ally with room for all
+	# the free acts); a queue that already spent acts leaves fewer acts to hand over.
+	if bool(SkillFx.fx_of(skill).get("act_transfer", false)):
+		var receiver := await _pick_transfer_ally(unit, skill, maxi(1, _free_plan_acts(unit)))
+		if receiver == null:
+			return false
+		detail["ally"] = receiver
+		return true
 	if _needs_ally_target(unit, skill) and _allies_of(unit).size() > 1:
 		var ally := await _pick_ally()
 		if ally == null:
@@ -1503,11 +1528,12 @@ func _plan_choices(unit: BattleUnit, command: String, detail: Dictionary, target
 	return true
 
 
-## D-106 DARK BOON / D-129: magias que escolhem um aliado.
+## D-106 DARK BOON / D-129: magias que escolhem um aliado. D-244: o DOA de ACT também.
 func _needs_ally_target(unit: BattleUnit, skill: StringName) -> bool:
 	var d := SkillBook.def(skill)
 	return (d.kind == "heal" and bool(SkillFx.fx_of(skill).get("ally", false))) \
 			or (d.kind == "buff" and bool(SkillFx.fx_of(skill).get("ally_only", false))) \
+			or bool(SkillFx.fx_of(skill).get("act_transfer", false)) \
 			or (_chooses_buff_ally(unit) and POSITIVE_ALLY_BUFFS.has(skill))
 
 
@@ -1517,6 +1543,57 @@ func _pick_ally() -> BattleUnit:
 	target_side = "enemy"
 	hud.target = enemy_cursor # D-057: o cursor de inimigo não herda o índice do aliado.
 	return ally
+
+
+## D-244: the receiver of the acts. Same cursor care as `_pick_ally`, but only another living
+## ally that still fits every act the transfer will move can be confirmed.
+func _pick_transfer_ally(unit: BattleUnit, skill: StringName, acts: int) -> BattleUnit:
+	var enemy_cursor: int = hud.target if target_side == "enemy" else -1
+	var receiver: BattleUnit = await _wait_filtered_target("player", skill, unit, acts)
+	target_side = "enemy"
+	hud.target = enemy_cursor
+	return receiver
+
+
+## D-244: a legal receiver of the ACT Baton Pass: another living ally of the same side with
+## room for every act in the available acts + stock (D-005), never the caster itself.
+func _transfer_ok(unit: BattleUnit, receiver: BattleUnit, acts: int) -> bool:
+	if unit == null or receiver == null or receiver == unit:
+		return false
+	if not unit.is_alive() or not receiver.is_alive():
+		return false
+	if receiver.is_player != unit.is_player:
+		return false
+	return receiver.can_receive_acts(maxi(1, acts))
+
+
+func _any_transfer_receiver(unit: BattleUnit, acts: int) -> bool:
+	for ally in _allies_of(unit):
+		if _transfer_ok(unit, ally, acts):
+			return true
+	return false
+
+
+## D-244: the receiver of a queued transfer. Keeps the one chosen while planning when it is
+## still legal; otherwise asks again. `null` = X or nobody has room, and the command is
+## cancelled before any cost is paid (D-057).
+func _transfer_receiver_for(unit: BattleUnit, skill: StringName, detail: Dictionary) -> BattleUnit:
+	var acts := maxi(1, unit.acts_available)
+	var chosen: BattleUnit = detail.get("ally")
+	if _transfer_ok(unit, chosen, acts):
+		return chosen
+	if chosen != null:
+		await _flush_log()
+		hud.announce("CHOOSE ANOTHER TARGET")
+		_flash_feedback("CHOOSE ANOTHER TARGET")
+		_event("%s  TARGET DOWN" % short_name(chosen))
+	if not _any_transfer_receiver(unit, acts):
+		await _flush_log()
+		_append_log("%s cannot hand over the acts: no ally has room for %d." % [unit.display_name, acts])
+		_flash_feedback("NO ACT ROOM")
+		_event("%s  NO ACT ROOM" % short_name(unit))
+		return null
+	return await _pick_transfer_ally(unit, skill, acts)
 
 
 ## Segundo alvo de FANG SPINE / IGNOMA ESH (D-124) e dos golpes 2T (D-131); null = X.
@@ -2432,8 +2509,12 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 		for skill in unit.skills:
 			labels.append(skill_label(skill))
 			skill_ids.append(skill)
+			# D-244: the ACT Baton Pass is an action of the caster's own turn, never a reaction.
+			if in_reaction and bool(SkillFx.fx_of(skill).get("act_transfer", false)):
+				skill_disabled.append(labels.size() - 1)
+				skill_reasons[labels.size() - 1] = "ACTION ONLY"
 			# D-111: a hero who prays pays prayer skills with PP (Survival human allies).
-			if _silence_blocks(unit, skill):
+			elif _silence_blocks(unit, skill):
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "SILENCED"
 			elif unit.is_shesasa_bound() and SkillBook.is_physical_skill(skill):
@@ -2452,6 +2533,10 @@ func _wait_skill_menu(unit: BattleUnit, acts_left: int, en_left: int, hp_left: i
 				# D-131 ENERGY BLOW `COND` / D-222 `req_venom`: no eligible target satisfies the precondition.
 				skill_disabled.append(labels.size() - 1)
 				skill_reasons[labels.size() - 1] = "NO VENOM" if bool(SkillFx.fx_of(skill).get("req_venom", false)) else "NO VULNERABLE FOE"
+			elif bool(SkillFx.fx_of(skill).get("act_transfer", false)) and not _any_transfer_receiver(unit, maxi(1, acts_left)):
+				# D-244: no other living ally can receive every free act (available + stock).
+				skill_disabled.append(labels.size() - 1)
+				skill_reasons[labels.size() - 1] = "NO ALLY ROOM"
 		hud.command_options = labels
 		# D-185: o cursor volta na última skill que este herói escolheu.
 		hud.command_index = maxi(0, skill_ids.find(_last_skill.get(unit.id, &"")))
@@ -2626,7 +2711,14 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 			_event("%s  NOT VULNERABLE" % short_name(target))
 			return false
 	var ally_target: BattleUnit = null
-	if _needs_ally_target(unit, skill):
+	# D-244: the ACT transfer validates its receiver before paying anything; a receiver who fell
+	# or has no room cancels the command with no cost (the D-057 cancel contract). It never
+	# accepts the caster itself, a dead ally or an opposing unit.
+	if bool(SkillFx.fx_of(skill).get("act_transfer", false)):
+		ally_target = await _transfer_receiver_for(unit, skill, detail)
+		if ally_target == null:
+			return false
+	elif _needs_ally_target(unit, skill):
 		# Escolhido na fila (criador 2026-11-30); reação, ou aliado que caiu, pergunta aqui. Sozinho = o próprio.
 		if _allies_of(unit).size() > 1:
 			var chosen_ally: BattleUnit = detail.get("ally")
@@ -2726,17 +2818,53 @@ func _pay_skill(unit: BattleUnit, skill: StringName, extra: int) -> int:
 		for _i in int(d.acts):
 			if unit.spend_act():
 				spent += 1
-	unit.current_en = maxi(0, unit.current_en - int(d.en) - extra)
+	# D-244: Mattan costs PP **or** EN, never both — a caster that prays pays PP, the others EN.
+	var en_cost := int(d.en)
+	var pp_cost := int(d.get("pp", 0))
+	if PrayerBook.is_act_transfer(skill):
+		if unit.prays:
+			en_cost = 0
+		else:
+			pp_cost = 0
+	unit.current_en = maxi(0, unit.current_en - en_cost - extra)
 	unit.current_hp = maxi(1, unit.current_hp - SkillBook.hp_cost_of(skill, unit.stats.max_hp))
 	if int(d.get("sp", 0)) > 0:
 		unit.add_sp(-int(d.sp))
-	if unit.prays and int(d.get("pp", 0)) > 0:
-		unit.change_pp(-int(d.pp))
+	if pp_cost > 0 and unit.prays:
+		unit.change_pp(-pp_cost)
 	var cd := int(d.get("cooldown_rounds", 0))
 	if cd > 0:
 		unit.set_skill_cooldown(skill, cd)
 	_refresh_all()
 	return maxi(1, spent)
+
+
+## D-244: hands the acts already paid by the caster to the receiver, 1:1. The receiver is the
+## one chosen in the queue (picked again here only for an AI caster). Nothing is created and
+## nothing is discarded: the pre-check before the payment already proved the room exists.
+func _apply_act_transfer(unit: BattleUnit, receiver: BattleUnit, acts: int, skill: StringName) -> void:
+	var d := SkillBook.def(skill)
+	var moving := maxi(0, acts)
+	if not _transfer_ok(unit, receiver, moving):
+		receiver = null
+		for ally in _allies_of(unit):
+			if _transfer_ok(unit, ally, moving) and (receiver == null or ally.acts_available < receiver.acts_available):
+				receiver = ally
+	if receiver == null:
+		_append_log("%s cannot hand over %s's acts: no ally has room for %d." % [unit.display_name, d.name, moving])
+		_event("%s  NO ACT ROOM" % short_name(unit))
+		_flash_feedback("NO ACT ROOM")
+		# The acts were already paid: give them back so no act is ever discarded (D-005).
+		if moving > 0:
+			unit.grant_acts(moving)
+		return
+	for _i in moving:
+		receiver.grant_acts(1)
+	_append_log("%s uses %s: %d free act(s) go to %s (%d ACT available, %d stored)." % [
+		unit.display_name, d.name, moving, receiver.display_name, receiver.acts_available, receiver.stored_acts])
+	_event("%s  %s → %s  +%d ACT" % [short_name(unit), NameCase.of(String(d.name)), short_name(receiver), moving])
+	hud.message = "%s: %s → %s  +%d ACT" % [short_name(unit), d.name, short_name(receiver), moving]
+	_refresh_all()
 
 
 ## Bleedbuff / Energy Eat on the user itself.
@@ -2749,6 +2877,11 @@ func _self_skill(unit: BattleUnit, skill: StringName, extra: int, reacting: bool
 		_enemy_prayer(unit, skill)
 		return
 	if d.kind == "buff":
+		# D-244: the ACT Baton Pass — every act already paid by _pay_skill is handed over to the
+		# receiver, 1:1, with no damage, no scaling and no secondary effect.
+		if bool(fxd.get("act_transfer", false)):
+			_apply_act_transfer(unit, ally_target, _last_acts_spent, skill)
+			return
 		# D-129: ally-targeted support buffs (VERDANT MIGHT, VERDANT SHELL, KEEN GAZE, ETHER LINK).
 		# Floater Eyes NEVER target themselves or other Floater Eyes — only the accompanied human/Mazik.
 		if bool(fxd.get("ally_only", false)):
@@ -3536,6 +3669,12 @@ func _enemy_choice(unit: BattleUnit, budget: int) -> StringName:
 ## ATTACK (creator 2026-11-23); Bleedbuff and Energy Eat resolve at once.
 func _enemy_skill(unit: BattleUnit, skill: StringName) -> void:
 	var d := SkillBook.def(skill)
+	# D-244: never pay for an ACT transfer that no ally can receive (no act is discarded).
+	if bool(SkillFx.fx_of(skill).get("act_transfer", false)) \
+			and not _any_transfer_receiver(unit, maxi(1, unit.acts_available)):
+		_append_log("%s has no ally with room for the acts." % unit.display_name)
+		_event("%s  NO ACT ROOM" % short_name(unit))
+		return
 	var extra := 0
 	if skill == SkillBook.ENERGY_EAT:
 		var room := maxi(0, unit.current_en - int(d.en))

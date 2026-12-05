@@ -29,6 +29,7 @@ const NECROPOLE_WARDEN_SKILLS: Array[StringName] = [&"ur_esh", &"seraf", &"gever
 const ANGEL_RANDOM_PRAYERS: Array[StringName] = [
 	&"ur_esh", &"seraf", &"nitzotz", &"esh_ochelet", &"gever", &"esh_sinai",
 	&"sanverim", &"cherav", &"refuah", &"haganah", &"esh", &"lehavah", &"shalhevet", &"nogah", &"chaki",
+	&"mattan",
 ]
 
 ## Pool de habilidades roguelike do modo: qualquer uma pode cair como recompensa.
@@ -38,6 +39,7 @@ const SURVIVAL_SKILLS: Array[StringName] = [
 	&"vuln_pierce", &"twin_fang", &"metut_iguep", &"kha_heka",
 	&"thunder_call", &"drain_claw", &"soul_leech", &"energy_blow", &"ember_ignoma", &"venom_bite", &"peseh_metut",
 	&"umbral_gaze", &"blade_dance", &"rock_body", &"ignoma",
+	&"bestow", &"henek",
 ]
 
 ## Nomes em hebraico das habilidades não identificadas (D-052 / Ra'am).
@@ -51,6 +53,8 @@ const HEBREW_SKILLS := {
 	&"thunder_call": "קריאת רעם", &"drain_claw": "ניקוז חיים", &"soul_leech": "עלוקת נשמה",
 	&"energy_blow": "מכת סיום", &"ember_ignoma": "אגנומה לוחשת", &"venom_bite": "נשיכת ארס", &"peseh_metut": "ניב ארסי",
 	&"umbral_gaze": "מבט הריק", &"ignoma": "כדור אש", &"blade_dance": "מחול להבים", &"rock_body": "גוף סלע", &"stone_body": "גוף אבנים",
+	# D-244 ACT Baton Pass (placeholder names until the creator sets them).
+	&"bestow": "הַעֲנָקָה", &"henek": "חִנּוּךְ",
 	# D-129 Floater Eye buffs (hebrew placeholder when unidentified after absorption).
 	&"verdant_might": "עוצמה ירוקה", &"verdant_shell": "שריון ירוק",
 	&"keen_gaze": "מבט חד", &"ether_link": "קשר אתר", &"aegis_iris": "מגן קשתית",
@@ -828,6 +832,7 @@ const HUMAN_RANDOM_PRAYERS: Array[StringName] = [
 	&"refuah", &"haganah", &"sanverim", &"nechamah", &"cherav",
 	&"tahorah", &"magen", &"gevurah", &"mishpat", &"zohar",
 	&"chaki", &"shachar", &"lehavah", &"shalhevet", &"nogah", &"lior", &"esh", &"meir",
+	&"mattan",
 ]
 ## Parte do SP esperado do estrato em cada atributo (sem EN: humanos rezam com PP).
 const HUMAN_SHARES := {"max_hp": 0.38, "atk": 0.12, "mak": 0.16, "defense": 0.12, "mef": 0.10, "agi": 0.12}

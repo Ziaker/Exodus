@@ -40,6 +40,9 @@ const GODS_MESSAGE := &"gods_message"
 const ADIN := &"adin"
 const ADINA := &"adina"
 const ADINUT := &"adinut"
+## D-244 (creator 2026-12-05): Mattan, the prayer of the ACT Baton Pass.
+const MATTAN := &"mattan"
+const MATTAN_ZAHAV := &"mattan_zahav"
 
 const ESH_BASE_DAMAGE := 20
 const ESH_BURN_CHANCE := 30
@@ -144,6 +147,15 @@ const SPELLS := {
 			"info": "Adina (0 EN / 2 ACT): recovers 25 EN and 25 HP. Next round it evolves into Adinut."},
 		&"adinut": {"name": "Adinut", "hebrew": "עֲדִינוּת", "cost": 0, "en": 0, "acts": 1, "target": "self", "reactable": false, "immediate": true, "extra": false, "gabriel": true,
 			"info": "Adinut (0 EN / 1 ACT, IMMEDIATE): recovers 30 EN and 30 HP at once."},
+		# D-244 (creator 2026-12-05): Mattan, the prayer of the ACT Baton Pass. ALL ACT = every
+		# remaining free ACT, handed 1:1 to another living ally; no damage, no scaling, no extra.
+		# ZAHAV keeps the original name and resolves on the announcement (IMMEDIATE, 20 SP).
+		&"mattan": {"name": "Mattan", "hebrew": "", "cost": 2, "en": 10, "acts": 1, "all_acts": true, "target": "ally",
+			"reactable": false, "immediate": false, "extra": false,
+			"info": "Mattan (2 PP or 10 EN / ALL ACT): hands every remaining free ACT to another living ally, 1:1."},
+		&"mattan_zahav": {"name": "Mattan", "hebrew": "", "cost": 3, "en": 18, "acts": 1, "all_acts": true, "sp": 20, "target": "ally",
+			"reactable": false, "immediate": true, "extra": false, "zahav": true, "zahav_of": &"mattan",
+			"info": "Mattan (ZAHAV) (3 PP or 18 EN + 20 SP / ALL ACT, IMMEDIATE): hands every remaining free ACT to another living ally at once, with no reaction window."},
 }
 ## Default campaign spells of Yoch (D-048).
 const SPELL_ORDER: Array[StringName] = [&"refuah", &"haganah", &"raam"]
@@ -156,6 +168,7 @@ const ALL_BOOK_ORDER: Array[StringName] = [
 	&"shalhevet", &"nogah", &"lior",
 	&"esh", &"meir", &"ur_esh", &"seraf", &"nitzotz", &"esh_ochelet", &"gever",
 	&"angel_hug", &"gods_message", &"adin",
+	&"mattan",
 ]
 ## D-107: subset of human prayers also mirrored in SkillBook for enemy human AI.
 const HUMAN_SPELLS := {
@@ -167,6 +180,7 @@ const HUMAN_SPELLS := {
 const HUMAN_POOL_ORDER: Array[StringName] = [
 	&"refuah", &"haganah", &"sanverim", &"nechamah", &"cherav",
 	&"tahorah", &"magen", &"gevurah", &"mishpat", &"zohar",
+	&"mattan",
 ]
 
 
@@ -206,6 +220,22 @@ static func act_cost(id: StringName) -> int:
 	if id == PRAY:
 		return 1
 	return int(entry(id).get("acts", 1))
+
+
+## D-244: spells that spend every remaining free ACT (Mattan). The player still needs at
+## least one free ACT to cast one.
+static func is_all_acts(id: StringName) -> bool:
+	return bool(entry(id).get("all_acts", false))
+
+
+## D-244: the ACT Baton Pass prayers (Mattan), which hand all free ACT to another ally.
+static func is_act_transfer(id: StringName) -> bool:
+	return id == MATTAN or id == MATTAN_ZAHAV
+
+
+## D-118 ZAHAV: SP paid after the cast (20 SP). 0 for every other prayer.
+static func sp_cost(id: StringName) -> int:
+	return int(entry(id).get("sp", 0))
 
 
 static func accepts_extra_pp(id: StringName) -> bool:
@@ -364,13 +394,20 @@ static func as_skill_def(id: StringName) -> Dictionary:
 			kind = "magic"
 			power = 10
 			fx = {"prayer_base": true}
+		MATTAN, MATTAN_ZAHAV:
+			# D-244: the receiver of the acts is another living ally, never the caster.
+			kind = "buff"
+			fx = {"act_transfer": true, "no_damage": true}
 	return {
 		"name": String(e.get("name", String(id).to_upper())),
 		"hebrew": String(e.get("hebrew", "")),
 		"acts": int(e.get("acts", 1)),
+		"all_acts": bool(e.get("all_acts", false)),
 		"en": int(e.get("en", 0)),
 		"hp": 0,
 		"pp": int(e.get("cost", 0)),
+		"sp": int(e.get("sp", 0)),
+		"zahav": bool(e.get("zahav", false)),
 		"immediate": bool(e.get("immediate", false)),
 		"kind": kind,
 		"power": power,

@@ -95,7 +95,7 @@ func _run() -> void:
 	# ---- the 27 skills all carry an effect and a description; the 4 main-game skills are untouched
 	var ids: Array[StringName] = []
 	ids.assign(SurvivalData.SURVIVAL_SKILLS)
-	check(ids.size() == 27, "27 Survival skills (D-222 removed war_cry, 6B added Peseh Metut)")
+	check(ids.size() == 29, "29 Survival skills (D-222 removed war_cry, 6B added Peseh Metut, D-244 added Bestow and Henek)")
 	for id in ids:
 		var d := SkillBook.def(id)
 		if d.has("cat") and not d.has("fx"):
@@ -110,6 +110,8 @@ func _run() -> void:
 			continue
 		if id == &"peseh_metut":
 			continue  # D-222 6B: the Animal twin of VENOM BITE, the same mechanic 1:1 by decision
+		if id == &"henek":
+			continue  # D-244: the Heka twin of BESTOW, the same mechanic 1:1 by decision
 		var sig := JSON.stringify(SkillBook.def(id).get("fx", {})) + str(SkillBook.def(id).get("powers", []))
 		check(not seen.has(sig), "%s has an effect no other skill has" % id)
 		seen[sig] = true

@@ -73,11 +73,25 @@ static func sun_mark_damage(defender: BattleUnit) -> int:
 
 
 ## D-131 ENERGY BLOW `COND` / D-222 `req_venom`: checks target preconditions.
-static func cond_met(skill: StringName, target: BattleUnit, defending: bool = false) -> bool:
-	return fx_cond_met(fx_of(skill), target, defending)
+## `caster` / `acts` are only needed by skills whose target validity depends on who casts them
+## (D-244 ACT transfer: another living ally that still fits the acts). They are -1 for the
+## skills that never needed them.
+static func cond_met(skill: StringName, target: BattleUnit, defending: bool = false,
+		caster: BattleUnit = null, acts: int = -1) -> bool:
+	return fx_cond_met(fx_of(skill), target, defending, caster, acts)
 
 
-static func fx_cond_met(fxd: Dictionary, target: BattleUnit, defending: bool = false) -> bool:
+static func fx_cond_met(fxd: Dictionary, target: BattleUnit, defending: bool = false,
+		caster: BattleUnit = null, acts: int = -1) -> bool:
+	# D-244: a receiver must be another living ally of the caster with room for the acts.
+	if bool(fxd.get("act_transfer", false)):
+		if target == null or caster == null or target == caster:
+			return false
+		if not target.is_alive() or not caster.is_alive():
+			return false
+		if target.is_player != caster.is_player:
+			return false
+		return target.can_receive_acts(maxi(1, caster.acts_available if acts < 0 else acts))
 	if bool(fxd.get("req_venom", false)):
 		return target != null and target.is_alive() and target.venom_stacks > 0
 	if String(fxd.get("cond", "")) != "vuln_or_quarter_hp":

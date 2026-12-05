@@ -42,7 +42,7 @@ const STAT_LABELS := {"max_hp": "HP", "max_en": "EN", "atk": "ATK", "mak": "MAK"
 	"defense": "DEF", "mef": "MEF", "agi": "AGI"}
 ## Humano recrutado (não o Yoch): 3 rezas do pool (rezas do Yoch + dos humanos + D-112), sem Ra'am.
 const HUMAN_PRAYER_POOL := ["refuah", "haganah", "sanverim", "nechamah", "cherav",
-	"tahorah", "magen", "gevurah", "mishpat", "zohar"]
+	"tahorah", "magen", "gevurah", "mishpat", "zohar", "mattan"]
 const HUMAN_PRAYER_COUNT := 3
 ## Rezas que vêm do PrayerBook (agora todas as rezas humanas ficam no menu PRAY).
 const BOOK_SPELLS := ["refuah", "haganah", "raam", "tahorah", "magen", "gevurah", "mishpat", "zohar",

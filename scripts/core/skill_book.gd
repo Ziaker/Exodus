@@ -221,6 +221,24 @@ const DEFS := {
 	&"mekhat": {"name": "MEKHAT", "acts": 3, "en": 0, "hp": 0, "egyptian": true, "pp": 0, "kind": "buff",
 		"cat": "STAT", "targets": "1T", "fx": {"ally_only": true, "mekhat": true},
 		"info": "MEKHAT 3 ACT / 0 EN (STAT, 1T): on one ally, the highest of ATK, MAK, DEF and MEF levels the weaker side until the end of the next round; later buffs are not followed."},
+	# D-244 (criador 2026-12-05): o DOA de ACT (baton pass). Bestow (Mazik) e Henek (Heka) sao skills;
+	# Mattan (Prece) vive no PrayerBook. ALL ACT = todos os ACT livres restantes, entregues 1:1 a outro
+	# aliado vivo. Sem dano, sem escala, sem efeito secundario. ZAHAV mantem o nome original, custa 18 EN
+	# + 20 SP e e IMEDIATO (resolve no anuncio, sem janela de reacao/interrupcao).
+	&"bestow": {"name": "Bestow", "acts": 1, "all_acts": true, "en": 10, "hp": 0, "pp": 0, "kind": "buff",
+		"cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
+		"info": "Bestow ALL ACT / 10 EN (STAT, 1T ally): hands every remaining free ACT to another living ally, 1:1."},
+	&"bestow_zahav": {"name": "Bestow", "acts": 1, "all_acts": true, "en": 18, "hp": 0, "pp": 0, "sp": 20,
+		"kind": "buff", "cat": "STAT", "targets": "1T", "immediate": true, "zahav": true, "zahav_of": &"bestow",
+		"fx": {"act_transfer": true, "no_damage": true},
+		"info": "Bestow (ZAHAV) ALL ACT / 18 EN / 20 SP (STAT, 1T ally, IMMEDIATE): hands every remaining free ACT to another living ally at once, with no reaction window."},
+	&"henek": {"name": "Henek", "acts": 1, "all_acts": true, "en": 10, "hp": 0, "pp": 0, "kind": "buff",
+		"cat": "STAT", "targets": "1T", "fx": {"act_transfer": true, "no_damage": true},
+		"info": "Henek ALL ACT / 10 EN (STAT, 1T ally): hands every remaining free ACT to another living ally, 1:1."},
+	&"henek_zahav": {"name": "Henek", "acts": 1, "all_acts": true, "en": 18, "hp": 0, "pp": 0, "sp": 20,
+		"kind": "buff", "cat": "STAT", "targets": "1T", "immediate": true, "zahav": true, "zahav_of": &"henek",
+		"fx": {"act_transfer": true, "no_damage": true},
+		"info": "Henek (ZAHAV) ALL ACT / 18 EN / 20 SP (STAT, 1T ally, IMMEDIATE): hands every remaining free ACT to another living ally at once, with no reaction window."},
 }
 
 ## Creator 2026-11-23: the current first-fight enemies keep their attributes and get the

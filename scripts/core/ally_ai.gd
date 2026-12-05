@@ -679,6 +679,32 @@ static func _choose_heal(unit: BattleUnit, allies: Array, foes: Array,
 	return {"kind": "attack", "target": target}
 
 
+## D-244: the ACT Baton Pass for the ally AI. Only worth it when another living ally fits every
+## free act and is a stronger attacker than the caster (the acts are not lost, they are moved
+## to the unit that gets more out of them). Avoids passing acts back and forth between equals.
+static func _try_act_transfer(unit: BattleUnit, allies: Array, foes: Array, silenced: bool) -> Dictionary:
+	if unit == null or not unit.is_alive() or unit.acts_available <= 0:
+		return {}
+	var moving := unit.acts_available
+	var best: BattleUnit = null
+	for a in living_allies(allies):
+		if a == unit or not a.can_receive_acts(moving):
+			continue
+		if best == null or a.effective_atk() + a.effective_mak() > best.effective_atk() + best.effective_mak():
+			best = a
+	if best == null:
+		return {}
+	if best.effective_atk() + best.effective_mak() <= unit.effective_atk() + unit.effective_mak():
+		return {}
+	for sk in [&"bestow", &"henek"]:
+		if unit.skills.has(sk) and skill_can_use(unit, sk, moving, foes, silenced):
+			return _skill_action(sk, foes, null, best)
+	if unit.prays and not silenced and unit_spells(unit).has(PrayerBook.MATTAN) \
+			and unit.current_pp >= PrayerBook.base_cost(PrayerBook.MATTAN):
+		return {"kind": "prayer", "pray": PrayerBook.MATTAN, "target": best}
+	return {}
+
+
 static func _try_ally_buff(unit: BattleUnit, allies: Array, foes: Array, silenced: bool) -> Dictionary:
 	var acts := unit.acts_available
 	var pool := living_allies(allies)
@@ -809,6 +835,9 @@ static func _choose_support(unit: BattleUnit, allies: Array, foes: Array,
 	var buff := _try_ally_buff(unit, allies, foes, silenced)
 	if not buff.is_empty():
 		return buff
+	var baton := _try_act_transfer(unit, allies, foes, silenced)
+	if not baton.is_empty():
+		return baton
 	var debuff := _try_foe_debuff(unit, foes, temperament, silenced, no_kill, intents)
 	if not debuff.is_empty():
 		return debuff

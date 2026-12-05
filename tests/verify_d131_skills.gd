@@ -125,7 +125,7 @@ func _catalog() -> void:
 		check(SurvivalData.SURVIVAL_SKILLS.has(id), "%s is in the Survival pool" % id)
 	for id in [&"vital_claws", &"weakenen"]:
 		check(not SurvivalData.SURVIVAL_SKILLS.has(id), "%s is an evolution, not a pool skill" % id)
-	check(SurvivalData.SURVIVAL_SKILLS.size() == 27, "the pool has 27 skills (D-222 removed war_cry, 6B added Peseh Metut)")
+	check(SurvivalData.SURVIVAL_SKILLS.size() == 29, "the pool has 29 skills (D-222 removed war_cry, 6B added Peseh Metut, D-244 added Bestow and Henek)")
 	for id in SurvivalData.SURVIVAL_SKILLS:
 		check(not SkillBook.def(id).is_empty() and SurvivalData.HEBREW_SKILLS.has(id), "%s: defined and has its unidentified (hebrew) name" % id)
 

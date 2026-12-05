@@ -141,7 +141,12 @@ func plan_pick(unit: BattleUnit, details: Array, acts_left: int) -> Dictionary:
 		if pick == PrayerBook.PRAY:
 			return {"pray": PrayerBook.PRAY}
 		var target: BattleUnit = unit
-		if not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
+		if PrayerBook.is_act_transfer(pick):
+			# D-244: another living ally that fits every free act; never the caster itself.
+			target = await battle._wait_filtered_target("player", pick, unit, maxi(1, acts_left))
+			if target == null:
+				continue
+		elif not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
 			var side := "enemy" if PrayerBook.targets_enemy(pick) else "player"
 			target = await battle._wait_target(side)
 			if target == null:
@@ -165,15 +170,42 @@ func plan_pick(unit: BattleUnit, details: Array, acts_left: int) -> Dictionary:
 				target.display_name, _cost(details[same])])
 			return {"allocated": true}
 		var acts_needed := PrayerBook.act_cost(pick)
+		if PrayerBook.is_all_acts(pick):
+			acts_needed = maxi(1, acts_left)  # D-244: every remaining free ACT of the plan
 		if acts_left < acts_needed:
 			_say("Need %d ACT for %s." % [acts_needed, PrayerBook.spell_name(pick)])
 			continue
 		var en_paid := PrayerBook.uses_en(pick, unit)
+		# D-244: Mattan is paid in PP or in EN; when both cover the cost the player chooses,
+		# and when only EN covers it the prayer is paid in EN.
+		if PrayerBook.is_act_transfer(pick):
+			var pp_ok := PrayerBook.base_cost(pick) <= avail
+			var en_ok := unit.current_en >= PrayerBook.en_cost(pick)
+			if pp_ok and en_ok:
+				var choice: Variant = await _choose_resource(pick, avail)
+				if choice == null:
+					continue
+				en_paid = bool(choice)
+			else:
+				en_paid = en_ok and not pp_ok
+		if en_paid and unit.current_en < PrayerBook.en_cost(pick):
+			_say("NO EN: %s" % PrayerBook.spell_name(pick))
+			continue
+		if PrayerBook.sp_cost(pick) > unit.current_sp:
+			_say("NO SP: %s needs %d SP." % [PrayerBook.spell_name(pick), PrayerBook.sp_cost(pick)])
+			continue
 		var entry := {"spell": pick, "cost": 0 if en_paid else PrayerBook.base_cost(pick)}
 		if not bool(PrayerBook.simulate(_plan_start_pp, _queue(details, -1, 0, entry)).ok):
 			_say("NO PP: %s" % PrayerBook.spell_name(pick))
 			continue
-		if PrayerBook.targets_allies(pick):
+		# D-244: the queue reserves every free act, so the plan closes after it.
+		var detail := {"pray": pick, "target": target, "extra": 0, "paid": 0, "owed": 0, "en_paid": en_paid}
+		if PrayerBook.is_all_acts(pick):
+			detail["all_acts_spent"] = acts_needed
+		if PrayerBook.is_act_transfer(pick):
+			_say("%s → %s  %d PP or %d EN / ALL ACT" % [PrayerBook.spell_name(pick), battle.short_name(target),
+				PrayerBook.base_cost(pick), PrayerBook.en_cost(pick)])
+		elif PrayerBook.targets_allies(pick):
 			_say("%s → All allies  %d PP" % [PrayerBook.spell_name(pick), PrayerBook.base_cost(pick)])
 		elif PrayerBook.targets_enemies(pick):
 			_say("%s → All foes  %d PP" % [PrayerBook.spell_name(pick), PrayerBook.base_cost(pick)])
@@ -181,7 +213,7 @@ func plan_pick(unit: BattleUnit, details: Array, acts_left: int) -> Dictionary:
 			_say("%s → Self" % PrayerBook.spell_name(pick))
 		else:
 			_say("%s → %s  %d PP" % [PrayerBook.spell_name(pick), battle.short_name(target), PrayerBook.base_cost(pick)])
-		return {"pray": pick, "target": target, "extra": 0, "paid": 0, "owed": 0, "en_paid": en_paid}
+		return detail
 	return {}
 
 
@@ -194,12 +226,26 @@ func repeat_entry(unit: BattleUnit, details: Array, wanted: Dictionary, acts_lef
 		return {}
 	var avail := projected_pp(details)
 	_build_menu(avail, details, acts_left, unit)
-	if not menu_ids.has(pick) or acts_left < PrayerBook.act_cost(pick):
+	var acts_needed := PrayerBook.act_cost(pick)
+	if PrayerBook.is_all_acts(pick):
+		acts_needed = maxi(1, acts_left)  # D-244: every remaining free ACT again
+	if not menu_ids.has(pick) or acts_left < acts_needed:
 		return {}
 	if pick == PrayerBook.PRAY:
 		return {"pray": PrayerBook.PRAY}
 	var target: BattleUnit = unit
-	if not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
+	if PrayerBook.is_act_transfer(pick):
+		# D-244: the stored receiver is kept while legal; otherwise the first ally with room.
+		target = wanted.get("target", null)
+		if not battle._transfer_ok(unit, target, acts_needed):
+			target = null
+			for ally in battle._allies_of(unit):
+				if battle._transfer_ok(unit, ally, acts_needed):
+					target = ally
+					break
+		if target == null:
+			return {}
+	elif not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
 		target = wanted.get("target", null)
 		if target == null or not target.is_alive():
 			if not PrayerBook.targets_enemy(pick):
@@ -211,11 +257,19 @@ func repeat_entry(unit: BattleUnit, details: Array, wanted: Dictionary, acts_lef
 					break
 			if target == null:
 				return {}
-	var en_paid := PrayerBook.uses_en(pick, unit)
+	var en_paid := bool(wanted.get("en_paid", PrayerBook.uses_en(pick, unit)))
+	if PrayerBook.is_act_transfer(pick):
+		# D-244: keep the resource chosen while planning when it still covers the cost.
+		var pp_ok := PrayerBook.base_cost(pick) <= avail
+		var en_ok := unit.current_en >= PrayerBook.en_cost(pick)
+		en_paid = bool(wanted.get("en_paid", en_paid)) if (pp_ok and en_ok) else (en_ok and not pp_ok)
 	var entry := {"spell": pick, "cost": 0 if en_paid else PrayerBook.base_cost(pick)}
 	if not bool(PrayerBook.simulate(_plan_start_pp, _queue(details, -1, 0, entry)).ok):
 		return {}
-	return {"pray": pick, "target": target, "extra": 0, "paid": 0, "owed": 0, "en_paid": en_paid}
+	var detail := {"pray": pick, "target": target, "extra": 0, "paid": 0, "owed": 0, "en_paid": en_paid}
+	if PrayerBook.is_all_acts(pick):
+		detail["all_acts_spent"] = acts_needed
+	return detail
 
 
 ## Repõe o +1 PP guardado, enquanto houver PP; cada um pode ser desfeito pelo UNDO.
@@ -254,17 +308,33 @@ func _build_menu(avail: int, details: Array, acts_left: int, unit: BattleUnit = 
 			if (d as Dictionary).get("pray", &"") == id:
 				queued = true
 		var acts_needed := PrayerBook.act_cost(id)
+		if PrayerBook.is_all_acts(id):
+			acts_needed = maxi(1, acts_left)  # D-244: every remaining free ACT
 		var pp_needed := PrayerBook.base_cost(id)
 		var en_needed := PrayerBook.en_cost(id)
 		var use_en := PrayerBook.uses_en(id, unit) or (pp_needed == 0 and en_needed > 0)
 		var free_skill := pp_needed == 0 and en_needed == 0
 		var has_resource := free_skill or ((unit != null and unit.current_en >= en_needed) if use_en else (pp_needed <= avail))
+		if PrayerBook.is_act_transfer(id):
+			# D-244: Mattan costs PP or EN, so either one covering it is enough (never both).
+			has_resource = unit != null and ((pp_needed > 0 and pp_needed <= avail) or (en_needed > 0 and unit.current_en >= en_needed))
+		if PrayerBook.sp_cost(id) > 0:
+			has_resource = has_resource and unit != null and unit.current_sp >= PrayerBook.sp_cost(id)
 		var castable := acts_left >= acts_needed and has_resource
+		if PrayerBook.is_act_transfer(id):
+			# D-244: with no other living ally that fits the acts the prayer has no target.
+			castable = castable and unit != null and battle._any_transfer_receiver(unit, acts_needed)
 		var allocatable := queued and avail >= 1 and PrayerBook.accepts_extra_pp(id)
 		if castable or allocatable:
-			var label := "%s  %d EN" % [PrayerBook.spell_name(id), en_needed] if (use_en or free_skill) else "%s  %d PP" % [PrayerBook.spell_name(id), pp_needed]
-			if acts_needed > 1:
-				label += " / %d ACT" % acts_needed
+			var label := ""
+			if PrayerBook.is_act_transfer(id):
+				label = "%s  %d PP / %d EN / ALL ACT" % [PrayerBook.spell_name(id), pp_needed, en_needed]
+				if PrayerBook.sp_cost(id) > 0:
+					label += " / %d SP" % PrayerBook.sp_cost(id)
+			else:
+				label = "%s  %d EN" % [PrayerBook.spell_name(id), en_needed] if (use_en or free_skill) else "%s  %d PP" % [PrayerBook.spell_name(id), pp_needed]
+				if acts_needed > 1:
+					label += " / %d ACT" % acts_needed
 			if PrayerBook.is_immediate(id):
 				label += "  IMMEDIATE"
 			menu_rows.append(label)
@@ -289,6 +359,27 @@ func _wait_menu(feedback: String) -> StringName:
 
 func info(index: int) -> String:
 	return menu_info[index] if index >= 0 and index < menu_info.size() else ""
+
+
+## D-244: Mattan costs PP or EN; when both cover it the player picks the resource (never both).
+## Returns true for EN, false for PP and null when backed out with X.
+func _choose_resource(id: StringName, avail_pp: int) -> Variant:
+	menu_rows.clear()
+	menu_ids.clear()
+	menu_info.clear()
+	menu_rows.append("%s  %d PP" % [PrayerBook.spell_name(id), PrayerBook.base_cost(id)])
+	menu_ids.append(id)
+	menu_info.append("Pay %s with %d PP (%d available)." % [PrayerBook.spell_name(id), PrayerBook.base_cost(id), avail_pp])
+	menu_rows.append("%s  %d EN" % [PrayerBook.spell_name(id), PrayerBook.en_cost(id)])
+	menu_ids.append(&"__en__")
+	menu_info.append("Pay %s with %d EN." % [PrayerBook.spell_name(id), PrayerBook.en_cost(id)])
+	var pick := await _wait_menu("%s: %d PP or %d EN | Z: confirm | X: back" % [
+		PrayerBook.spell_name(id), PrayerBook.base_cost(id), PrayerBook.en_cost(id)])
+	if pick == id:
+		return false
+	if pick == &"__en__":
+		return true
+	return null
 
 
 func submit(index: int) -> void:
@@ -321,23 +412,48 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			return false
 	var id := StringName(d.pray)
 	battle.tzaraat_begin_cast()
+	# D-244: Mattan spends every remaining free ACT (at least one) and gives it to the receiver.
 	var acts_needed := PrayerBook.act_cost(id)
-	if unit.acts_available < acts_needed:
+	var all_acts := PrayerBook.is_all_acts(id)
+	if all_acts:
+		acts_needed = unit.acts_available
+	if unit.acts_available < 1 or (not all_acts and unit.acts_available < acts_needed):
 		_release(unit, d, "no act left")
+		return true
+	# D-244: the receiver must still be another living ally with room for those acts; a fallen
+	# or full receiver releases the prayer before any cost is paid (no transfer happens).
+	var transfer_target: BattleUnit = d.get("target", null) if PrayerBook.is_act_transfer(id) else null
+	if PrayerBook.is_act_transfer(id) and not battle._transfer_ok(unit, transfer_target, acts_needed):
+		if not battle._any_transfer_receiver(unit, maxi(1, acts_needed)):
+			_release(unit, d, "no ally with act room")
+			battle.hud.announce("NO ACT ROOM")
+			return true
+		transfer_target = await battle._pick_transfer_ally(unit, id, maxi(1, acts_needed))
+		if transfer_target == null:
+			_release(unit, d, "no receiver chosen")
+			return true
+		d["target"] = transfer_target
+	# D-244 ZAHAV: the 20 SP are checked and paid with the rest of the cost.
+	if PrayerBook.sp_cost(id) > 0 and unit.current_sp < PrayerBook.sp_cost(id):
+		_release(unit, d, "not enough SP")
 		return true
 	# D-202 SEGER: a prece que estava na fila cai e o custo (ACT, PP, EN) se perde.
 	if unit.is_silenced():
+		if all_acts:
+			acts_needed = unit.acts_available
 		for _a in acts_needed:
 			unit.spend_act()
 		if id != PrayerBook.PRAY:
 			unit.change_pp(-_cost(d))
-			if PrayerBook.uses_en(id, unit):
+			if bool(d.get("en_paid", PrayerBook.uses_en(id, unit))):
 				unit.current_en = maxi(0, unit.current_en - PrayerBook.en_cost(id))
+		if PrayerBook.sp_cost(id) > 0:
+			unit.add_sp(-PrayerBook.sp_cost(id))
 		d["done"] = true
 		battle._silence_cancel(unit, id)
 		return true
 	# Pre-check EN cost before spending ACTs (Hasneh Habo'er, or angels using Esh Sinai).
-	var needs_en := PrayerBook.uses_en(id, unit)
+	var needs_en := bool(d.get("en_paid", PrayerBook.uses_en(id, unit)))
 	if needs_en and unit.current_en < PrayerBook.en_cost(id):
 		_release(unit, d, "not enough EN")
 		return true
@@ -347,12 +463,22 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		if nit_target == null or not nit_target.is_alive() or nit_target.burns.is_empty():
 			_release(unit, d, "the target is not burning")
 			return true
-	for _a in acts_needed:
-		unit.spend_act()
+	if all_acts:
+		# D-244: the transfer itself pays the acts (all-or-nothing, never discarded).
+		var moved := unit.transfer_acts_to(transfer_target)
+		if moved <= 0:
+			_release(unit, d, "no act room")
+			return true
+		d["acts_moved"] = moved
+	else:
+		for _a in acts_needed:
+			unit.spend_act()
 	# D-124 VULN PIERCE: a prayer on allies / the caster itself is a non-offensive action.
 	unit.passive_stance = String(PrayerBook.entry(id).get("target", "self")) in ["ally", "allies", "self"]
 	if needs_en:
 		unit.current_en -= PrayerBook.en_cost(id)
+	if PrayerBook.sp_cost(id) > 0:
+		unit.add_sp(-PrayerBook.sp_cost(id))
 	d["done"] = true
 	var hud: Control = battle.hud
 	battle.action_attacker = unit
@@ -360,6 +486,22 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 	battle.phase_text = ("REACTION " if reacting else "") + ("PRAY" if id == PrayerBook.PRAY else PrayerBook.spell_name(id))
 	if id == PrayerBook.PRAY:
 		await _pray(unit, reacting)
+	elif PrayerBook.is_act_transfer(id):
+		# D-244: the acts were already handed over by transfer_acts_to() (paid by the cast).
+		var receiver: BattleUnit = d.get("target", null)
+		var moved := int(d.get("acts_moved", 0))
+		if receiver == null or moved <= 0:
+			_log("%s prays %s, but no act changed hands." % [unit.display_name, PrayerBook.spell_name(id)])
+			_event("%s  NO ACT ROOM" % battle.short_name(unit))
+		else:
+			_log("%s prays %s: %d free act(s) go to %s (%d ACT available, %d stored)%s." % [
+				unit.display_name, PrayerBook.spell_name(id), moved, receiver.display_name,
+				receiver.acts_available, receiver.stored_acts,
+				" (%d PP)" % _cost(d) if not needs_en else " (%d EN)" % PrayerBook.en_cost(id)])
+			_event("%s  %s → %s  +%d ACT" % [battle.short_name(unit), PrayerBook.spell_name(id), battle.short_name(receiver), moved])
+			hud.message = "%s: %s → %s  +%d ACT" % [battle.short_name(unit), PrayerBook.spell_name(id), battle.short_name(receiver), moved]
+			if reacting:
+				unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	elif id == PrayerBook.MAGEN:
 		var allies: Array = battle._allies_of(unit)
 		for ally in allies:
@@ -568,6 +710,10 @@ func _reaction_pick(unit: BattleUnit) -> Dictionary:
 			return {}
 		if pick == PrayerBook.PRAY:
 			return {"pray": PrayerBook.PRAY}
+		if PrayerBook.is_act_transfer(pick):
+			# D-244: the ACT Baton Pass is an action on the caster's own turn, never a reaction.
+			_say("%s can only be used on your own turn." % PrayerBook.spell_name(pick))
+			continue
 		var target: BattleUnit = unit
 		if not PrayerBook.targets_allies(pick) and not PrayerBook.targets_enemies(pick) and not PrayerBook.targets_self(pick):
 			target = await battle._wait_target("enemy" if PrayerBook.targets_enemy(pick) else "player")
