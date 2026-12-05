@@ -1661,6 +1661,8 @@ A história de **EXODUS** aborda **simetria**, **perfeição** e **falsos Messia
 - **23/11, 01:15; 25/11, 22:15; 28/11, 19:47; 29/11, 16:12; 30/11, 12:43–12:45:** ideias ainda abertas: habilidades angelicais com formas geométricas e números; Tzarat como possível nome do Jesus branco (não prova infecção); cada praga como magia HOLY e sua associação aos anjos; Deviron possivelmente múltiplos seres, referência ao Hino Canibal e Unas (D-151/D-226); presença de Zípora, episódio do esposo de sangue e ramos de Ezov na roupa. Não fixar VFX, identidade de Unas, regra de cura de Tzaraat, design de Zípora ou habilidades sem aprovação específica. A referência de Ezov à cura bíblica não implica curar a doença permanente de Yoch.
 - **Fonte:** `Polaris.zip/chat.txt`, mensagens do criador de 23–30/11/2026 e confirmação de Jesus na história em 04/12. A mídia omitida não foi recuperada. Os registros são narrativos, não implementação.
 
+- **D-252 (2026-12-05), identidade mecânica confirmada de Judas:** humano, sem EN e PP, arsenal ofensivo de arremessáveis PHYS e capacidades passivas, inspirado no THROW dos ninjas de Final Fantasy. Não define passivas individuais, atributos, progressão, aparência ou arco narrativo adicional. Os oito itens universais são D-253; implementação de Judas não autorizada nesta etapa.
+
 ## 15. Cosmologia e teologia — **CONFIRMADO / PENDENTE**
 
 ### 15.1 D-126 — Cosmologia e identidade de Deviron — **CONFIRMADO PELO DIRETOR (2026-11-25)**
@@ -3766,3 +3768,27 @@ escopo do protótipo) foram aprovadas em rodadas anteriores e estão registradas
 
 - **D-251 · 2026-12-05 (registro autorizado da declaração de 25/11) — REGISTRO NARRATIVO; NÃO IMPLEMENTADO NESTA ALTERAÇÃO DOCUMENTAL.**
   **Hineni — esclarecimento da D-145:** se o conjurador é chamado, vai ao chamador; se chama alguém, pode trazer essa pessoa até si. Pode conjurar sobre outra pessoa chamada em outro lugar, levando-a ao chamador. Continua dependente de chamada, não teleporte livre; uso para saída das dungeons angelicais com Yoch fora preservado. HOLY/SONG é a classificação mencionada para a época posterior de Maesto, sem importar ciência elemental futura à campanha. Custos, alcance, alvos simultâneos, interface, condições e implementação pendentes. Ver as seções indicadas no índice de decisões.
+
+- **D-252 · 2026-12-05 (decisão do criador) — JUDAS, IDENTIDADE MECÂNICA CANÔNICA; IMPLEMENTAÇÃO PENDENTE.** Judas é humano, não possui EN nem PP, e seu arsenal ofensivo consiste em arremessáveis de dano físico e capacidades passivas, com inspiração no THROW dos ninjas de Final Fantasy. As capacidades passivas específicas, atributos, progressão, ficha, interface, entrada na campanha e demais aspectos de seu kit não estão definidos. A D-250 permanece válida para o arco narrativo. A D-253 define itens de acesso universal; não autoriza implementar Judas agora.
+
+- **D-253 · 2026-12-05 (decisões do criador; terceira proposta de balanceamento aprovada) — OITO ARREMESSÁVEIS PHYS, DESIGN CONFIRMADO; IMPLEMENTAÇÃO E VFX PENDENTES.** A tabela abaixo substitui integralmente as duas propostas de potência anteriores. Potência significa entrada do resolvedor PHYS, não dano fixo final.
+
+| Item | ACT | Alvo | Potência PHYS | Efeito | Raridade | Preço base (Macca) |
+|---|---:|---|---:|---|---|---:|
+| Lead Bullet | 1 | 1T | 12 | HIGH SPEED; sem multiplicador condicional. | Common | 8 |
+| Obsidian Knife | 1 | 1T | 16 | Se o alvo já tem BLEED, potência 20 (+25%); em POINT aplica 1 BLEED. | Common | 15 |
+| Bronze Hook | 1 | 1T | 10 | Em reação, potência 13 (+30%); em POINT aplica SLOW até o fim do round. | Uncommon | 20 |
+| Basalt Hammer | 2 | 1T | 24 | Contra alvo com STURDY, potência 30 (+25%); em POINT remove STURDY após o dano, sem retroagir à proteção deste impacto nem remover outros buffs. | Uncommon | 35 |
+| Serpent Dart | 1 | 1T | 12 | Potência +1 por VENO preexistente, até +6 (máximo 18); em POINT aplica 2 VENO. | Uncommon | 25 |
+| Crescent Stick | 2 | 2T | 16 por impacto | Dois inimigos distintos, um impacto por alvo; segundo com potência 20 se o primeiro acertar POINT. Se só houver um inimigo, apenas o primeiro impacto. Uma unidade por lançamento. | Uncommon | 30 |
+| Shatter Vessel | 2 | 3T | 18 por alvo | Todos os inimigos elegíveis, uma resolução de defesa por alvo; uma unidade por lançamento, sem efeito negativo adicional. | Rare | 45 |
+| Execution Spike | 3 | 1T | 30 | Contra alvo vulnerável no momento da resolução, potência 45 (+50%), via BattleUnit.is_vulnerable; não multiplica dano final. | Rare | 60 |
+
+- Todos os personagens jogáveis podem usar os oito itens; não são magias, preces nem exclusivos de Judas. Consomem uma unidade e os ACT da ficha, **zero custo de EN, PP, HP ou SP**, inclusive a penalidade de ITEM do Fallen/Anpu. Ganhos/perdas de SP próprios da resolução de combate permanecem.
+- Usar o resolvedor PHYS vigente (potência × ATK efetivo / DEF efetiva; SP, variação, crítico, ritmo, defesa e escala global existentes). Modificadores condicionais alteram somente a potência, não o dano final; avaliar condições pré-impacto no momento da resolução, sem duplicar atributos ou adicionar escalonamento por estrato.
+- Preservar POINT, BEAM, MISS, defesa, crítico, contra-ataque e interrupção. Reação somente com ACT suficientes e elegibilidade física normal. SILENCE não bloqueia; impedimentos físicos como Shesasa bloqueiam. Efeitos secundários exigem acerto POINT e alvo elegível, respeitam as proteções e limites existentes; a remoção explícita de STURDY do Basalt Hammer ocorre após o dano, sem retroagir.
+- Antes do início válido da execução, cancelamento/invalidez preserva a unidade; iniciado o arremesso, a unidade é perdida mesmo em MISS/interrupção. Uma unidade por comando, inclusive multi-alvo. Não confundir com os consumíveis de dano fixo existentes (Blast Stone, Pitch Vessel, Flint Shard).
+- Bolsa e persistência existentes, categoria conceitualmente distinta de Casting Stones. VFX universal parametrizável: preparação, trajetória, rotação/rastro, impacto sincronizado e dissipação, sem dano próprio ou alteração do tempo mecânico. Compartilhar núcleo de lançamento com Casting Stones quando disponível, mantendo o impacto PHYS e a liberação da magia como comportamentos distintos. Prototipar em arena/HUD reais e apresentar A/B/C em vídeo, conforme AGENTS.md, D-137/D-140, D-239 e D-246; aprovação visual do criador.
+- Survival: Common em lojas convencionais e baús; Uncommon em estoque rotativo e baús; Rare em mercadores errantes e baús raros. Preços base da tabela aprovados; pesos, chances, quantidades de estoque, interação exata com descontos/inflação e obtenção na campanha não foram especificados. Não transformar distribuição do Survival em lore da campanha.
+
+Prompt de implementação: [2026-12-05-prompt-arremessaveis-phys-d253.md](plans/2026-12-05-prompt-arremessaveis-phys-d253.md).

@@ -65,6 +65,8 @@ Este documento separa de forma explícita o que pertence ao **jogo principal (ca
 * **D-250:** Jesus original negro de cabelos cacheados; Jesus maligno branco loiro extremamente simétrico; Judas trai o maligno. Anjos têm formas OG e Fallen. Pedra de Magdala é boss. Zípora/Ezov, Tzarat como nome do Jesus branco, geometria/números das magias angelicais, pragas HOLY e Deviron múltiplo permanecem referências autorais em discussão (§14.3); não importar o elenco do Survival.
 * **D-251:** Hineni depende de chamada; quem chama pode trazer o chamado para si, e o conjurador pode atuar sobre terceiro chamado em outro lugar. HOLY/SONG é classificação posterior, não regra elemental de EXODUS. Sem custos, alcance ou implementação definidos.
 
+* **D-252/D-253:** Judas é humano, sem EN/PP, usa arremessáveis físicos e passivas (kit específico pendente). Os oito arremessáveis PHYS são de acesso universal, não exclusivos de Judas; são mecânica compartilhável com a campanha. A economia/distribuição especificada para o Survival não é lore nem define obtenção na campanha. Implementação e aprovação visual pendentes.
+
 ---
 
 ## 2. NÃO-CANÔNICO — Exclusivos do Survival Mode (`for fun` / sandbox, fora da lore)

@@ -659,6 +659,10 @@ A D-241 aprova 20 novos consumíveis exclusivos do Survival, além dos cinco já
 
 Nenhum deles recupera/aumenta HP ou revive; não há extensão à campanha. **Scribe's Ostracon e qualquer equivalente que identifique mímicas antes da abertura estão definitivamente rejeitados.** A primeira lista de exploração foi substituída conforme D-241; não é backlog autorizado. A mecânica foi implementada e testada headless em 2026-12-05 (`tests/verify_d241_consumables.gd`, `tests/verify_d241_exploration.gd`). A fonte provisória autorizada pelo criador é: baús (todos os 20, chance provisória) e o mercador errante (os 13 com preço provisório da D-241); os 7 sem preço proposto não são vendidos. Visual e economia final continuam pendentes de julgamento/decisão do criador.
 
+## Arremessáveis físicos universais (D-253, 2026-12-05 — design aprovado; implementação pendente)
+
+Além dos itens D-241/D-242, oito itens PHYS usam ATK/DEF e ritmo normais, custam uma unidade e 1–3 ACT, sem EN/PP/HP/SP. Catálogo, efeitos e preços base aprovados no Apêndice A do GDD (D-253). Common (Lead Bullet, Obsidian Knife): lojas convencionais e baús; Uncommon (Bronze Hook, Basalt Hammer, Serpent Dart, Crescent Stick): estoque rotativo e baús; Rare (Shatter Vessel, Execution Spike): mercadores errantes e baús raros. Não escalar potência por estrato; chances, pesos, estoque e regras específicas de preço final permanecem pendentes. Não modificar os itens existentes nem inserir Judas nas runs. [Prompt por fases](plans/2026-12-05-prompt-arremessaveis-phys-d253.md).
+
 ## Histórico
 
 Fases 1–3 vieram da sessão concorrente Antigravity; fases 4–5 e a expansão
