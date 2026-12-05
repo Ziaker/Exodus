@@ -6212,6 +6212,11 @@ func open_waystone_scarab() -> void:
 		_redraw()
 		return
 	waystone_scarab = true
+	# O menu da bolsa cobria a barra de destinos; fecha a bolsa para mostrar o Waystone.
+	if menu_open:
+		menu_open = false
+		menu_sub = ""
+		menu_target = -1
 	active_waystone = {"id": "", "label": "WAYSTONE SCARAB", "sanctuary": false}
 	waystone_open = true
 	waystone_index = 0
