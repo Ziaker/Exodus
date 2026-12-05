@@ -66,6 +66,7 @@ func _run() -> void:
 	await _test_magus_duel()
 	await _test_upgrades_use_base()
 	await _test_vfx_targets()
+	await _test_stone_vfx_starts_at_impact()
 	await _test_battle_parity()
 	await _test_plan_flow()
 	await _test_queue_and_silence()
@@ -596,6 +597,25 @@ func _test_magus_duel() -> void:
 	check(bool(SurvivalState.stone_record(enc2).done), "Magus loss closes the encounter")
 	check(not bool(SurvivalState.stone_record(enc2).reward_pending), "Magus loss gives no reward")
 	check(int(SurvivalState.data().get(String(rec2.offers[0]), 0)) == 0, "Magus loss gives no stone")
+	b.queue_free()
+	await process_frame
+	SurvivalState.clear()
+
+
+func _test_stone_vfx_starts_at_impact() -> void:
+	await _new_battle()
+	SkillBook.set_stone_cast(true)
+	var s1: float = b.grotesque_fx.play_ignoma(hero, foes[0])
+	check(b.grotesque_fx.time - s1 >= 0.60, "IGNOMA VFX starts at the impact, not at the caster travel")
+	var seti_hit: float = b.egyptian_fx.hit_age(&"seti")
+	var s2: float = b.egyptian_fx.play_anpu_prayer(&"seti", hero, foes[0])
+	check(b.egyptian_fx.time - s2 >= seti_hit - 0.01, "Seti VFX starts at the impact")
+	var kha_hit: float = b.egyptian_fx.hit_age(&"kha_heka")
+	var s3: float = b.egyptian_fx.play_kha_heka(hero, foes[0])
+	check(b.egyptian_fx.time - s3 >= kha_hit - 0.01, "Kha Heka VFX starts at the impact")
+	SkillBook.set_stone_cast(false)
+	b.grotesque_fx.clear_all()
+	b.egyptian_fx.clear_all()
 	b.queue_free()
 	await process_frame
 	SurvivalState.clear()

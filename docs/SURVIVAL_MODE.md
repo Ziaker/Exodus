@@ -663,9 +663,9 @@ Nenhum deles recupera/aumenta HP ou revive; não há extensão à campanha. **Sc
 
 Além dos itens D-241/D-242, oito itens PHYS usam ATK/DEF e ritmo normais, custam uma unidade e 1–3 ACT, sem EN/PP/HP/SP. Catálogo, efeitos e preços base aprovados no Apêndice A do GDD (D-253). Common (Lead Bullet, Obsidian Knife): lojas convencionais e baús; Uncommon (Bronze Hook, Basalt Hammer, Serpent Dart, Crescent Stick): estoque rotativo e baús; Rare (Shatter Vessel, Execution Spike): mercadores errantes e baús raros. Não escalar potência por estrato; chances, pesos, estoque e regras específicas de preço final permanecem pendentes. Não modificar os itens existentes nem inserir Judas nas runs. [Prompt por fases](plans/2026-12-05-prompt-arremessaveis-phys-d253.md).
 
-## Casting Stones (D-255, 2026-12-05 — mecânica implementada; visual e adversário do Magus pendentes)
+## Casting Stones (D-255, 2026-12-05 — mecânica implementada; opção C aprovada)
 
-Quinze pedras consumíveis conjuram a magia/prece original sem cobrar HP, EN, PP ou SP; pagam o ACT original. MEND e Refuah também funcionam no mapa (20/25 HP). As pedras vêm apenas dos quatro NPCs por estrato: Stonekeeper (compra), Engraver (troca 2 por 1), Nameless Magus (duelo) e Forsaken Scribe (presente de magia desconhecida). Ofertas e transações persistem no save v4. A estética A/B/C do arremesso, as figuras/diálogos dos NPCs e o adversário do Magus aguardam o criador. Ver D-255 no GDD/DECISIONS e `tests/verify_casting_stones.gd`.
+Quinze pedras consumíveis conjuram a magia/prece original sem cobrar HP, EN, PP ou SP; pagam o ACT original. MEND e Refuah também funcionam no mapa (20/25 HP). As pedras vêm apenas dos quatro NPCs por estrato: Stonekeeper (compra), Engraver (troca 2 por 1), Nameless Magus (duelo) e Forsaken Scribe (presente de magia desconhecida). Ofertas e transações persistem no save v4. A opção C do arremesso foi aprovada; a rocha é o único projétil e o VFX original entra no impacto, inclusive em self/aliados. As figuras/diálogos dos NPCs e o adversário do Magus aguardam o criador. Ver D-255 no GDD/DECISIONS e `tests/verify_casting_stones.gd`.
 
 ## Histórico
 

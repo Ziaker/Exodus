@@ -639,10 +639,12 @@ func _warp_step() -> void:
 ## `updater.call(self, age)` roda todo quadro (campos, véu, warps); `on_end.call(self)` ao terminar; `back` desenha atrás do Moiré.
 func add_effect(dur: float, drawer: Callable, updater: Callable = Callable(), on_end: Callable = Callable(),
 		back: Callable = Callable(), clipped_draw: Callable = Callable(),
-		card_draw: Callable = Callable(), card_clip_rect: Rect2 = Rect2()) -> float:
-	_effects.append({"at": time, "dur": dur, "draw": drawer, "update": updater, "end": on_end,
+		card_draw: Callable = Callable(), card_clip_rect: Rect2 = Rect2(), start_age: float = 0.0) -> float:
+	# D-255: start_age > 0 salta o voo do VFX original; a pedra já fez o trajeto e o
+	# impacto começa no contato. O retorno também recua, então _gfx_wait não espera de novo.
+	_effects.append({"at": time - start_age, "dur": dur, "draw": drawer, "update": updater, "end": on_end,
 		"back": back, "clipped_draw": clipped_draw, "card_draw": card_draw, "card_clip_rect": card_clip_rect})
-	return time
+	return time - start_age
 
 
 func effect_count() -> int:
@@ -1369,6 +1371,8 @@ func play_ignoma(caster: BattleUnit, target: BattleUnit) -> float:
 	var arc := 52.0 * k
 	var pos_at := func(p: float) -> Vector2:
 		return Vector2(src.x + (c.x - src.x) * p, src.y + (c.y - src.y) * p - sin(p * PI) * arc)
+	# D-255: com uma pedra, o voo da chama é substituído pelo voo da rocha.
+	var stone_impact := HIT_IGNOMA if SkillBook.is_stone_cast() else 0.0
 	return add_effect(DURATIONS[&"ignoma"], func(_fx: Node2D, t: float) -> void:
 		var qt := _q(t)
 		var f_idx := boil_index(t)
@@ -1398,7 +1402,8 @@ func play_ignoma(caster: BattleUnit, target: BattleUnit) -> float:
 			set_field(&"ignoma", {"mode": 0, "cx": bp.x, "cy": bp.y, "rx": (44.0 if not hit else 44.0 + (1.0 - env) * 96.0) * k,
 				"ry": (38.0 if not hit else 38.0 + (1.0 - env) * 78.0) * k, "env": env, "pal": pal, "profile": &"v3"})
 			drive_target_warp(target, (env * 10.0 * k) if hit else 0.0, 1.0 if (hit and age < 0.14) else 0.0),
-		func(_fx: Node2D) -> void: _release_all([target]))
+		func(_fx: Node2D) -> void: _release_all([target]),
+		Callable(), Callable(), Callable(), Rect2(), stone_impact)
 
 
 # ---- 8. IGNOMA ESH [ZAHAV] (v4 renderIgnomaEsh) ---------------------------------------------------------------

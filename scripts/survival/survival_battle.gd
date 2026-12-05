@@ -30,7 +30,8 @@ var item_ids: Array[String] = []
 var _item_choice := -1
 ## D-255: apresentação do arremesso (A/B/C) e variante em uso. A estética final é do criador.
 var casting_stone_fx: Control
-var casting_stone_variant := "A"
+## D-255: opção C aprovada pelo criador em 2026-12-05. A/B continuam disponíveis para testes.
+var casting_stone_variant := "C"
 
 var continue_prompt_open := false
 var _continue_yes := false

@@ -2673,6 +2673,9 @@ func en_extra_info() -> String:
 
 ## A hero uses a skill (action or reaction). Costs are paid when it resolves.
 var _last_acts_spent: int = 1
+## D-255: a apresentação da pedra fica pendente até o ponto em que a magia original
+## começaria o próprio voo; assim a rocha é o único projétil e o impacto entra no contato.
+var _pending_stone: Dictionary = {}
 
 
 ## D-255: hooks do Survival. A batalha normal nunca recebe uma pedra, então ambos são no-op.
@@ -2684,12 +2687,23 @@ func _present_casting_stone(_unit: BattleUnit, _spell: StringName, _target: Batt
 	return
 
 
+## D-255: solta a pedra no instante em que o VFX original começaria o voo. O resolvedor
+## original continua dono do dano/timing; a apresentação só acontece antes do impacto.
+func _flush_pending_stone() -> void:
+	if _pending_stone.is_empty():
+		return
+	var pending := _pending_stone
+	_pending_stone = {}
+	await _present_casting_stone(pending.unit, pending.spell, pending.target, pending.stone)
+
+
 func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planned: BattleUnit = null) -> bool:
 	var skill := StringName(detail.skill)
 	var d := SkillBook.def(skill)
 	var extra := int(detail.get("extra", 0))
 	var stone_id := String(detail.get("stone", ""))
 	var stone_mode := not stone_id.is_empty()
+	_pending_stone.clear()
 	if unit.skill_cooldown(skill) > 0:
 		_append_log("%s cannot use %s (cooldown %d round(s))." % [unit.display_name, d.name, unit.skill_cooldown(skill)])
 		_event("%s  CD %dR" % [short_name(unit), unit.skill_cooldown(skill)])
@@ -2787,9 +2801,13 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		_append_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
 			unit.display_name, d.name, _last_acts_spent])
 		var stone_target: BattleUnit = target if target != null else (ally_target if ally_target != null else unit)
-		await _present_casting_stone(unit, skill, stone_target, stone_id)
-		if not is_inside_tree():
-			return true
+		if String(d.kind) in ["strike", "magic"]:
+			# A rocha é o projétil: o VFX original entra já no impacto, sem um 2º voo.
+			_pending_stone = {"unit": unit, "spell": skill, "target": stone_target, "stone": stone_id}
+		else:
+			await _present_casting_stone(unit, skill, stone_target, stone_id)
+			if not is_inside_tree():
+				return true
 	unit.passive_stance = d.kind in ["buff", "heal"]
 	phase_text = ("REACTION " if reacting else "") + NameCase.of(String(d.name))
 	_append_log("%s uses %s." % [unit.display_name, d.name])
@@ -2835,6 +2853,7 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 				await _gfx_wait(mstart, skill, 0)
 			_self_skill(unit, skill, extra, reacting, ally_target)
 	_second_target = null
+	_pending_stone.clear()
 	_refresh_all()
 	return true
 
@@ -4119,6 +4138,7 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 	if bool(SkillFx.fx_of(skill).get("direct", false)):
 		# D-204 AK / WEAKENEN: a 2nd target (`dual`) is hit directly too, at the 2nd impact moment.
 		var dsecond: BattleUnit = _second_target if bool(d.get("dual", false)) and _second_target != defender and _second_target != null and _second_target.is_alive() else null
+		await _flush_pending_stone()
 		var astart := _gfx_start(attacker, skill, [defender, dsecond if dsecond != null else defender])
 		await _gfx_wait(astart, skill, 0)
 		var dprev := -1
@@ -4155,6 +4175,7 @@ func _skill_strike(attacker: BattleUnit, defender: BattleUnit, skill: StringName
 		defense = await _skill_defense_timing(defender, attacker, marks, defense_paid)
 	_defender_defending = defense_paid
 	_gfx_point = not attack.is_empty() and attack[0] == BattleMath.RhythmResult.POINT
+	await _flush_pending_stone()
 	var gstart := _gfx_start(attacker, skill, [defender, second if second != null else defender])
 	var prev := -1
 	for i in marks.size():
@@ -4242,6 +4263,7 @@ func _hero_magic(attacker: BattleUnit, skill: StringName, reacting: bool) -> voi
 	action_attacker = attacker
 	action_defender = targets[0]
 	var attack := await _skill_attack_timing(attacker, targets[0], [0.5], false)
+	await _flush_pending_stone()
 	if skill == &"dark_breath":
 		var all_timings := {}
 		for foe in targets: all_timings[foe] = attack[0]

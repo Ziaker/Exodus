@@ -157,7 +157,8 @@ func play_metut_iguep(targets: Array) -> float:
 func play_kha_heka(caster: BattleUnit, target: BattleUnit) -> float:
 	if target == null:
 		return -1.0
-	return _add({"kind": "kha_heka", "caster": caster, "unit": target, "dur": KHA_HEKA_DUR})
+	var start_age := HIT_KHA_HEKA if SkillBook.is_stone_cast() else 0.0
+	return _add({"kind": "kha_heka", "caster": caster, "unit": target, "dur": KHA_HEKA_DUR}, start_age)
 
 
 func play_peseh_metut(caster: BattleUnit, target: BattleUnit) -> float:
@@ -171,9 +172,10 @@ func play_anpu_prayer(skill: StringName, caster: BattleUnit, target: BattleUnit,
 	if target == null:
 		return -1.0
 	var rep := bool(opts.get("rep", false))
+	var start_age := AnpuGlyphFX.hit_time(skill) if SkillBook.is_stone_cast() else 0.0
 	return _add({"kind": "anpu_prayer", "skill": skill, "caster": caster, "unit": target, "rep": rep,
 		"z": bool(SkillBook.def(skill).get("zahav", false)), "point": bool(opts.get("point", false)),
-		"dur": AnpuGlyphFX.duration(skill, rep)})
+		"dur": AnpuGlyphFX.duration(skill, rep)}, start_age)
 
 
 func trigger_metut_rain(unit: BattleUnit) -> void:
@@ -249,13 +251,14 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
-func _add(effect: Dictionary) -> float:
-	effect["at"] = time
+func _add(effect: Dictionary, start_age: float = 0.0) -> float:
+	# D-255: com pedra, o VFX entra no impacto (o voo já foi feito pela rocha).
+	effect["at"] = time - start_age
 	_effects.append(effect)
 	_compose()
 	if hud != null:
 		hud.queue_redraw()
-	return time
+	return time - start_age
 
 
 # ------------------------------------------------------------------ geometria dos alvos (design)

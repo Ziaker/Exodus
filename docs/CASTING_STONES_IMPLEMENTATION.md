@@ -1,9 +1,8 @@
 # D-255 — Casting Stones (implementação)
 
-**Status:** mecânica implementada e testada headless em 2026-12-05. A estética do arremesso
-(A/B/C), as figuras/diálogos dos quatro NPCs, o adversário concreto do Nameless Magus e o
-fallback do Scribe sem magias desconhecidas continuam **pendentes do criador**. Nenhum visual
-foi declarado aprovado por este documento.
+**Status:** mecânica implementada e testada headless em 2026-12-05; **opção C aprovada pelo
+criador**. As figuras/diálogos dos quatro NPCs, o adversário concreto do Nameless Magus e o
+fallback do Scribe sem magias desconhecidas continuam pendentes do criador.
 
 **Base:** `main` publicada em `516909d` (D-252 a D-254) + D-255. O ID D-252 do lote PHYS
 remoto foi preservado; esta decisão foi renumerada de D-252 para D-255 para não colidir com
@@ -50,6 +49,8 @@ preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT �
   commit (ACT pago + unidade consumida) a interrupção perde a pedra.
 - Uma unidade por conjuração iniciada. Cancelamento, alvo inválido sem destino, alvo cheio
   (Refuah) ou MEND sem cura/limpeza preservam a pedra e o ACT.
+- A opção C foi aprovada. A rocha é o único projétil; em IGNOMA, Seti, Hema e Kha Heka o VFX
+  original começa no impacto. Self e aliados recebem a rocha no cartão antes do efeito original.
 - A apresentação do arremesso é uma etapa visual entre o commit e o VFX original; não cria
   turno, hit, contra-ataque, tick de VENO, evento global, janela de reação ou ACT extra.
 
@@ -95,7 +96,7 @@ usa `status_rect`/`enemy_sprite_rect` (sem pixels hardcoded). Variantes:
 - **C:** rotação com rastro de tinta/energia.
 
 `battle.casting_stone_variant` seleciona A/B/C; `NONE` desliga a camada para testes de mecânica.
-A variante em uso no jogo é **A** até a escolha do criador. O VFX original roda depois do
+A variante em uso no jogo é **C**, aprovada pelo criador em 2026-12-05; A/B permanecem como histórico. O VFX original roda depois do
 arremesso; a apresentação não aplica dano nem altera o estado.
 
 ## Arquivos
@@ -109,7 +110,7 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 - `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
 - `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
 - `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
-- `tests/verify_casting_stones.gd` — 1.323 verificações (catálogo, save, colocação, NPCs,
+- `tests/verify_casting_stones.gd` — 1.326 verificações (catálogo, save, colocação, NPCs,
   curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação, VFX hook).
 - `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
 
@@ -127,6 +128,6 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 
 ## Evidência
 
-Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1323 FAILED: 0`.
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1326 FAILED: 0`.
 Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
 entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).
