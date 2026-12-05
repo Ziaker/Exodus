@@ -683,6 +683,12 @@ func _test_vfx_targets() -> void:
 	]
 	for c in cases:
 		await b._present_casting_stone(c[1], &"ignoma", c[2], c[3])
+		if c[0] == "enemy single":
+			check(bool(b.casting_stone_fx._active), "stone tail remains after contact")
+			check(b.casting_stone_fx._t >= b.casting_stone_fx._contact_at - 0.02, "stone returns to the original VFX at contact")
+			check(b.casting_stone_fx._t < b.casting_stone_fx._duration, "stone does not wait for the whole shatter tail")
+		# O play retorna no contato; o estilhaço termina por baixo do VFX original.
+		await create_timer(0.35).timeout
 		check(not bool(b.casting_stone_fx._active), "VFX %s cleaned up" % c[0])
 		check(not bool(b.casting_stone_fx.visible), "VFX %s hidden after cleanup" % c[0])
 	b.casting_stone_variant = "NONE"

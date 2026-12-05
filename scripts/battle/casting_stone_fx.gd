@@ -14,6 +14,7 @@ var hud: Control
 var _active := false
 var _t := 0.0
 var _duration := 0.62
+var _contact_at := 0.48
 var _variant := "A"
 var _source := Vector2.ZERO
 var _target := Vector2.ZERO
@@ -49,17 +50,18 @@ func play(unit: BattleUnit, spell: StringName, target: BattleUnit, stone_id: Str
 	_target = _targets[0]
 	_ink = _origin_ink(SurvivalCastingStones.origin(stone_id))
 	_duration = 0.68 if _variant == "A" else (0.58 if _variant == "B" else 0.74)
+	# A rocha se desfaz/impacta em 78% do voo; a magia original começa NESTE quadro.
+	# O estilhaço continua por baixo do VFX original até `_duration`.
+	_contact_at = _duration * 0.78
 	_t = 0.0
 	_active = true
 	visible = true
 	_rng.seed = absi(String(spell).hash() * 31 + int(_t * 1000.0) + 17)
 	set_process(true)
 	queue_redraw()
-	while _active and is_inside_tree():
+	while _active and is_inside_tree() and _t < _contact_at:
 		await get_tree().process_frame
-	_active = false
-	visible = false
-	set_process(false)
+	# Não desativa aqui: o tail do estilhaço termina em _process/_draw.
 	queue_redraw()
 
 
@@ -69,6 +71,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _t >= _duration:
 		_active = false
+		visible = false
+		set_process(false)
 	queue_redraw()
 
 
@@ -102,7 +106,8 @@ func _draw() -> void:
 
 
 func _draw_a(t: float) -> void:
-	var ease_t := t * t * (3.0 - 2.0 * t)
+	var travel := clampf(t / 0.78, 0.0, 1.0)
+	var ease_t := travel * travel * (3.0 - 2.0 * travel)
 	var ctrl := (_source + _target) * 0.5 + Vector2(0, -92.0)
 	var pos := _bezier(_source, ctrl, _target, ease_t)
 	var scale := 1.0
@@ -117,9 +122,10 @@ func _draw_a(t: float) -> void:
 	for i in 7:
 		var back := _bezier(_source, ctrl, _target, maxf(0.0, ease_t - float(i) * 0.030))
 		draw_circle(back, 4.4 - float(i) * 0.42, Color(_ink.r, _ink.g, _ink.b, 0.32 - float(i) * 0.038))
-	_draw_stone(pos, scale, ease_t * TAU * 1.6, 1.0)
+	if t <= 0.80:
+		_draw_stone(pos, scale, ease_t * TAU * 1.6, 1.0)
 	if t > 0.78:
-		_draw_burst(pos, (t - 0.78) / 0.22, _targets)
+		_draw_burst(_target, (t - 0.78) / 0.22, _targets)
 
 
 func _draw_b(t: float) -> void:
@@ -151,7 +157,8 @@ func _draw_b(t: float) -> void:
 
 
 func _draw_c(t: float) -> void:
-	var ease_t := t * t * (3.0 - 2.0 * t)
+	var travel := clampf(t / 0.78, 0.0, 1.0)
+	var ease_t := travel * travel * (3.0 - 2.0 * travel)
 	var ctrl := (_source + _target) * 0.5 + Vector2(34.0, -64.0)
 	var pos := _bezier(_source, ctrl, _target, ease_t)
 	if t < 0.14:
