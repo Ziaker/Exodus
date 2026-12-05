@@ -25,8 +25,10 @@ Qualquer adição futura deve respeitar as rezas já implementadas em `scripts/c
 
 * **Hineni** (*Here I am · Eis-me aqui*) — referência à resposta de Moisés diante da sarça ardente (Êxodo 3:4). Grafia recomendada: **Hineni** (não *Hireni*).
 * **Conceito:** magia de exploração / retorno espacial. Não significa literalmente "teleporte", mas a **manifestação da própria presença em outro lugar**.
-* **D-144/D-145 — CÂNONE NARRATIVO:** **Hineni é a prece para escapar de dungeons**. A prece depende de **alguém ser chamado**, e não permite teleporte livre a qualquer ponto. **Quando o usuário da prece é chamado, teleporta-se até o chamador; quando o usuário chama um alvo, Hineni também opera, mas o sentido exato do teleporte nessa segunda situação continua pendente.** Nas dungeons dos anjos, Yoch permanece fora e chama os demais para permitir a saída. O custo, alcance, limite de alvos, interrupções, interface e implementação não foram definidos.
+* **D-144/D-145 — CÂNONE NARRATIVO:** **Hineni é a prece para escapar de dungeons**. A prece depende de **alguém ser chamado**, e não permite teleporte livre a qualquer ponto. **Quando o usuário da prece é chamado, teleporta-se até o chamador; quando o usuário chama um alvo, pode trazê-lo até si (D-251); também pode conjurar sobre uma terceira pessoa chamada em outro lugar, levando-a ao chamador.** Nas dungeons dos anjos, Yoch permanece fora e chama os demais para permitir a saída. O custo, alcance, limite de alvos, interrupções, interface e implementação não foram definidos.
 * **Sugestão visual (pendente de aprovação/lore):** o conjurador se desfaz em letras hebraicas que desaparecem progressivamente até o corpo se reconstituir no destino, dialogando com os efeitos de absorção (D-052) e a regra tipográfica das rezas (D-113).
+* **D-251:** na era posterior de Maesto a classificação mencionada é HOLY/SONG; não aplicar essa classificação científica futura nem alterar os elementos da campanha.
+
   * *Nota de lore pendente (atualizada pela D-144):* Yoch usa **Hineni** na narrativa. Permanece pendente se Deviron (Fallen) também pode usar *Hineni*/vocabulário hebraico.
 
 ---
@@ -37,7 +39,7 @@ Voltadas a dar identidade própria ao dungeon crawler além do combate.
 
 | Nome | Hebraico | Significado | Efeito proposto | Status |
 |---|---|---|---|---|
-| **Hineni** | הִנֵּנִי | Eis-me aqui | Teleporte por chamada (usuário chamado → até o chamador; usuário chama alvo → também funciona, destino exato pendente); prece de saída de dungeons com Yoch fora (D-144/D-145). | Cânone narrativo; não implementado |
+| **Hineni** | הִנֵּנִי | Eis-me aqui | Teleporte por chamada (usuário chamado → até o chamador; usuário chama alvo → traz alvo até si; conjuração sobre terceiro chamado → até o chamador (D-251)); prece de saída de dungeons com Yoch fora (D-144/D-145). | Cânone narrativo; não implementado |
 | **Shuv** | שׁוּב | Retornar | Retorno à entrada da dungeon. | Candidato |
 | **Zakhar** | זָכַר | Lembrar | Memoriza uma localização para retorno posterior. | Candidato |
 | **Ot** | אוֹת | Sinal | Cria uma marca espiritual no ambiente. | Candidato |

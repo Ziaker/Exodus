@@ -10,6 +10,8 @@ Este arquivo é **específico do roteiro do prólogo**. Não deve ser confundido
 
 **Nota de lore posterior (D-128; GDD §15.4):** a expulsão de Deviron foi obra dos próprios anjos por inveja e medo de sua capacidade, não de Maesto, que não tem relação com ele além da criação. Não se identifica aqui a silhueta da abertura nem se alteram falas.
 
+**Nota de design posterior (D-249, 05/12/2026):** o criador descreve Yoch com pele marrom, cabelo loiro e olhos azuis, estes simbólicos de sua capacidade mágica; ele posteriormente fica branco por Tzaraat. O roteiro original de 22/11 registra olhos amarelos. Preserva-se o texto histórico; aplicação da cor à cena inicial e homologação visual aguardam conciliação autoral (D-239). Após matar Yako Mazik, Yoch desperta e passa a conjurar por EN; nada altera o sistema PP inicial do prólogo. Ver GDD §15.11.
+
 ## 1. Fluxo principal
 
 **Play → cutscene de abertura → cutscene com diálogo → gameplay de exploração → encontro com humano e dois inimigos → primeiro combate → tutorial de absorção → despedida → exploração oeste/leste.**

@@ -9,6 +9,8 @@ diz fica na lista de pendências e **não** deve ser inventado em código, arte 
 
 **Nota de lore posterior (D-128; GDD §15.4):** Deviron foi expulso do céu pelos anjos por inveja e medo de sua capacidade; Maesto não tem relação com ele além da criação. A identidade da silhueta que fala com ele permanece sem definição. O texto original abaixo não é alterado.
 
+**Nota de design posterior (D-249, 05/12/2026):** o criador descreve Yoch com pele marrom, cabelo loiro e olhos azuis, estes simbólicos de sua capacidade mágica; ele posteriormente fica branco por Tzaraat. O roteiro original de 22/11 registra olhos amarelos. Preserva-se o texto histórico; aplicação da cor à cena inicial e homologação visual aguardam conciliação autoral (D-239). Após matar Yako Mazik, Yoch desperta e passa a conjurar por EN; nada altera o sistema PP inicial do prólogo. Ver GDD §15.11.
+
 ## Texto original do criador
 
 > Roteiro de cenas Exodus

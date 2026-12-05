@@ -1711,6 +1711,8 @@ Número de decisão ainda não atribuído no `DECISIONS.md`.
 
 ---
 
+**D-249 — despertar de Yoch (registro narrativo, sem alteração mecânica):** depois de matar Yako Mazik, Yoch passa a conjurar usando EN como Deviron e Anpu. PP inicial, custos e fichas atuais permanecem; conversão/repertório, interface, persistência, aplicação dos ganhos latentes da D-226 e cena de desbloqueio ainda exigem especificação. Yako é mago verdadeiro que aprendeu naturalmente, usuário de ELEC e boss; sua ficha permanece pendente. Ver GDD §15.11. Não implementar ou modificar o Survival a partir desta nota.
+
 ### D-234 — Yako e evoluções de Ra'am — **DESIGN CONFIRMADO; NÃO IMPLEMENTADO NESTA DECISÃO**
 
 Yako é irmão de Yoch, mago verdadeiro e boss que utiliza EN para conjurar preces; transforma-se em Mazik por influência de Gabriel. Yoch aprende a técnica ZAHAV com Anpu, aprende `Barak` (também ZAHAV de `Ra'am`) com Yako e, perto do fim do jogo, aprende `Barak Ha'ra'am` (ZAHAV de `Barak`). Ambas as novas magias não possuem VFX tipográfico de reza. A ficha de Ra'am e Heka Ra'am permanece inalterada. Não se fixam fichas, custos, dano, alvos, efeitos, estilo visual substituto, regra de imunidade angelical para as novas magias, interface, método exato de aprendizado, ordem dos encontros, local/nome do lago, design do boss ou cena de transformação. Não presumir que Yoch aprenda a magia exclusiva Heka Ra'am; aprender ZAHAV com Anpu não equivale necessariamente a aprender essa skill. A regra geral de acesso ZAHAV da D-118 permanece; se Yako utiliza ZAHAV como boss Mazik é questão pendente, sem generalizar acesso para Maziks. Ver GDD §15.9.

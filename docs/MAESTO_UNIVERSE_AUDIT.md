@@ -284,3 +284,21 @@ Pontos ativos para a implementação dos **Animais no Modo Survival** (2 element
 | **8** | **Cosmologia geral (THÉOS, Regra do 8, Linha Temporal Linear, Dimensão Daema/Uthópia, Bruxaria)** | 100% ausentes da doc atual de EXODUS. | Aprova promover o resumo cosmológico (Seções 2, 4 e 5) como **bíblia canônica do universo Maesto** em `docs/`? |
 | **9** | **Catálogo de Elementos do mundo mais recente (`LAVA` fora, `GENO→EMOT`, `LEAF=AQUA+ROCK`)** | Segundo `D-138`, essa sistematização pertence ao **mundo mais recente** de Maesto (não à era EXODUS), enquanto as magias prevalecem. | Confirmar se vale manter a tabela da Seção 4.5 apenas como referência do mundo recente / banco de inspiração de magias. |
 | **10** | **`Anubis` nos Animais do Survival** | `Avatar Anubis.png` já é demônio no Survival. | Manter os 8 animais livres, migrar `Anubis` para Animais ou escolher um 9º substituto? |
+
+## Adendo de rastreabilidade — Polaris (2026-12-05; D-248–D-251)
+
+**Fonte:** exportação autoral `Polaris.zip/chat.txt` (3.339 linhas; `chat.md` é a apresentação alternativa da mesma conversa), somente mensagens ficcionais do criador. Mídias omitidas não examinadas. Não reproduzir conteúdo pessoal. A autorização de atualização documental registra as afirmações diretas, não aprova as hipóteses assinaladas.
+
+| Fonte no TXT (linhas) | Conteúdo | Estado atual |
+|---|---|---|
+| 3329–3337 | Reset de Maesto, universo antigo torna-se Dimensão Daema, decadência deriva de EXODUS; anacronismo, sem datas e Jesus/Moisés no mesmo contexto | D-248; mecanismo, sobreviventes e causalidade pendentes; hipótese Maziks como criaturas da dimensão, não identidade universal confirmada |
+| 3312–3327 | Yako mago natural e usuário de ELEC; punição de Herodes, intervenção de Gabriel no leito de morte, Mazik; Yoch mata irmão, desperta e usa EN | D-249; transição mecânica pendente, PP inicial preservado |
+| 3318–3321 | Maziks carne preta simétrica; comparação com Daemonitas a 100% | D-249; equivalência exata em aberto |
+| 3323–3325 | Yoch marrom, loiro e olhos azuis simbólicos de magia; branco por Tzaraat | D-249; conflito com olhos amarelos do prólogo preservado |
+| 3151–3154 | Herodes boss com três lacaios curadores | D-249 reafirma conceito; correntes e condição de vitória históricas não revalidadas |
+| 3122–3125, 3302, 3335–3336 | Dois Jesus, original negro cacheado e maligno branco loiro extremamente simétrico; Judas trai o maligno | D-250; arco de Judas de 2023, identidade e origem dos Jesus pendentes |
+| 3077, 3103–3105 | Anjos OG/Fallen; Pedra de Magdala boss | D-250; sem importação de raças/guardians Survival |
+| 3126–3135 | Hineni por chamada, inclusive trazer chamado e conjurar em terceiros; HOLY/SONG em era posterior | D-251; custos e implementação pendentes |
+| 3101, 3142–3145, 3200–3202, 3236–3243, 3245–3254 | Geometria/números angelicais; Tzarat como possível nome do Jesus branco; pragas HOLY; Unas/Deviron múltiplo; Zípora/Ezov | Ideias autorais, não novo cânone; D-250 §14.3 do GDD |
+
+**Precedência:** §2.2 e §2.3 da auditoria histórica ficam preservados como registro de fontes de 2024–2025; D-248 agora confirma a convenção anacrônica/sem datas e a origem do plano Daema, sem homologar toda a cosmologia antiga. §3: D-249 complementa o arco de Herodes, D-250 atualiza a informação sobre Judas sem validar seu arco de 2023. Tzaraat permanece antecessora de Permavenom conforme D-147; não equiparar automaticamente as duas. D-251 esclarece Hineni. Consulte GDD §§14.3, 15.6, 15.10 e 15.11 para a regra atual. Nenhuma regra ou referência de outras eras foi importada para o gameplay.
