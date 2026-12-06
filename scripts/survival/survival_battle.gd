@@ -1385,7 +1385,7 @@ func _execute_item_effect(unit: BattleUnit, item_id: String, def: Dictionary,
 
 
 ## D-255: a pedra não tem resolvedor próprio. Valida o alvo real da magia e entrega a
-## conjuração ao fluxo original (SkillBook/PrayerFlow) com a política `stone`: ACT real,
+## conjuração ao fluxo original (SkillBook/PrayerFlow) com a política `stone`: 1 ACT,
 ## zero HP/EN/PP/SP, extra 0, sem evolução. A apresentação do arremesso é chamada pelo
 ## resolvedor depois do commit e antes do VFX original.
 func _execute_casting_stone(unit: BattleUnit, stone_id: String, recipient: BattleUnit,
@@ -1446,7 +1446,7 @@ func _execute_casting_stone(unit: BattleUnit, stone_id: String, recipient: Battl
 	return ok_skill
 
 
-## D-255: o resolvedor original é o único dono do pagamento. Depois de gastar o ACT real,
+## D-255: o resolvedor original é o único dono do pagamento. Depois de gastar 1 ACT,
 ## ele consome a pedra aqui; se a bolsa mudou desde o plano, devolve o ACT e cancela.
 func _commit_casting_stone(unit: BattleUnit, stone_id: String, acts: int) -> bool:
 	if unit == null or stone_id.is_empty():

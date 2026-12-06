@@ -430,7 +430,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		var nominal_cost := _cost(d)
 		_stone_pp_note = "(%d PP)" % nominal_cost
 		_stone_pp_short = "%d PP" % nominal_cost
-		_stone_alt_note = "(C. Stone, %d ACT)" % PrayerBook.act_cost(id)
+		_stone_alt_note = "(C. Stone, 1 ACT)"
 	else:
 		_clear_stone_notes()
 	battle.tzaraat_begin_cast()

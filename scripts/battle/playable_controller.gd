@@ -2797,7 +2797,7 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		unit.next_attack_high_speed = false
 	_last_acts_spent = _pay_skill(unit, skill, extra, stone_mode)
 	if stone_mode:
-		# COMMITTED: ACT real pago e uma unidade consumida, antes do arremesso.
+		# COMMITTED: 1 ACT pago e uma unidade consumida, antes do arremesso.
 		if not _commit_casting_stone(unit, stone_id, _last_acts_spent):
 			return false
 		_append_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
@@ -2876,7 +2876,7 @@ func _pay_skill(unit: BattleUnit, skill: StringName, extra: int, stone_mode: boo
 		for _i in int(d.acts):
 			if unit.spend_act():
 				spent += 1
-	# D-255: a pedra paga o ACT original e ZERO HP/EN/PP/SP. Cooldown continua preservado.
+	# D-255: a pedra paga 1 ACT e ZERO HP/EN/PP/SP. Cooldown continua preservado.
 	if not stone_mode:
 		# D-244: Mattan costs PP **or** EN, never both — a caster that prays pays PP, the others EN.
 		var en_cost := int(d.en)

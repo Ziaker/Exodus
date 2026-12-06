@@ -5,7 +5,7 @@ const CODEX := preload("res://scripts/core/spell_codex_types.gd")
 ## D-255: Casting Stones — pedras consumíveis que conjuram a magia/prece original.
 ##
 ## Fonte única dos 15 vínculos item -> magia. O item NÃO tem resolvedor próprio: o combate
-## chama o fluxo original de SkillBook/PrayerFlow com a política `stone` (ACT real, zero
+## chama o fluxo original de SkillBook/PrayerFlow com a política `stone` (1 ACT, zero
 ## HP/EN/PP/SP, extra 0, sem evolução/aprendizado/ZAHAV). Preço derivado dos custos base do
 ## código (40 + 2 × EN para Mazik/Animal; 90 fixos para preces).
 
