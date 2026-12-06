@@ -89,9 +89,11 @@ mostra as pedras mesmo sem a magia aprendida.
 - Ofertas, compras (`sold`), troca, duelo e claim persistem em `stone_encounters`; reload não
   rerrola, não duplica e não renova a quarta compra.
 - A Scribe usa a união de skills/spells do herói e dos aliados **ativos**; reserva e Codex não
-  contam. Se não houver nenhuma magia desconhecida, não há prêmio substituto (pendência).
-- O Magus usa provisoriamente um humano/mago existente do estrato (`human_sN_cantor`) com a
-  IA/escala atuais; não cria boss/kit novo. O adversário concreto é pendência autoral.
+  contam. Se não houver nenhuma magia desconhecida, não há prêmio substituto (aprovado em
+  2026-12-05): a linha “You already know every stone I carry.” e só LEAVE.
+- O Magus usa o humano/mago existente do estrato (`human_sN_cantor`) com a IA/escala atuais;
+  não cria boss/kit novo. Aprovado: derrota sem custo extra (HP/EN/grupo/continues restaurados),
+  encontro consumido e sem pedras.
 
 ## Save
 
