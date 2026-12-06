@@ -55,6 +55,11 @@ DEMONS = [
 ]
 
 
+# Bolsões de fundo FECHADOS (vão entre patas, braços, caudas e cajados) menores que isto continuam corpo
+# (ruído/realce de arte); maiores viram transparência, senão a silhueta enche o vão e vira um bloco.
+MIN_POCKET_PX = 40
+
+
 def extract_alpha(src: Image.Image) -> Image.Image:
     """Return a clean binary alpha mask for an SMT battler (transparent or opaque BG)."""
     rgba = src.convert("RGBA")
@@ -71,47 +76,67 @@ def extract_alpha(src: Image.Image) -> Image.Image:
     if sum(1 for c in corners if c < 40) >= 3:
         return a_chan.point(lambda a: 255 if a > 40 else 0)
 
-    # Opaque battler: flood-fill from border pixels matching the corner background color.
+    # Opaque battler: pixels with the corner background color (or transparent) are background.
     bg = px[0, 0][:3]
     tol = 14
+    is_bg_px = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            p = px[x, y]
+            if p[3] < 40 or (
+                abs(p[0] - bg[0]) <= tol and abs(p[1] - bg[1]) <= tol and abs(p[2] - bg[2]) <= tol
+            ):
+                is_bg_px[y * w + x] = 1
 
-    def is_bg(rgba_px: tuple[int, int, int, int]) -> bool:
-        if rgba_px[3] < 40:
-            return True
-        return (
-            abs(rgba_px[0] - bg[0]) <= tol
-            and abs(rgba_px[1] - bg[1]) <= tol
-            and abs(rgba_px[2] - bg[2]) <= tol
-        )
-
-    visited = bytearray(w * h)
-    q: deque[tuple[int, int]] = deque()
+    # 1) Background reachable from the border.
+    outside = bytearray(w * h)
+    q: deque[int] = deque()
     for x in range(w):
         for y in (0, h - 1):
-            if is_bg(px[x, y]):
-                idx = y * w + x
-                if not visited[idx]:
-                    visited[idx] = 1
-                    q.append((x, y))
+            i = y * w + x
+            if is_bg_px[i] and not outside[i]:
+                outside[i] = 1
+                q.append(i)
     for y in range(h):
         for x in (0, w - 1):
-            if is_bg(px[x, y]):
-                idx = y * w + x
-                if not visited[idx]:
-                    visited[idx] = 1
-                    q.append((x, y))
-
+            i = y * w + x
+            if is_bg_px[i] and not outside[i]:
+                outside[i] = 1
+                q.append(i)
     while q:
-        cx, cy = q.popleft()
+        i = q.popleft()
+        cx, cy = i % w, i // w
         for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
             if 0 <= nx < w and 0 <= ny < h:
-                idx = ny * w + nx
-                if not visited[idx] and is_bg(px[nx, ny]):
-                    visited[idx] = 1
-                    q.append((nx, ny))
+                j = ny * w + nx
+                if is_bg_px[j] and not outside[j]:
+                    outside[j] = 1
+                    q.append(j)
+
+    # 2) Closed background pockets (between legs, arms, tails, staffs) are background too.
+    seen = bytearray(w * h)
+    pocket = bytearray(w * h)
+    for i0 in range(w * h):
+        if is_bg_px[i0] and not outside[i0] and not seen[i0]:
+            comp = [i0]
+            seen[i0] = 1
+            k = 0
+            while k < len(comp):
+                i = comp[k]
+                k += 1
+                cx, cy = i % w, i // w
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < w and 0 <= ny < h:
+                        j = ny * w + nx
+                        if is_bg_px[j] and not outside[j] and not seen[j]:
+                            seen[j] = 1
+                            comp.append(j)
+            if len(comp) >= MIN_POCKET_PX:
+                for i in comp:
+                    pocket[i] = 1
 
     alpha = Image.new("L", (w, h), 255)
-    alpha.putdata([0 if v else 255 for v in visited])
+    alpha.putdata([0 if (outside[i] or pocket[i]) else 255 for i in range(w * h)])
     return alpha
 
 

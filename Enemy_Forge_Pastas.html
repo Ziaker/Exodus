@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>EXODUS — Enemy Forge (lê as pastas do jogo)</title>
+<link href="https://fonts.googleapis.com/css2?family=Anonymous+Pro:wght@400;700&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#050203;--p1:#0b0507;--p2:#0f0a0c;--p3:#1a1114;--ln:rgba(255,255,255,.3);--tx:#f7f3ed;--dim:#b9aeb0;--acc:#bb3d48;--acc2:#ffe08a;--ok:#81e6a8;--warn:#f5f58c;--err:#ff9a92;--blue:#8fd0ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.35 Tahoma,Verdana,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--p1);border:1px solid rgba(255,255,255,.45);padding:3px 10px;cursor:pointer;font-size:12px}
+button:hover:not(:disabled){border-color:var(--acc2);background:var(--p3)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri,button.on{background:rgba(255,255,255,.14);border-color:var(--tx);font-weight:700}
+button.go,button.pri.go{border-color:var(--acc2);color:var(--acc2);font-weight:700}
+button.sm{padding:0 7px;font-size:11px}
+input,select,textarea{background:#000;border:1px solid rgba(255,255,255,.35);padding:3px 7px;min-width:0}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:1px solid var(--acc2)}
+input[type=number]{width:64px}
+input[type=range]{padding:0;accent-color:var(--acc);background:none;border:0}
+input[type=color]{padding:0;width:34px;height:22px}
+input[type=checkbox],input[type=radio]{accent-color:var(--ok)}
+label{display:inline-flex;align-items:center;gap:4px}
+small,.dim{color:var(--dim)}
+.mono,.hd,.logo{font-family:'Anonymous Pro','Courier New',monospace}
+#app{display:flex;flex-direction:column;height:100vh}
+#top{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--ln);background:var(--bg)}
+#top .logo{font-weight:700;font-size:16px;letter-spacing:.1em;margin-right:8px}
+#top .grow{flex:1}
+.chip{padding:0 8px;border:1px solid var(--ln);font-size:11px}
+.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.warn{color:var(--warn);border-color:var(--warn)}.chip.err{color:var(--err);border-color:var(--err)}
+#field{flex:none;position:relative;height:clamp(190px,31vh,290px);background:#000;border-bottom:1px solid var(--ln);overflow:hidden}
+#pvCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fl{position:absolute;font-size:12px}
+.fl.tl{left:12px;top:8px;font-size:14px;color:#d8cdd0}
+.fl.tc{left:0;right:0;top:7px;text-align:center;font-weight:700;font-size:15px;color:var(--ok);pointer-events:none}
+.fl.tr{right:12px;top:6px;display:flex;gap:6px;align-items:center}
+.fl.bl{left:12px;bottom:8px;color:#d8cdd0;background:rgba(0,0,0,.6);padding:2px 8px;max-width:46%}
+.fl.bc{left:50%;transform:translateX(-50%);bottom:8px;display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.6);padding:2px 8px}
+.fl.br{right:12px;bottom:8px;display:flex;gap:6px}
+#tabs{flex:none;display:flex;gap:6px;padding:8px 14px 0}
+#tabs button{flex:1;padding:7px 14px;font-size:13px;font-weight:700;color:var(--dim);border-color:rgba(255,255,255,.35)}
+#tabs button.on{color:#fff;background:rgba(255,255,255,.12);border-color:var(--tx)}
+#panel{flex:1;min-height:0;margin:0 14px 12px;border:1px solid var(--acc2);background:#080405;padding:10px;display:flex;gap:10px;overflow:hidden}
+.colbox{flex:1 1 0;min-width:0;overflow:auto}
+.colbox:first-child{flex-grow:1.1}
+.fs{border:0;padding:0;margin:0;min-width:0}
+.bx{background:var(--p1);border:1px solid rgba(255,255,255,.4);padding:10px 12px;margin-bottom:8px}
+.hd{font-weight:700;font-size:14px;letter-spacing:.06em;border-bottom:1px solid rgba(255,255,255,.25);padding-bottom:5px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hd small{font:400 11px Tahoma,Verdana,sans-serif;letter-spacing:0;text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:4px 0}
+.row>label.f{flex:1 1 130px;flex-direction:column;align-items:stretch;gap:1px;font-size:11px;color:var(--dim)}
+.row>label.f>input,.row>label.f>select,.row>label.f>textarea{color:var(--tx);font-size:13px;width:100%}
+.stats{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.stats label{flex-direction:column;align-items:stretch;font-size:11px;color:var(--dim);gap:1px}
+.stats input{width:100%;text-align:center;font-weight:700}
+.stats .lk{font-size:10px;justify-content:center}
+.sp{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;padding:6px 8px;background:#000;border:1px solid rgba(255,255,255,.25)}
+.sp b{color:var(--ok)}
+.list{max-height:260px;overflow:auto;border:1px solid rgba(255,255,255,.25);background:#000}
+.item{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.14)}
+.item:last-child{border-bottom:0}
+.item.sel{background:rgba(255,255,255,.12)}
+.item.drag{opacity:.45}
+.item .nm{flex:1 1 120px;min-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item[draggable=true]{cursor:grab}
+.tag{font-size:11px;padding:0 6px;border:1px solid rgba(255,255,255,.35);color:var(--dim);white-space:nowrap}
+.tag.zahav{color:var(--acc2);border-color:var(--acc2)}.tag.err{color:var(--err);border-color:var(--err)}.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--ok);border-color:var(--ok)}
+.drop{min-height:40px;border:1px dashed rgba(255,255,255,.4);padding:3px}
+.drop.over{border-color:var(--acc2);background:var(--p3)}
+.msg{padding:3px 8px;border-left:3px solid var(--ln);margin:4px 0;font-size:12px}
+.msg.err{border-color:var(--err);color:#ffc9c4}.msg.warn{border-color:var(--warn);color:#e8e2b0}.msg.ok{border-color:var(--ok);color:#c9e9d3}.msg.info{border-color:var(--blue);color:#cfe3f5}
+.pri-grid{display:grid;grid-template-columns:122px 1fr 34px;gap:3px 6px;align-items:center;font-size:12px}
+.pri-grid span.v{text-align:right;font-family:'Anonymous Pro',monospace}
+.rule{border:1px solid rgba(255,255,255,.3);padding:6px 8px;margin:6px 0}
+.rule.off{opacity:.55}
+.rule .h{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-bottom:3px}
+.rule select{min-width:64px;max-width:100%}
+.grip{cursor:grab;color:var(--dim)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th,.tbl td{border-bottom:1px solid rgba(255,255,255,.14);padding:3px 5px;text-align:left;font-weight:400}
+.tbl th{color:var(--dim);font-size:11px}
+.tbl td.n,.tbl th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:#1a1114}.bar>i{display:block;height:100%;background:var(--acc)}
+.detail{background:var(--p2);border:1px solid rgba(255,255,255,.25);padding:6px 8px;margin-top:6px;font-size:12px}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:4px 0}
+.detail dt{color:var(--dim)}.detail dd{margin:0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:3vh 2vw;overflow:auto}
+.modal.on{display:flex}
+.modal .box{background:var(--p1);border:1px solid var(--acc2);width:min(1100px,96vw);max-height:94vh;overflow:auto;padding:10px 14px}
+.modal .box>.mh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.modal .box>.mh h3{flex:1;margin:0;font:700 15px 'Anonymous Pro',monospace;letter-spacing:.06em}
+pre.json{background:#000;border:1px solid rgba(255,255,255,.25);padding:8px;max-height:56vh;overflow:auto;font:12px/1.4 Consolas,monospace;white-space:pre;margin:0}
+#splash{position:fixed;inset:0;background:var(--bg);z-index:80;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;padding:20px}
+#splash h1{margin:0;letter-spacing:.2em;font:700 22px 'Anonymous Pro',monospace}
+#toast{position:fixed;right:14px;bottom:14px;z-index:90;display:flex;flex-direction:column;gap:6px}
+#toast div{background:var(--p1);border:1px solid var(--acc2);padding:6px 10px;max-width:420px}
+.flexc{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+
+.thumb{background:repeating-conic-gradient(#120d10 0 25%,#000 0 50%) 0 0/12px 12px;border:1px solid rgba(255,255,255,.3);padding:4px;text-align:center;font-size:10px;color:var(--dim);min-width:84px}
+.thumb img{display:block;height:92px;max-width:150px;object-fit:contain;image-rendering:pixelated;margin:0 auto 3px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;margin-top:8px}
+.gcard{border:1px solid rgba(255,255,255,.25);background:#000;padding:4px;text-align:center;cursor:pointer;font-size:10px;color:var(--dim)}
+.gcard:hover{border-color:var(--acc2);color:var(--tx)}
+.gcard img{display:block;height:96px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:0 auto 3px;background:#0b0507}
+.fl.cta{left:50%;top:48%;transform:translate(-50%,-50%);display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.7);padding:8px 14px;border:1px solid rgba(255,255,255,.4)}
+.pbar{display:flex;height:12px;margin:8px 0 4px;background:#1a1114}.pbar span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim)}.legend i{display:inline-block;width:9px;height:9px;margin-right:4px}
+@media(max-width:1000px){#panel{flex-direction:column;overflow:auto}.colbox{flex:none;overflow:visible}#tabs button{padding:6px 4px;font-size:11px}.fl.bl{display:none}}
+</style>
+</head>
+<body>
+<div id="splash">
+  <h1>EXODUS · ENEMY FORGE</h1>
+  <div id="splashMsg" class="dim">Ferramenta interna. Lê as regras direto dos scripts do jogo (SkillBook, PrayerBook, SurvivalData…); nada é copiado à mão.</div>
+  <div class="flexc">
+    <button class="pri" id="btnPick">SELECIONAR PASTA DO JOGO</button>
+    <button id="btnDir">ESCOLHER PASTA (SOMENTE LEITURA, QUALQUER NAVEGADOR)</button>
+    <button id="btnReconnect" style="display:none">RECONECTAR À ÚLTIMA PASTA</button>
+  </div>
+  <small class="dim">Escolha a pasta raiz do projeto (a que contém <span class="mono">project.godot</span>). Só leitura de scripts; a escrita só ocorre quando você clica EXPORT.</small>
+  <div id="splashErr" class="msg err" style="display:none;max-width:640px"></div>
+</div>
+<div id="app"><div id="top"></div><div id="field"><canvas id="pvCanvas"></canvas><div id="fieldUI"></div></div><div id="tabs"></div><div id="panel"></div></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+<input type="file" id="dirIn" webkitdirectory multiple style="display:none">
+<input type="file" id="fileImg" accept="image/png,image/webp,image/jpeg" style="display:none">
+<input type="file" id="fileJson" accept=".json,application/json" style="display:none">
+<script>
+
+'use strict';
+/* ====================================================================
+   EXODUS · ENEMY FORGE (HTML) — arquivo único, offline.
+   Regras do jogo: lidas dos scripts .gd do projeto (nunca copiadas à mão).
+   Contrato JSON: schema "exodus.enemy" v1 (definido aqui, na ferramenta).
+   ==================================================================== */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>o===undefined?undefined:JSON.parse(JSON.stringify(o));
+const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const num=(v,d=0)=>{const n=Number(v);return Number.isFinite(n)?n:d};
+const int=(v,d=0)=>Math.trunc(num(v,d));
+const asArr=v=>Array.isArray(v)?v:[];
+const asDict=v=>isObj(v)?v:{};
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function toast(msg,ms=4200){const d=document.createElement('div');d.textContent=msg;$('#toast').appendChild(d);setTimeout(()=>d.remove(),ms)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------------- Leitor de literais GDScript ---------------- */
+const GD=(()=>{
+  function stripLine(l){let out='',q=null;for(let i=0;i<l.length;i++){const c=l[i];if(q){out+=c;if(c==='\\'){out+=l[++i]||''}else if(c===q)q=null}else if(c==='"'||c==="'"){q=c;out+=c}else if(c==='#')break;else out+=c}return out}
+  function delta(s){let d=0,q=null;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='\\')i++;else if(c===q)q=null}else if(c==='"'||c==="'")q=c;else if('([{'.includes(c))d++;else if(')]}'.includes(c))d--}return d}
+  function extract(src){const L=src.split(/\r?\n/),out=[];for(let i=0;i<L.length;i++){const m=L[i].match(/^const\s+(\w+)\s*(?::\s*[\w\[\], .]+?)?\s*:?=\s*(.*)$/);if(!m)continue;let t=stripLine(m[2]),d=delta(t);while(d>0&&i+1<L.length){i++;const x=stripLine(L[i]);t+='\n'+x;d+=delta(x)}out.push([m[1],t.trim()])}return out}
+  const unq=s=>{s=s.replace(/^&/,'');const q=s[0];return s.slice(1,-1).replace(/\\(.)/g,(m,c)=>c==='n'?'\n':c==='t'?'\t':c)};
+  function lex(s){const re=/\s+|(&?"(?:[^"\\]|\\.)*")|('(?:[^'\\]|\\.)*')|(\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)|([A-Za-z_]\w*)|(:=|==|!=|<=|>=|&&|\|\||[-+*\/%(){}\[\],:.<>=!?])/y;const T=[];re.lastIndex=0;while(re.lastIndex<s.length){const st=re.lastIndex;const m=re.exec(s);if(!m)throw new Error('lex @'+st+' "'+s.slice(st,st+16)+'"');if(m[1]!==undefined)T.push({t:'s',v:unq(m[1])});else if(m[2]!==undefined)T.push({t:'s',v:unq(m[2])});else if(m[3]!==undefined)T.push({t:'n',v:Number(m[3].replace(/_/g,''))});else if(m[4]!==undefined)T.push({t:'i',v:m[4]});else if(m[5]!==undefined)T.push({t:'p',v:m[5]})}return T}
+  function parse(T,env){let p=0;const is=v=>T[p]&&T[p].t==='p'&&T[p].v===v;const eat=v=>{if(!is(v))throw new Error('esperado '+v+' em '+JSON.stringify(T[p]));p++};
+    const bin=(op,a,b)=>{if(typeof a==='number'&&typeof b==='number')return op==='+'?a+b:op==='-'?a-b:op==='*'?a*b:op==='/'?a/b:a%b;if(op==='+'&&typeof a==='string'&&typeof b==='string')return a+b;if(op==='+'&&Array.isArray(a)&&Array.isArray(b))return a.concat(b);return{__expr:op,a,b}};
+    function expr(){let l=mul();while(is('+')||is('-')){const op=T[p++].v;l=bin(op,l,mul())}return l}
+    function mul(){let l=un();while(is('*')||is('/')||is('%')){const op=T[p++].v;l=bin(op,l,un())}return l}
+    function un(){if(is('-')){p++;const v=un();return typeof v==='number'?-v:{__expr:'neg',a:v}}if(is('!')){p++;return!un()}return post()}
+    function args(){const a=[];eat('(');while(!is(')')){a.push(expr());if(is(','))p++}eat(')');return a}
+    function post(){let v=prim();for(;;){if(is('[')){p++;const k=expr();eat(']');v=(isObj(v)||Array.isArray(v))&&(v[k]!==undefined)?v[k]:{__ref:'idx',base:v,k}}else if(is('.')){p++;const n=T[p++].v;v=isObj(v)&&v.__ref&&!v.__call?{__ref:v.__ref+'.'+n}:(isObj(v)&&n in v?v[n]:{__ref:'?.'+n})}else if(is('(')&&isObj(v)&&v.__ref){v={__call:v.__ref,args:args()}}else break}return v}
+    function prim(){const t=T[p++];if(!t)throw new Error('fim inesperado');if(t.t==='n')return t.v;if(t.t==='s')return t.v;
+      if(t.t==='p'){if(t.v==='['){const a=[];while(!is(']')){a.push(expr());if(is(','))p++}eat(']');return a}
+        if(t.v==='{'){const o={};while(!is('}')){const k=expr();eat(':');o[typeof k==='string'||typeof k==='number'?String(k):JSON.stringify(k)]=expr();if(is(','))p++}eat('}');return o}
+        if(t.v==='('){const v=expr();eat(')');return v}throw new Error('token '+t.v)}
+      if(t.t==='i'){if(t.v==='true')return true;if(t.v==='false')return false;if(t.v==='null')return null;if(is('('))return{__call:t.v,args:args()};return t.v in env?env[t.v]:{__ref:t.v}}
+      throw new Error('prim')}
+    const v=expr();if(p<T.length)throw new Error('sobra token '+JSON.stringify(T[p]));return v}
+  function consts(src,pre){const env=Object.assign({},pre||{}),out={},errs=[];for(const[k,t]of extract(src)){try{const v=parse(lex(t),env);out[k]=v;env[k]=v}catch(e){errs.push(k+': '+e.message)}}out.__errors=errs;return out}
+  return{consts,extract}})();
+
+/* ---------------- Acesso ao projeto (pasta escolhida ou http local) ---------------- */
+const IDB={db:null,async open(){if(this.db)return this.db;return this.db=await new Promise((res,rej)=>{const r=indexedDB.open('exodus_forge_html',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+  async get(k){try{const db=await this.open();return await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}catch(e){return null}},
+  async set(k,v){try{const db=await this.open();await new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}}};
+/*EMBED_START*/const EMBED=null;/*EMBED_END*/
+const Src={emap:{},map:new Map(),attachFiles(list){const m=new Map();for(const f of list){const p=(f.webkitRelativePath||f.name).split('/').slice(1).join('/');if(p)m.set(p,f)}this.map=m;this.mode='files';this.writable=false;this.urls.clear();return m.size},mode:'none',root:null,writable:false,urls:new Map(),
+  async probeHttp(){if(!/^https?:$/.test(location.protocol))return false;try{const r=await fetch('scripts/core/unit_stats.gd',{cache:'no-store'});if(r.ok){this.mode='http';return true}}catch(e){}return false},
+  async attach(h,mode){this.root=h;this.mode='handle';this.urls.clear();this.writable=false;try{this.writable=(await h.queryPermission({mode:'readwrite'}))==='granted'}catch(e){}return true},
+  async fh(path,create){const parts=path.split('/').filter(Boolean);let d=this.root;for(let i=0;i<parts.length-1;i++)d=await d.getDirectoryHandle(parts[i],{create:!!create});return d.getFileHandle(parts[parts.length-1],{create:!!create})},
+  async dh(path){let d=this.root;for(const p of path.split('/').filter(Boolean))d=await d.getDirectoryHandle(p);return d},
+  async text(path){if(this.mode==='embed')throw new Error('dados embutidos: sem leitura de arquivo');if(this.mode==='files'){const f=this.map.get(path);if(!f)throw new Error(path+' não encontrado na pasta escolhida');return f.text()}if(this.mode==='http'){const r=await fetch(encodeURI(path),{cache:'no-store'});if(!r.ok)throw new Error(path+' → HTTP '+r.status);return r.text()}return(await(await this.fh(path)).getFile()).text()},
+  async blob(path){if(this.mode==='embed'){const u=this.emap[path];if(!u)throw new Error(path+' não embutido');return(await fetch(u)).blob()}if(this.mode==='files'){const f=this.map.get(path);if(!f)throw new Error(path+' não encontrado');return f}if(this.mode==='http'){const r=await fetch(encodeURI(path));if(!r.ok)throw new Error(path+' → HTTP '+r.status);return r.blob()}return(await this.fh(path)).getFile()},
+  async url(path){if(this.mode==='embed'){const u=this.emap[path];if(!u)throw new Error(path+' não embutido');return u}if(this.mode==='files'){if(!this.urls.has(path)){const f=this.map.get(path);if(!f)throw new Error(path+' não encontrado');this.urls.set(path,URL.createObjectURL(f))}return this.urls.get(path)}if(this.mode==='http')return encodeURI(path);if(this.urls.has(path))return this.urls.get(path);const u=URL.createObjectURL(await this.blob(path));this.urls.set(path,u);return u},
+  async exists(path){if(this.mode==='embed')return path in this.emap;if(this.mode==='files')return this.map.has(path);try{if(this.mode==='http'){const r=await fetch(encodeURI(path),{method:'HEAD'});return r.ok}await this.fh(path);return true}catch(e){return false}},
+  async list(dir){const out=[];if(this.mode==='embed'){const pre=dir.replace(/\/$/,'')+'/',seen=new Set();for(const k of Object.keys(this.emap)){if(!k.startsWith(pre))continue;const rest=k.slice(pre.length),n=rest.split('/')[0];if(seen.has(n))continue;seen.add(n);out.push({name:n,kind:rest.includes('/')?'directory':'file'})}return out}if(this.mode==='files'){const pre=dir.replace(/\/$/,'')+'/',seen=new Set();for(const k of this.map.keys()){if(!k.startsWith(pre))continue;const rest=k.slice(pre.length),n=rest.split('/')[0];if(seen.has(n))continue;seen.add(n);out.push({name:n,kind:rest.includes('/')?'directory':'file'})}return out}if(this.mode==='http'){try{const r=await fetch(encodeURI(dir)+'/',{cache:'no-store'});const html=await r.text();for(const m of html.matchAll(/href="([^"?#]+)"/g)){let n=decodeURIComponent(m[1]);if(n.startsWith('/')||n.startsWith('..'))continue;out.push({name:n.replace(/\/$/,''),kind:n.endsWith('/')?'directory':'file'})}}catch(e){}return out}
+    try{const d=await this.dh(dir);for await(const[n,h]of d.entries())out.push({name:n,kind:h.kind})}catch(e){}return out},
+  async write(path,data){if(this.mode!=='handle')throw new Error('escrita indisponível (modo somente leitura)');if(!this.writable){try{this.writable=(await this.root.requestPermission({mode:'readwrite'}))==='granted'}catch(e){}}if(!this.writable)throw new Error('permissão de escrita negada');const f=await this.fh(path,true);const w=await f.createWritable();await w.write(data);await w.close()}};
+const resPath=p=>String(p||'').replace(/^res:\/\//,'');
+
+/* ---------------- Banco de dados lido do jogo ---------------- */
+const DB={ok:false,errors:[],warnings:[],defs:{},legacy:{},removed:[],spells:{},natives:[],items:[],itemKeys:[],relics:[],battlers:[],exported:[],stageImgs:[],K:{}};
+const SRC_FILES={sb:'scripts/core/skill_book.gd',pb:'scripts/core/prayer_book.gd',us:'scripts/core/unit_stats.gd',bm:'scripts/core/battle_math.gd',bu:'scripts/core/battle_unit.gd',sd:'scripts/survival/survival_data.gd',ss:'scripts/survival/survival_strata.gd',st:'scripts/survival/survival_state.gd',sr:'scripts/survival/survival_relics.gd',sp:'scripts/survival/survival_spawn.gd'};
+
+function prayerDef(id){
+  if(id==='pray')return{name:'PRAY',acts:1,en:0,hp:0,pp:0,kind:'prayer',fx:{pray:true},info:'PRAY 1 ACT: +1 PP.'};
+  const e=DB.spells[id];if(!e)return null;let fx={},kind='prayer',power=0;
+  if(id==='sanverim')fx={blind:true};else if(id==='nechamah')fx={mend:true};else if(id==='cherav'){kind='magic';power=10;fx={prayer_base:true}}else if(id==='mattan'||id==='mattan_zahav'){kind='buff';fx={act_transfer:true,no_damage:true}}
+  return{name:e.name??id.toUpperCase(),hebrew:e.hebrew||'',acts:int(e.acts,1),all_acts:!!e.all_acts,en:int(e.en),hp:0,pp:int(e.cost),sp:int(e.sp),zahav:!!e.zahav,zahav_of:e.zahav_of||'',immediate:!!e.immediate,kind,power,burn_chance:0,fx,info:e.info||'',
+    _prayer:true,_target:e.target||'',_angelic:!!e.angelic,_gabriel:!!e.gabriel,_extra:!!e.extra,_reactable:!!e.reactable}}
+const migrateId=id=>DB.removed.includes(id)?'':(DB.legacy[id]||id);
+const defOf=id=>DB.defs[id]||null;
+const isPrayer=id=>id==='pray'||!!DB.spells[id];
+function prayerEnCost(id){const e=DB.spells[id]||{};const ex=int(e.en);if(ex>0)return ex;const pp=int(e.cost);return pp>0?Math.max(2,Math.floor(pp*3*0.65)):0}
+function hpCost(id,maxHp){const d=defOf(id)||{};let c=int(d.hp);if(num(d.hp_pct)>0)c+=Math.ceil(maxHp*num(d.hp_pct));return c}
+/* classificação (atalhos da ferramenta; ids vêm do jogo) */
+const CLS={damagePrayers:['raam','mishpat','cherav','shachar','lehavah','esh_sinai','shalhevet','esh','ur_esh','nitzotz','esh_ochelet'],
+  healPrayers:['refuah','nechamah','lior','seraf','adin','adina','adinut'],resource:['pray','energy_eat','seraf','adin','adina','adinut'],
+  defense:['rock_body','stone_body','haganah','magen','verdant_shell','aegis_iris'],
+  control:['seger','ak','sanverim','nogah','chaki','dark_breath','umbral_gaze','weaken','weakenen','metut_iguep','seshen']};
+function dealsDamage(id,d){d=d||defOf(id)||{};if(CLS.damagePrayers.includes(id))return true;if(asDict(d.fx).no_damage)return false;if(int(d.power)>0)return true;return asArr(d.powers).some(p=>int(p)>0)}
+function isPhysical(id){if(id==='')return true;if(isPrayer(id))return false;const d=defOf(id);if(!d)return false;if(d.cat==='PHYS')return true;return d.kind==='strike'&&!d.magic&&d.cat!=='STAT'}
+function blockedBySilence(id){if(!id)return false;if(isPrayer(id))return true;const d=defOf(id);if(!d)return false;return!(d.kind==='strike'&&!d.magic&&!['STAT','MAGI'].includes(d.cat))}
+function originOf(id,d){d=d||defOf(id)||{};if(d.zahav)return'zahav';if(asDict(d.fx).anpu_prayer)return'anpu';if(d.egyptian)return'animal';if(d.grotesque)return'mazik';if(isPrayer(id)){if(d._gabriel)return'gabriel';if(d._angelic)return'angel';if(['sanverim','nechamah','cherav','refuah','haganah','raam','tahorah','magen','gevurah','mishpat','zohar','mattan'].includes(id)||id==='pray')return'human';return'prayer'}return'special'}
+function functionOf(id,d){d=d||defOf(id)||{};const fx=asDict(d.fx);if(CLS.resource.includes(id))return'resource';if(CLS.healPrayers.includes(id)||d.kind==='heal')return'heal';if(CLS.control.includes(id)||fx.status)return'control';
+  if(dealsDamage(id,d)){if(CLS.damagePrayers.includes(id))return'magic';if(d.magic||d.cat==='MAGI'||d.dmg_type==='MAGI')return'magic';return'physical'}
+  if(CLS.defense.includes(id)||fx.sturdy)return'defense';if(d.kind==='buff')return'buff';if(isPrayer(id))return'prayer';return'support'}
+function skillEntry(id){const d=defOf(id);if(!d)return null;const marks=asArr(d.marks);const fx=asDict(d.fx);
+  return{id,name:d.name||id.toUpperCase(),hebrew:d.hebrew||DB.hebrew[id]||'',origin:originOf(id,d),fn:functionOf(id,d),cat:d.cat||(CLS.damagePrayers.includes(id)?'MAGI':isPhysical(id)?'PHYS':d.magic?'MAGI':['buff','heal','prayer'].includes(d.kind)?'STAT':''),
+    dmg:d.dmg_type||(CLS.damagePrayers.includes(id)||d.magic?'MAGI':isPhysical(id)?'PHYS':''),kind:d.kind||'',acts:int(d.acts,1),en:int(d.en),hp:int(d.hp),hp_pct:num(d.hp_pct),pp:int(d.pp),sp:int(d.sp),power:int(d.power),targets:d.targets||d._target||'',marks,
+    impacts:marks.length||(int(d.power)>0?1:0),cooldown:int(d.cooldown_rounds),burn:int(d.burn_chance),status:fx.status||'',fx,zahav:!!d.zahav,zahav_of:d.zahav_of||'',zahav_to:d.zahav_to||'',immediate:!!d.immediate,high_speed:!!d.high_speed,
+    all_acts:!!d.all_acts,prayer:isPrayer(id),dmgs:dealsDamage(id,d),phys:isPhysical(id),silence:blockedBySilence(id),info:d.info||'',legacyOf:Object.keys(DB.legacy).filter(k=>DB.legacy[k]===id),reactable:d._reactable,d}}
+function compat(id,sheet){const d=defOf(id),errors=[],warnings=[];if(!d)return{ok:false,errors:['Habilidade inexistente.'],warnings};const caps=asDict(sheet.capabilities),st=asDict(sheet.stats);const prays=!!caps.prays,usesEn=caps.uses_en!==false,maxEn=int(st.max_en),maxHp=int(st.max_hp,1),pp=int(caps.pp);
+  if(isPrayer(id)&&!prays){if(!usesEn)errors.push('Sem PP e sem EN: a prece nunca pode ser paga.');else if(prayerEnCost(id)>0&&maxEn<prayerEnCost(id))warnings.push('EN máximo não cobre o custo de EN da prece ('+prayerEnCost(id)+').')}
+  else if(!isPrayer(id)){if(int(d.en)>maxEn&&!prays)warnings.push('EN máximo ('+maxEn+') abaixo do custo ('+int(d.en)+') no estado inicial.');if(int(d.pp)>pp&&prays)warnings.push('PP inicial ('+pp+') abaixo do custo ('+int(d.pp)+'); PRAY pode gerar PP.')}
+  const hc=hpCost(id,maxHp);if(hc>0&&hc>=maxHp)errors.push('Custo de HP ('+hc+') não deixa HP utilizável (máximo '+maxHp+').');
+  if(d.zahav)warnings.push('Variante ZAHAV: sem ativação ZAHAV geral no motor; uso direto como skill do kit.');return{ok:!errors.length,errors,warnings}}
+
+/* ---------------- Carga ---------------- */
+function animalStats(arch,sp){const w=DB.K.animalArch[arch],keys=['max_hp','max_en','atk','mak','defense','mef','agi'],o={};let tot=0;keys.forEach((k,i)=>{const v=Math.max(1,Math.round(sp*w[i]/100));o[k]=v;tot+=v});o.max_hp=Math.max(1,o.max_hp+sp-tot);return o}
+const demonPower=d=>Object.values(asDict(d.stats)).reduce((a,b)=>a+int(b),0);
+function rankedIds(){const l=[...DB.K.demons,...DB.K.retired];l.sort((a,b)=>int(a.tier)-int(b.tier)||demonPower(a)-demonPower(b)||(a.id<b.id?-1:a.id>b.id?1:0));return l.map(d=>d.id)}
+function sliceFor(s){const r=rankedIds(),per=DB.K.perStratum,k=clamp(s,1,DB.K.strataCount);return r.slice((k-1)*per,k*per)}
+const idsFor=s=>sliceFor(s).filter(id=>!DB.K.retired.some(d=>d.id===id));
+const wardenOf=s=>{const l=idsFor(s);return l[l.length-1]};
+function spawnPool(s){const out=idsFor(s).filter(id=>id!==wardenOf(s));out.push('humans_s'+s);out.push('@animal');return out}
+
+function nativeSheet(d,race,extra){const s=emptySheet(d.id,d.name);s.race=race;s.stats=Object.assign({max_hp:10,max_en:10,atk:5,mak:5,defense:5,mef:5,agi:5},clone(d.stats));s.skills=asArr(d.skills).map(x=>({id:String(x)}));
+  s.ai.preset=DB.K.temper[d.id]||'trickster';s.appearance.source=d.picture||'';s.loot.macca=int(d.macca);s.availability={campaign:false,survival:true};if(race==='angel'){s.capabilities.es_bearer=true}Object.assign(s,extra||{});s._native=true;s._tier=d.tier;return s}
+async function loadAll(){
+  if(EMBED){const e=EMBED.db;DB.errors=[];DB.warnings=[];for(const k of['defs','legacy','removed','spells','hebrew','items','itemKeys','relics','K','natives','battlers','stageImgs'])DB[k]=e[k];DB.exported=[];DB.ok=true;catalogHealth();return true}
+  DB.errors=[];DB.warnings=[];const T={};
+  for(const[k,p]of Object.entries(SRC_FILES)){try{T[k]=await Src.text(p)}catch(e){DB.errors.push('Não consegui ler '+p+' ('+e.message+').')}}
+  if(DB.errors.length&&!T.sb)return false;
+  const sb=GD.consts(T.sb||''),pb=GD.consts(T.pb||''),us=GD.consts(T.us||''),bm=GD.consts(T.bm||''),bu=GD.consts(T.bu||''),sd=GD.consts(T.sd||''),ss=GD.consts(T.ss||''),st=GD.consts(T.st||''),sr=GD.consts(T.sr||''),sp=GD.consts(T.sp||'');
+  for(const[n,o]of Object.entries({sb,pb,us,bm,bu,sd,ss,st,sr,sp}))if(o.__errors&&o.__errors.length)DB.warnings.push('Leitura parcial de '+SRC_FILES[n]+': '+o.__errors.slice(0,3).join(' | '));
+  if(!isObj(sb.DEFS)||!isObj(pb.SPELLS)){DB.errors.push('SkillBook.DEFS ou PrayerBook.SPELLS não puderam ser lidos: o formato do script mudou.');return false}
+  DB.spells=pb.SPELLS;DB.legacy=asDict(sb.LEGACY_IDS);DB.removed=asArr(sb.REMOVED_IDS).map(String);DB.hebrew=asDict(sd.HEBREW_SKILLS);
+  DB.defs={};for(const[id,d]of Object.entries(sb.DEFS))DB.defs[id]=d;
+  for(const id of Object.keys(pb.SPELLS)){if(!DB.defs[id])DB.defs[id]=prayerDef(id)}DB.defs.pray=prayerDef('pray');
+  for(const id of DB.removed)delete DB.defs[id];
+  DB.K={maxPP:int(pb.MAX_PP,8),spPerPP:int(pb.SP_PER_PP,2),esPerEn:int(us.ES_PER_EN,2),dmgMult:num(bu.DAMAGE_MULTIPLIER_DEFAULT,1.2),esBreak:num(bu.ES_BREAK_BONUS,.5),
+    baseVar:num(bm.BASE_VARIATION,.1),critMult:num(bm.CRIT_MULTIPLIER,1.5),critPerSp:num(bm.CRIT_PER_SP_POINT,2),critSpCap:num(bm.CRIT_SP_BONUS_CAP,20),critCap:num(bm.CRIT_FINAL_CAP,50),maxActs:int(bm.MAX_AVAILABLE_ACTS,4),
+    strataCount:int(ss.COUNT,5),perStratum:int(ss.PER_STRATUM,7),temper:asDict(ss.TEMPERAMENTS),temperLabels:asDict(ss.TEMPERAMENT_LABELS),
+    demons:asArr(sd.DEMONS),retired:asArr(sd.RETIRED_DEMONS),animals:asArr(sd.ANIMALS),animalArch:asDict(sd.ANIMAL_ARCHETYPES),animalMin:int(sd.ANIMAL_SP_MIN,130),
+    fallen:asDict(sd.FALLEN_BASE),warden:{id:sd.NECROPOLE_WARDEN_ID,name:sd.NECROPOLE_WARDEN_NAME,picture:sd.NECROPOLE_WARDEN_SPRITE,stats:sd.NECROPOLE_WARDEN_STATS,skills:sd.NECROPOLE_WARDEN_SKILLS},
+    interval:num(sp.INTERVAL,18),intervalFull:num(sp.INTERVAL_FULL,8),eliteChance:num(sd.ELITE_CHANCE,.2),battlersDir:resPath(sd.BATTLERS_DIR||'res://assets/graphics/battlers/'),silDir:resPath(sd.SILHOUETTES_DIR||'')};
+  DB.items=asArr(sd.SHOP_ITEMS);DB.itemKeys=asArr(st.ITEM_KEYS).map(String);DB.relics=asArr(sr.RELICS);
+  if(!DB.K.demons.length)DB.errors.push('SurvivalData.DEMONS não pôde ser lido.');
+  DB.natives=[];
+  for(const d of DB.K.demons)DB.natives.push(nativeSheet(d,'mazik'));
+  for(const d of DB.K.retired){const s=nativeSheet(d,'mazik');s._retired=true;DB.natives.push(s)}
+  if(DB.K.warden.id)DB.natives.push(nativeSheet({id:DB.K.warden.id.toLowerCase(),name:DB.K.warden.name,tier:2,macca:45,picture:DB.K.warden.picture,stats:DB.K.warden.stats,skills:DB.K.warden.skills},'angel'));
+  if(Object.keys(DB.K.animalArch).length)for(const a of DB.K.animals){const s=nativeSheet({id:a.id,name:a.name,tier:3,macca:60,picture:a.picture,stats:animalStats('other',DB.K.animalMin),skills:[]},'animal');s._animalNote=true;DB.natives.push(s)}
+  /* imagens e fichas exportadas */
+  DB.battlers=(await Src.list(resPath(DB.K.battlersDir)).catch(()=>[])).filter(f=>f.kind!=='directory'&&/\.(png|webp|jpg)$/i.test(f.name)).map(f=>f.name).sort();
+  DB.stageImgs=[];for(const dir of['assets/generated/dungeon','assets/generated/survival']){for(const f of await Src.list(dir)){if(/^(backdrop|floor|floor_tile|wall)\.png$/i.test(f.name))DB.stageImgs.push(dir+'/'+f.name)}}
+  DB.exported=[];for(const f of await Src.list('data/enemies')){if(/\.json$/i.test(f.name)&&!/\.draft\./.test(f.name)){try{const j=JSON.parse(await Src.text('data/enemies/'+f.name));DB.exported.push({file:f.name,sheet:normalize(j,f.name.replace(/\.json$/,''))})}catch(e){DB.warnings.push('data/enemies/'+f.name+': JSON ilegível ('+e.message+').')}}}
+  DB.ok=true;catalogHealth();return true}
+
+function catalogHealth(){const h=[];const ids=Object.keys(DB.defs);
+  for(const id of ids){const d=DB.defs[id],e=skillEntry(id);if(!d.info)h.push({sev:'warn',m:'Skill '+id+': sem texto info.'});if(e.origin==='special'&&!d._prayer)h.push({sev:'info',m:'Skill '+id+': origem não classificada (special).'});
+    if(d.zahav&&d.zahav_of&&!DB.defs[d.zahav_of])h.push({sev:'err',m:'Skill '+id+': zahav_of aponta para "'+d.zahav_of+'", que não existe.'});if(d.zahav_to&&!DB.defs[d.zahav_to])h.push({sev:'err',m:'Skill '+id+': zahav_to aponta para "'+d.zahav_to+'", que não existe.'});
+    if(!['strike','magic','buff','heal','prayer'].includes(d.kind))h.push({sev:'warn',m:'Skill '+id+': kind "'+d.kind+'" não classificado.'})}
+  for(const[o,n]of Object.entries(DB.legacy))if(!DB.defs[n])h.push({sev:'err',m:'Migração '+o+' → '+n+': destino inexistente.'});
+  for(const d of[...DB.K.demons,...DB.K.retired])for(const s of asArr(d.skills)){if(!DB.defs[String(s)])h.push({sev:'err',m:'Inimigo '+d.id+': skill "'+s+'" não existe no catálogo.'})}
+  const sk=new Set(DB.items.map(i=>i.id));for(const k of DB.itemKeys)if(!sk.has(k))h.push({sev:'info',m:'Item '+k+': reconhecido pelo Survival mas sem metadados de loja.'});
+  const dup=DB.itemKeys.filter((k,i)=>DB.itemKeys.indexOf(k)!==i);dup.forEach(k=>h.push({sev:'err',m:'Item duplicado em ITEM_KEYS: '+k}));
+  DB.health=h}
+
+
+/* ====================================================================
+   CONTRATO DA FICHA (schema exodus.enemy v1) + validação
+   ==================================================================== */
+const SCHEMA={id:'exodus.enemy',ver:1,
+  STAT_KEYS:['max_hp','max_en','atk','mak','defense','mef','agi'],STAT_LABELS:{max_hp:'HP',max_en:'EN',atk:'ATK',mak:'MAK',defense:'DEF',mef:'MEF',agi:'AGI'},
+  RACES:['human','mazik','animal','angel','special'],RACE_LABELS:{human:'Human',mazik:'Mazik',animal:'Animal',angel:'Angel',special:'Special'},
+  CLASSES:['common','elite','boss','guardian','special'],CLASS_LABELS:{common:'Common',elite:'Elite',boss:'Boss',guardian:'Guardian',special:'Special'},
+  MODES:['original','silhouette','silhouette_outline','original_outline','outline_only'],MODE_LABELS:{original:'Original',silhouette:'Silhouette',silhouette_outline:'Silhouette + outline',original_outline:'Original + outline',outline_only:'Outline only'},
+  TARGETS:['most_sp','lowest_sp','lowest_hp','lowest_hp_pct','highest_hp','lowest_defense','lowest_mef','vulnerable','has_status','has_es','least_hp_ally','random'],
+  TARGET_LABELS:{most_sp:'Most SP (engine default)',lowest_sp:'Lowest SP',lowest_hp:'Lowest current HP',lowest_hp_pct:'Lowest HP %',highest_hp:'Highest current HP',lowest_defense:'Lowest DEF',lowest_mef:'Lowest MEF',vulnerable:'Vulnerable',has_status:'Has selected status',has_es:'Has ES',least_hp_ally:'Most hurt ally',random:'Random valid target'},
+  PRIO:['offense','physical','magic','prayer','support','heal','buff','debuff','control','resource','defense','finisher','es_break','es_preserve','act_economy','status_synergy'],
+  PRIO_LABELS:{offense:'Normal attack',physical:'Physical skills',magic:'Offensive magic',prayer:'Prayers',support:'Support',heal:'Healing',buff:'Buffs',debuff:'Debuffs',control:'Control',resource:'Resource recovery',defense:'Defense',finisher:'Finisher',es_break:'Break ES',es_preserve:'Preserve own ES',act_economy:'ACT economy',status_synergy:'Status synergy'},
+  CATS:['offense','physical','magic','prayer','support','heal','buff','debuff','control','resource','defense'],
+  COND:['self_hp_pct_below','self_hp_pct_above','self_en_below','self_en_pct_below','self_pp_below','sp_difference_above','sp_difference_below','round_at_least','target_hp_pct_below','target_hp_pct_above','target_has_status','target_vulnerable','target_has_es','target_is_burning','target_is_venomed','ally_hp_pct_below','opponents_at_least','allies_at_least','self_act_below','self_es_broken','self_es_above','skill_cooldown_at_least'],
+  COND_LABELS:{self_hp_pct_below:'Own HP % is below',self_hp_pct_above:'Own HP % is above',self_en_below:'Own EN is below',self_en_pct_below:'Own EN % is below',self_pp_below:'Own PP is below',sp_difference_above:'SP advantage is at least',sp_difference_below:'SP advantage is at most',round_at_least:'Round is at least',target_hp_pct_below:'Target HP % is below',target_hp_pct_above:'Target HP % is above',target_has_status:'Target has status',target_vulnerable:'Target is vulnerable',target_has_es:'Target has ES',target_is_burning:'Target is burning',target_is_venomed:'Target has VENOM',ally_hp_pct_below:'An ally HP % is below',opponents_at_least:'Living opponents at least',allies_at_least:'Living allies at least',self_act_below:'Own ACT is below',self_es_broken:'Own ES is broken',self_es_above:'Own ES is above',skill_cooldown_at_least:'Skill cooldown at least'},
+  NOVAL:['target_vulnerable','target_has_es','target_is_burning','target_is_venomed','self_es_broken'],
+  ACTIONS:['add_category','add_skill','avoid_skill','set_target_strategy','add_flat'],
+  ACTION_LABELS:{add_category:'Add priority to category',add_skill:'Add priority to skill',avoid_skill:'Avoid skill',set_target_strategy:'Set target strategy',add_flat:'Add flat priority'},
+  STATUS:['burn','venom','bleed','blind','slow','silence','trapped','paralyzed','sleep','sturdy','drowsy','mekhat','mark_of_sun'],
+  ROOT:['schema','schema_version','id','name','description','tags','race','class','combat_role','availability','stats','capabilities','skills','ai','appearance','spawn','loot','mechanics']};
+/* Presets de IA e perfis de atributos: ATALHOS da ferramenta, não regras canônicas do jogo. */
+const AI_PRESETS={
+ brute:{offense:80,physical:90,magic:10,prayer:0,support:10,heal:0,buff:30,debuff:0,control:0,resource:20,defense:30,finisher:70,es_break:60,es_preserve:20,act_economy:30,status_synergy:20},
+ caster:{offense:20,physical:0,magic:90,prayer:40,support:20,heal:10,buff:20,debuff:30,control:40,resource:50,defense:20,finisher:40,es_break:30,es_preserve:50,act_economy:40,status_synergy:60},
+ support:{offense:20,physical:0,magic:20,prayer:60,support:80,heal:90,buff:70,debuff:20,control:20,resource:60,defense:50,finisher:10,es_break:0,es_preserve:60,act_economy:40,status_synergy:40},
+ hunter:{offense:80,physical:80,magic:10,prayer:0,support:10,heal:0,buff:20,debuff:10,control:30,resource:20,defense:20,finisher:90,es_break:80,es_preserve:30,act_economy:30,status_synergy:40},
+ trickster:{offense:30,physical:30,magic:50,prayer:20,support:30,heal:10,buff:20,debuff:80,control:80,resource:40,defense:40,finisher:30,es_break:40,es_preserve:40,act_economy:50,status_synergy:90}};
+const ATTR_PROFILES={balanced:[1,1,1,1,1,1,1],tank:[3,1,1,1,3,2,1],bruiser:[2,1,4,1,2,1,2],caster:[1,2,1,4,1,2,2],speedster:[1,1,2,1,1,1,4],support:[2,3,1,2,2,3,2]};
+const MECH=[
+ {id:'boss_class',name:'Boss class',state:'implemented',cfg:false,d:'BattleUnit.boss_class: limita Drain Claw/Vital Claws e entra nas regras de boss.'},
+ {id:'es_bearer',name:'Magic Shield (ES)',state:'implemented',cfg:false,d:'ES = 2 × EN máx.; conta no SP (UnitStats). Controlado em Capabilities.'},
+ {id:'zahav_eligible',name:'ZAHAV eligibility',state:'data_only',cfg:false,d:'Dado reconhecido. A ativação geral de ZAHAV não existe no motor.'},
+ {id:'angel_en_reserve',name:'Angel EN reserve',state:'automatic',cfg:false,d:'Anjos têm reserva de EN só de batalha; não soma SP nem ES.'},
+ {id:'elite',name:'Elite',state:'via_class',cfg:false,d:'Classe "elite" = sempre elite (regras de afixo/Macca existentes).'},
+ {id:'guardian',name:'Guardian',state:'partial',cfg:false,d:'Usa regra de boss; não entra nas vagas autorais de guardião sem decisão do criador.'},
+ {id:'absorb',name:'Absorption',state:'not_enemy',cfg:false,d:'Absorção pertence ao fluxo do Fallen/Anpu, não à ficha do inimigo.'},
+ {id:'macca_steal',name:'Macca theft',state:'not_per_enemy',cfg:false,d:'Papéis de ladrão/acumulador da Boca Dourada por estrato/seed.'},
+ {id:'flee',name:'Fleeing enemy',state:'not_per_enemy',cfg:false,d:'Fuga é de raças/encontros especiais, não de uma flag genérica.'},
+ {id:'mimic',name:'Mimic',state:'not_per_enemy',cfg:false,d:'Mímico é tag de encontro/baú, não propriedade da ficha.'},
+ {id:'summon',name:'Summon',state:'via_skill',cfg:false,d:'Invocações existem por skills específicas; não é um traço genérico.'},
+ {id:'greed_scaling',name:'Greed scaling',state:'not_per_enemy',cfg:false,d:'O acumulador da Boca Dourada escala por Macca em papel próprio.'}];
+
+const str=(v,d='')=>typeof v==='string'?v:(v==null?d:String(v));
+const bool=(v,d=false)=>typeof v==='boolean'?v:(v==null?d:(v==='true'||v===1));
+const hex=v=>/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(String(v||''));
+function priorities0(){const o={};SCHEMA.PRIO.forEach(k=>o[k]=0);return o}
+function emptySheet(id='',name=''){return{schema:SCHEMA.id,schema_version:SCHEMA.ver,id,name,description:'',tags:[],race:'mazik',class:'common',combat_role:'',
+  availability:{campaign:false,survival:true},stats:{max_hp:10,max_en:10,atk:5,mak:5,defense:5,mef:5,agi:5},
+  capabilities:{uses_en:true,prays:false,pp:0,es_bearer:false,zahav_eligible:false,boss_class:false},skills:[],
+  ai:{mode:'preset',preset:'brute',profile_id:'',priorities:priorities0(),rules:[],target_strategy:'most_sp',target_status:'burn',skill_preferences:{}},
+  appearance:{mode:'original',world_mode:'silhouette_outline',source:'',combat:'',world:'',body_color:'#2a0c16',outline_color:'#dc3e4c',outline_width:2,opacity:1,scale:1,offset_x:0,offset_y:0,flip_h:false,tint:'#ffffff',padding:4},
+  spawn:{survival:{enabled:false,strata:[1],chance:0,fixed:false},campaign:{enabled:false,maps:[],chance:0,fixed:false}},loot:{macca:0,entries:[]},mechanics:[]}}
+const preserve=(raw,out)=>{for(const k of Object.keys(raw))if(!(k in out))out[k]=clone(raw[k]);return out};
+function normRule(v){const r=asDict(v);if(!Object.keys(r).length)return null;
+  const conditions=asArr(r.conditions).map(asDict).filter(c=>str(c.type)).map(c=>preserve(c,{type:str(c.type),value:num(c.value),status:str(c.status),skill:str(c.skill)}));
+  const actions=asArr(r.actions).map(asDict).filter(a=>str(a.type)).map(a=>preserve(a,{type:str(a.type),category:str(a.category),skill:str(a.skill),value:num(a.value),target_strategy:str(a.target_strategy)}));
+  return preserve(r,{id:str(r.id),enabled:bool(r.enabled,true),logic:str(r.logic,'AND').toUpperCase(),conditions,actions})}
+function normalize(raw,fid=''){
+  const src=isObj(raw)?raw:{};const out=emptySheet(str(src.id,fid),str(src.name,''));
+  out.schema=str(src.schema,SCHEMA.id);out.schema_version=int(src.schema_version,SCHEMA.ver);out.description=str(src.description);out.race=str(src.race,'mazik');out.class=str(src.class,'common');out.combat_role=str(src.combat_role);
+  out.tags=[...new Set(asArr(src.tags).map(t=>str(t).trim()).filter(Boolean))];
+  const av=asDict(src.availability);out.availability={campaign:bool(av.campaign,false),survival:bool(av.survival,true)};
+  const rs=asDict(src.stats),st={};SCHEMA.STAT_KEYS.forEach(k=>st[k]=int(rs[k],out.stats[k]));out.stats=preserve(rs,st);
+  const rc=asDict(src.capabilities);out.capabilities=preserve(rc,{uses_en:bool(rc.uses_en,true),prays:bool(rc.prays,false),pp:int(rc.pp),es_bearer:bool(rc.es_bearer),zahav_eligible:bool(rc.zahav_eligible),boss_class:bool(rc.boss_class)});
+  out.skills=asArr(src.skills).map(e=>{if(typeof e==='string'){const s=e.trim();return s?{id:s}:null}const r=asDict(e);const id=str(r.id||r.skill).trim();return id?preserve(r,{id}):null}).filter(Boolean);
+  const ra=asDict(src.ai),pr=priorities0(),rp=asDict(ra.priorities);SCHEMA.PRIO.forEach(k=>pr[k]=int(rp[k]));for(const k of Object.keys(rp))if(!(k in pr))pr[k]=clone(rp[k]);
+  const prefs={};for(const[k,v]of Object.entries(asDict(ra.skill_preferences))){const p=asDict(v);prefs[k]=preserve(p,{weight:int(p.weight,50),target:str(p.target),enabled:bool(p.enabled,true)})}
+  out.ai=preserve(ra,{mode:str(ra.mode,'preset'),preset:str(ra.preset,'brute'),profile_id:str(ra.profile_id),priorities:pr,rules:asArr(ra.rules).map(normRule).filter(Boolean),target_strategy:str(ra.target_strategy,'most_sp'),target_status:str(ra.target_status,'burn'),skill_preferences:prefs});
+  const rp2=asDict(src.appearance),d=emptySheet().appearance;
+  out.appearance=preserve(rp2,{mode:str(rp2.mode,d.mode),world_mode:str(rp2.world_mode,d.world_mode),source:str(rp2.source),combat:str(rp2.combat),world:str(rp2.world),body_color:str(rp2.body_color,d.body_color),outline_color:str(rp2.outline_color,d.outline_color),outline_width:int(rp2.outline_width,2),opacity:num(rp2.opacity,1),scale:num(rp2.scale,1),offset_x:int(rp2.offset_x),offset_y:int(rp2.offset_y),flip_h:bool(rp2.flip_h),tint:str(rp2.tint,d.tint),padding:int(rp2.padding,4)});
+  const rsp=asDict(src.spawn),sv=asDict(rsp.survival),cp=asDict(rsp.campaign);
+  const strata=[...new Set(asArr(sv.strata??[1]).map(x=>int(x)))].sort((a,b)=>a-b);
+  out.spawn=preserve(rsp,{survival:preserve(sv,{enabled:bool(sv.enabled),strata,chance:num(sv.chance),fixed:bool(sv.fixed)}),campaign:preserve(cp,{enabled:bool(cp.enabled),maps:[...new Set(asArr(cp.maps).map(m=>str(m).trim()).filter(Boolean))],chance:num(cp.chance),fixed:bool(cp.fixed)})});
+  const rl=asDict(src.loot);out.loot=preserve(rl,{macca:int(rl.macca),entries:asArr(rl.entries).map(asDict).filter(e=>str(e.id).trim()||str(e.type)==='macca').map(e=>preserve(e,{type:str(e.type,'item'),id:str(e.id).trim(),chance:num(e.chance,100),quantity:int(e.quantity,1),guaranteed:bool(e.guaranteed)}))});
+  out.mechanics=asArr(src.mechanics).map(e=>{if(typeof e==='string'){const s=e.trim();return s?{id:s,params:{}}:null}const r=asDict(e),id=str(r.id).trim();return id?preserve(r,{id,params:clone(asDict(r.params))}):null}).filter(Boolean);
+  for(const k of Object.keys(src))if(!(k in out)&&!k.startsWith('_'))out[k]=clone(src[k]);return out}
+function toExport(sheet){const n=normalize(sheet),o={};for(const k of SCHEMA.ROOT)o[k]=clone(n[k]);for(const k of Object.keys(n))if(!(k in o)&&!k.startsWith('_'))o[k]=clone(n[k]);return o}
+const jsonText=s=>JSON.stringify(toExport(s),null,2)+'\n';
+
+/* ---------------- SP e recursos (UnitStats / BattleUnit / PrayerBook) ---------------- */
+function spBreakdown(s){const st=asDict(s.stats),c=asDict(s.capabilities),prays=!!c.prays,pp=prays?int(c.pp):0;const es=!!c.es_bearer||s.race==='angel';
+  const seven=SCHEMA.STAT_KEYS.reduce((a,k)=>a+int(st[k]),0),maxEn=int(st.max_en);const esSp=es?DB.K.esPerEn*Math.max(0,maxEn):0,ppSp=prays?DB.K.spPerPP*Math.max(0,pp):0,total=seven+esSp+ppSp;
+  let spellEn=0;for(const e of asArr(s.skills)){const id=e.id;if(!defOf(id))continue;spellEn+=(isPrayer(id)&&!prays&&id!=='pray')?prayerEnCost(id):int(defOf(id).en)}
+  const reserve=(s.race==='angel'&&!prays)?Math.max(0,spellEn-maxEn):0;
+  return{seven,es:esSp,ppSp,total,maxEn,reserve,startEn:maxEn+reserve,spellEn,prays,esBearer:es,pp,maxPP:DB.K.maxPP}}
+function minFor(k,s){if(k==='max_hp')return 1;if(k==='max_en'){const c=asDict(s.capabilities);if(c.prays)return 0;const es=c.es_bearer||s.race==='angel';return(es||c.uses_en!==false)?1:0}return 0}
+function costOf(k,s){if(k==='max_en'&&(asDict(s.capabilities).es_bearer||s.race==='angel'))return 1+DB.K.esPerEn;return 1}
+function distribute(total,weights,locked,s){
+  const caps=asDict(s.capabilities),pp=caps.prays?int(caps.pp):0,ppSp=DB.K.spPerPP*pp,st=asDict(s.stats),out={};
+  SCHEMA.STAT_KEYS.forEach(k=>out[k]=Math.max(minFor(k,s),int(st[k])));let fixed=ppSp;
+  for(const k of SCHEMA.STAT_KEYS)if(k in locked){const v=Math.max(minFor(k,s),int(locked[k]));out[k]=v;fixed+=costOf(k,s)*v}
+  if(fixed>total)return{ok:false,stats:out,spent:fixed,remaining:total-fixed,error:'Orçamento menor que o mínimo/atributos travados.'};
+  const un=SCHEMA.STAT_KEYS.filter(k=>!(k in locked));let wsum=0;const W=k=>Math.max(0,num(weights[SCHEMA.STAT_KEYS.indexOf(k)],1));un.forEach(k=>wsum+=W(k));
+  if(!un.length||wsum<=0)return{ok:true,stats:out,spent:fixed,remaining:total-fixed,error:''};
+  for(const k of un){const m=minFor(k,s);out[k]=m;fixed+=costOf(k,s)*m}
+  if(fixed>total)return{ok:false,stats:out,spent:fixed,remaining:total-fixed,error:'Orçamento insuficiente para os mínimos.'};
+  const budget=total-fixed,ideal={},pts={};let used=0;
+  for(const k of un){const share=budget*W(k)/wsum;ideal[k]=share;const c=costOf(k,s),ex=Math.max(0,Math.floor(share/c));pts[k]=ex;used+=ex*c}
+  let left=budget-used,guard=0;
+  while(left>0&&guard++<10000){let bk='',br=-Infinity;for(const k of un){const c=costOf(k,s);if(c>left)continue;const r=ideal[k]-(out[k]+pts[k])*c;if(r>br){br=r;bk=k}}if(!bk)break;pts[bk]++;left-=costOf(bk,s)}
+  for(const k of un)out[k]+=pts[k];
+  if(left>0&&!('max_hp' in locked)){out.max_hp+=left;left=0}else if(left>0){for(const k of un)if(costOf(k,s)===1){out[k]+=left;left=0;break}}
+  let spent=ppSp;SCHEMA.STAT_KEYS.forEach(k=>spent+=costOf(k,s)*out[k]);return{ok:spent<=total,stats:out,spent,remaining:total-spent,error:''}}
+
+/* ---------------- Validação (porta do contrato) ---------------- */
+function validId(id){return/^[a-z0-9_]{1,64}$/.test(id)}
+function validate(sheet,ctx={}){
+  const E=[],W=[],n=normalize(sheet),exp=!!ctx.export;
+  if(n.schema!==SCHEMA.id)E.push("Schema inválido: esperado '"+SCHEMA.id+"'.");
+  if(n.schema_version>SCHEMA.ver)E.push('Schema versão '+n.schema_version+' é mais nova que a suportada ('+SCHEMA.ver+').');else if(n.schema_version<1)W.push('Schema antigo (v'+n.schema_version+'); campos ausentes receberam o padrão.');
+  const id=n.id;if(!id)E.push('ID interno é obrigatório.');else if(!validId(id))E.push("ID '"+id+"' inválido: use apenas a-z, 0-9 e _ (até 64).");
+  if(id&&asArr(ctx.knownIds).includes(id)&&id!==ctx.currentId)E.push("ID '"+id+"' já existe no projeto (ficha exportada).");
+  if(id&&asArr(ctx.builtinIds).includes(id))E.push("ID '"+id+"' pertence a um inimigo nativo; duplique com um ID novo.");
+  if(!n.name.trim())E.push('Nome de exibição é obrigatório.');
+  if(!SCHEMA.RACES.includes(n.race))E.push("Classificação '"+n.race+"' desconhecida.");if(!SCHEMA.CLASSES.includes(n.class))E.push("Classe '"+n.class+"' desconhecida.");
+  const st=n.stats;SCHEMA.STAT_KEYS.forEach(k=>{if(int(st[k],-1)<0)E.push(SCHEMA.STAT_LABELS[k]+' não pode ser negativo.')});if(int(st.max_hp)<1)E.push('HP máximo precisa ser pelo menos 1.');
+  const c=n.capabilities,prays=!!c.prays,usesEn=c.uses_en!==false,pp=int(c.pp),es=!!c.es_bearer||n.race==='angel',maxEn=int(st.max_en);
+  if(prays&&usesEn)E.push('Usuário de preces (PP) e usuário de magia (EN) são excludentes.');
+  if(prays&&n.race!=='human')W.push("Preces com PP são regra de humanos (D-048); '"+n.race+"' não tem precedente.");
+  if(prays&&n.race==='angel')E.push('Anjos usam o PrayerBook com EN, nunca PP (D-118).');
+  if(prays&&es)E.push('Portador de ES não pode depender de PP (ES é derivado do EN).');
+  if(prays&&maxEn>0)E.push('Usuário de preces não tem EN: zere o EN máximo (o motor ignora EN de quem reza).');
+  if(pp<0||pp>DB.K.maxPP)E.push('PP inicial precisa estar entre 0 e '+DB.K.maxPP+'.');
+  if(es&&n.race!=='angel'&&maxEn<1)E.push('Portador de ES precisa de EN máximo >= 1 (ES = 2 × EN).');
+  if(usesEn&&!prays&&maxEn<1)E.push('Usuário de magia com EN precisa de EN máximo >= 1.');
+  if(n.race==='angel'&&!c.es_bearer)W.push('O motor concede ES a todo anjo (is_boss_class); a ficha será tratada como portadora de ES.');
+  if(c.zahav_eligible)W.push('Elegibilidade ZAHAV é armazenada como dado; a ATIVAÇÃO geral de ZAHAV ainda não existe no motor.');
+  if(c.boss_class)W.push('boss_class usa a regra real de tetos (Drain Claw); o ES é controlado por es_bearer.');
+  const av=n.availability,sv=n.spawn.survival,cp=n.spawn.campaign;
+  if(!av.campaign&&!av.survival)W.push('A ficha não está disponível na campanha nem no Survival (apenas rascunho).');
+  if(av.campaign){W.push('A campanha atual não possui sistema de encontros/spawn configurável; a elegibilidade é armazenada, sem inserção automática.');if(int(n.loot.macca)>0||n.loot.entries.length)W.push('Loot por inimigo é consumido pelo SurvivalBattle; a campanha atual não aplica essa tabela.')}
+  if(!av.survival&&sv.enabled)E.push('Spawn do Survival está ligado, mas a disponibilidade no Survival está desligada.');
+  if(!av.campaign&&cp.enabled)E.push('Spawn da campanha está ligado, mas a disponibilidade na campanha está desligada.');
+  if(sv.enabled){if(!sv.strata.length)E.push('Spawn do Survival ligado sem nenhum estrato selecionado.');sv.strata.forEach(s=>{if(s<1||s>DB.K.strataCount)E.push('Estrato inválido no spawn: '+s+' (1..'+DB.K.strataCount+').')});
+    if(sv.chance<0||sv.chance>100)E.push('Chance do Survival fora de 0..100.');if(sv.chance<=0)W.push('Spawn do Survival ligado com 0%: o inimigo nunca será sorteado.')}
+  if(av.survival&&!sv.enabled)W.push('Elegível ao Survival, mas sem spawn configurado: não entra no sorteio real.');
+  if(cp.enabled&&!cp.maps.length)W.push('Spawn da campanha ligado sem mapa/região: a configuração não é aplicável no motor atual.');
+  if(cp.chance<0||cp.chance>100)E.push('Chance da campanha fora de 0..100.');
+  if(sv.enabled){for(const s of sv.strata){let tot=sv.chance;for(const o of asArr(ctx.otherSheets)){const os=o.spawn.survival;if(os.enabled&&o.availability.survival&&os.strata.includes(s)&&o.id!==n.id)tot+=os.chance}if(tot>100)E.push('Estrato '+s+': a soma das chances custom ('+tot.toFixed(2)+'%) passa de 100%.')}}
+  const seen={},ids=[];
+  for(const e of n.skills){const raw=e.id,cur=migrateId(raw);if(!cur){E.push("Habilidade '"+raw+"' foi removida do jogo (sem migração).");continue}
+    Object.keys(e).forEach(k=>{if(k!=='id')W.push('Campo extra em skills[].'+k+' preservado sem consumidor (use ai.skill_preferences).')});
+    if(cur!==raw)W.push("Habilidade '"+raw+"' migrada para '"+cur+"'.");if(seen[cur]){E.push("Habilidade '"+cur+"' duplicada no kit.");continue}seen[cur]=1;ids.push(cur);
+    const d=defOf(cur);if(!d){E.push("Habilidade '"+cur+"' não existe no catálogo autoritativo.");continue}
+    const dpp=int(d.pp),den=int(d.en);
+    if(isPrayer(cur)){if(!prays&&!usesEn)W.push("Prece '"+cur+"' exige PP ou EN; a ficha não tem recurso de conjuração.");if(prays&&dpp<=0&&cur!=='pray')W.push("Prece '"+cur+"' não é paga com PP; revise a capacidade.");if(!prays&&usesEn&&maxEn<prayerEnCost(cur)&&!d.all_acts)W.push('EN máximo ('+maxEn+") não cobre o custo de '"+cur+"' ("+prayerEnCost(cur)+').')}
+    else if(usesEn&&!prays&&den>maxEn)W.push('EN máximo ('+maxEn+") não cobre o custo de '"+cur+"' ("+den+').');
+    else if(prays&&den>0)W.push("Usuário de PP não paga EN; '"+cur+"' custa "+den+' EN e pode ficar ilegal.');
+    else if(!usesEn&&!prays&&den>0)W.push("Sem recurso de EN: '"+cur+"' custa "+den+' EN e nunca será paga.');
+    if(d.zahav)W.push("'"+cur+"' é uma variante ZAHAV atribuída diretamente; o motor não possui ativação ZAHAV geral.");
+    const hc=hpCost(cur,int(st.max_hp,1));if(hc>0&&hc>=int(st.max_hp,1))E.push("Custo de HP de '"+cur+"' ("+hc+') não deixa HP utilizável.')}
+  const ai=n.ai;if(!['preset','custom'].includes(ai.mode))E.push("Modo de IA '"+ai.mode+"' inválido (preset/custom).");
+  if(ai.mode==='preset'&&!AI_PRESETS[ai.preset])E.push("Preset de IA '"+ai.preset+"' desconhecido.");
+  for(const[k,v]of Object.entries(ai.priorities)){if(!SCHEMA.PRIO.includes(k))W.push("Prioridade desconhecida '"+k+"' preservada.");else if(int(v)<0||int(v)>100)E.push("Prioridade '"+k+"' fora de 0..100.")}
+  if(!SCHEMA.TARGETS.includes(ai.target_strategy))E.push("Estratégia de alvo '"+ai.target_strategy+"' não reconhecida.");
+  if(!SCHEMA.STATUS.includes(ai.target_status))E.push("Status de alvo '"+ai.target_status+"' não reconhecido em ai.target_status.");
+  const rids={};for(const r of ai.rules){const w=validateRule(r,ids);E.push(...w.errors);W.push(...w.warnings);if(r.id){if(rids[r.id])E.push("Regra condicional com ID duplicado: '"+r.id+"'.");rids[r.id]=1}}
+  W.push(...ruleConflicts(ai,ids,c));
+  for(const[k,p]of Object.entries(ai.skill_preferences)){if(!ids.includes(k))W.push("Preferência individual para '"+k+"', que não está no kit.");if(int(p.weight,50)<0||int(p.weight,50)>100)E.push("Peso individual de '"+k+"' fora de 0..100.");if(p.target&&!SCHEMA.TARGETS.includes(p.target))E.push("Estratégia de alvo '"+p.target+"' inválida em preferência de '"+k+"'.")}
+  if(ai.mode==='custom'&&SCHEMA.PRIO.reduce((a,k)=>a+int(ai.priorities[k]),0)<=0)W.push('Custom AI com todas as prioridades em 0: o seletor cairá no fallback legal (ATTACK/REST).');
+  const ap=n.appearance;if(!SCHEMA.MODES.includes(ap.mode))E.push("Modo visual '"+ap.mode+"' inválido.");if(!SCHEMA.MODES.includes(ap.world_mode))E.push("Modo visual de exploração '"+ap.world_mode+"' inválido.");
+  for(const k of['body_color','outline_color','tint'])if(!hex(ap[k]))E.push("Cor '"+ap[k]+"' inválida em appearance."+k+'.');
+  if(ap.outline_width<0)E.push('Espessura de outline não pode ser negativa.');if(ap.outline_width>16)E.push('Espessura de outline acima de 16 px.');
+  if(ap.opacity<0||ap.opacity>1)E.push('Opacidade fora de 0..1.');if(ap.scale<=0)E.push('Escala visual precisa ser maior que 0.');if(ap.scale>5)E.push('Escala visual acima de 5x.');if(ap.padding<0||ap.padding>64)E.push('Padding visual fora de 0..64.');
+  if(exp){const files=ctx.files||{};if(!ap.combat&&!ap.source)E.push('A ficha precisa de imagem de combate (appearance.combat) ou de uma origem (appearance.source).');
+    if(ap.source){if(!ap.source.startsWith('res://'))E.push('A imagem de origem precisa estar dentro do projeto (res://).');else if(!files[ap.source])E.push('Imagem de origem não encontrada: '+ap.source)}
+    else if(ap.mode!=='original'&&!ap.combat)E.push("Modo visual '"+ap.mode+"' exige uma imagem processada (appearance.combat).");
+    for(const k of['combat','world']){const p=ap[k];if(p&&!p.startsWith('res://'))E.push("Referência visual '"+k+"' precisa estar dentro do projeto.");else if(p&&!files[p])E.push("Referência visual '"+k+"' não encontrada: "+p)}}
+  const L=n.loot;if(int(L.macca)<0)E.push('Macca de recompensa não pode ser negativo.');
+  const itemIds=DB.items.map(i=>i.id).concat(DB.itemKeys),relicIds=DB.relics.map(r=>r.id);
+  for(const e of L.entries){if(!['item','relic','macca'].includes(e.type))E.push("Tipo de loot '"+e.type+"' inválido (item/relic/macca).");if(e.chance<0||e.chance>100)E.push("Chance de loot fora de 0..100 para '"+e.id+"'.");if(e.quantity<1&&e.type!=='macca')E.push("Quantidade de loot precisa ser >= 1 para '"+e.id+"'.");if(e.type==='item'&&e.quantity>99)E.push("Quantidade de item acima de 99 para '"+e.id+"'.");
+    if(e.type==='item'&&!itemIds.includes(e.id))E.push("Item de loot inexistente: '"+e.id+"'.");if(e.type==='relic'&&!relicIds.includes(e.id))E.push("Relíquia de loot inexistente: '"+e.id+"'.");if(e.type==='macca'&&e.quantity<0)E.push('Quantidade de Macca não pode ser negativa.')}
+  const seenM={};for(const m of n.mechanics){if(seenM[m.id]){E.push("Mecânica '"+m.id+"' duplicada.");continue}seenM[m.id]=1;const meta=MECH.find(x=>x.id===m.id);if(!meta)E.push("Mecânica desconhecida '"+m.id+"' (sem metadados/consumidor).");else if(!meta.cfg)E.push("Mecânica '"+m.id+"' não é configurável por inimigo neste checkout ("+meta.state+').')}
+  for(const k of Object.keys(n))if(!SCHEMA.ROOT.includes(k)&&!k.startsWith('_'))W.push("Campo desconhecido preservado no JSON: '"+k+"'.");
+  return{errors:E,warnings:[...new Set(W)],normalized:n,skillIds:ids}}
+function validateRule(r,equipped){const E=[],W=[],rid=r.id||'?';if(!['AND','OR'].includes(r.logic))E.push("Regra '"+rid+"': lógica '"+r.logic+"' inválida (AND/OR).");
+  for(const c of r.conditions){if(!SCHEMA.COND.includes(c.type))E.push("Regra '"+rid+"': condição desconhecida '"+c.type+"'.");if(c.type==='target_has_status'&&!SCHEMA.STATUS.includes(c.status))E.push("Regra '"+rid+"': status '"+c.status+"' inválido.");
+    if(c.type==='skill_cooldown_at_least'){if(!c.skill)W.push("Regra '"+rid+"': condição de cooldown sem skill.");else if(equipped.length&&!equipped.includes(c.skill))W.push("Regra '"+rid+"': cooldown de skill '"+c.skill+"' fora do kit.")}if(!Number.isFinite(c.value))E.push("Regra '"+rid+"': valor de condição não finito.")}
+  if(!r.actions.length)W.push("Regra '"+rid+"' não tem ação e não altera nada.");
+  for(const a of r.actions){if(!SCHEMA.ACTIONS.includes(a.type)){E.push("Regra '"+rid+"': ação desconhecida '"+a.type+"'.");continue}
+    if(a.type==='add_category'&&!SCHEMA.CATS.includes(a.category))E.push("Regra '"+rid+"': categoria '"+a.category+"' inválida.");
+    if(a.type==='add_skill'||a.type==='avoid_skill'){if(!a.skill)E.push("Regra '"+rid+"': ação de skill sem skill.");else if(equipped.length&&!equipped.includes(a.skill))W.push("Regra '"+rid+"': skill '"+a.skill+"' não está equipada.")}
+    if(a.type==='set_target_strategy'&&!SCHEMA.TARGETS.includes(a.target_strategy))E.push("Regra '"+rid+"': estratégia de alvo '"+a.target_strategy+"' inválida.");
+    if(['add_category','add_skill','add_flat'].includes(a.type)){if(!Number.isFinite(a.value))E.push("Regra '"+rid+"': valor de ação não finito.");if(Math.abs(a.value)>200)W.push("Regra '"+rid+"': valor "+a.value.toFixed(1)+' muito fora da escala 0..100.')}}
+  return{errors:E,warnings:W}}
+function contradiction(a,b){const pairs=[['self_hp_pct_below','self_hp_pct_above','HP próprio'],['target_hp_pct_below','target_hp_pct_above','HP do alvo'],['sp_difference_below','sp_difference_above','diferença de SP']];
+  for(const[bl,ab,lab]of pairs){if((a.type===bl&&b.type===ab)||(a.type===ab&&b.type===bl)){const below=a.type===bl?a:b,above=b.type===ab?b:a;if(above.value>=below.value-0.0001)return lab+' < '+below.value.toFixed(1)+' e > '+above.value.toFixed(1)}}return''}
+function ruleConflicts(ai,ids,caps){const W=[],active=ai.rules.filter(r=>r.enabled);
+  active.forEach((r,i)=>{const rid=r.id||'?';if(r.logic==='AND'){for(let a=0;a<r.conditions.length;a++)for(let b=a+1;b<r.conditions.length;b++){const p=contradiction(r.conditions[a],r.conditions[b]);if(p)W.push("Regra '"+rid+"': condições contraditórias ("+p+').')}}
+    if(r.conditions.some(c=>c.type==='self_pp_below')&&!caps.prays)W.push("Regra '"+rid+"': condição de PP, mas a ficha não é usuária de preces.");
+    if(r.conditions.some(c=>c.type==='self_en_below')&&caps.uses_en===false)W.push("Regra '"+rid+"': condição de EN, mas a ficha não usa EN.");
+    const add=r.actions.filter(a=>a.type==='add_skill').map(a=>a.skill),av=r.actions.filter(a=>a.type==='avoid_skill').map(a=>a.skill);add.forEach(s=>{if(av.includes(s))W.push("Regra '"+rid+"': adiciona e evita a mesma skill '"+s+"'; avoid vence.")});
+    if(r.actions.some(a=>a.type==='set_target_strategy')&&i<active.length-1)W.push("Regra '"+rid+"': define alvo, mas uma regra posterior pode sobrescrevê-lo (a última vence).");
+    if(!r.conditions.length&&i<active.length-1&&r.actions.some(a=>a.type==='avoid_skill'))W.push("Regra '"+rid+"': sem condição e evita skill: a skill nunca será escolhida.")});return W}
+
+
+/* ====================================================================
+   IA personalizada: modelo de decisão da ferramenta (prioridade → peso → probabilidade)
+   ==================================================================== */
+const WPP=0.05; /* prioridade 0..100 -> peso 0..5 */
+const REJ={cooldown:'Em cooldown',silence:'Silenciado (só golpes físicos)',unaffordable:'Recursos insuficientes',no_target:'Sem alvo válido',unknown:'Skill inexistente no catálogo',pp_full:'PP já no máximo'};
+const effPriorities=ai=>{const o=priorities0();if(ai.mode==='preset'){Object.assign(o,AI_PRESETS[ai.preset]||AI_PRESETS.brute)}else SCHEMA.PRIO.forEach(k=>o[k]=clamp(int(ai.priorities[k]),0,100));return o};
+function categoryKeys(id,d){if(id==='')return['offense'];const keys=[];const fn=functionOf(id,d);
+  ({magic:()=>keys.push('magic'),physical:()=>keys.push('physical'),heal:()=>keys.push('heal'),buff:()=>keys.push('buff','support'),support:()=>keys.push('support'),control:()=>keys.push('control','debuff'),resource:()=>keys.push('resource'),defense:()=>keys.push('defense','buff'),prayer:()=>keys.push('prayer')}[fn]||(()=>keys.push('support')))();
+  if(dealsDamage(id,d)){let dc=false;if(d.magic||d.cat==='MAGI'||d.dmg_type==='MAGI'){if(!keys.includes('magic'))keys.push('magic');dc=true}else if(isPhysical(id)){if(!keys.includes('physical'))keys.push('physical');dc=true}if(!dc)keys.push('offense')}
+  if(isPrayer(id)&&!keys.includes('prayer'))keys.push('prayer');if(CLS.defense.includes(id)&&!keys.includes('defense'))keys.push('defense');if(CLS.resource.includes(id)&&!keys.includes('resource'))keys.push('resource');
+  const fx=asDict(d.fx);if(CLS.control.includes(id)||fx.status||fx.trap||int(fx.weaken_mef_base)>0||int(fx.weaken_mak_base)>0){if(!keys.includes('control'))keys.push('control');if(!keys.includes('debuff'))keys.push('debuff')}return keys}
+function statusSynergy(id,d,t){if(!d)return false;const fx=asDict(d.fx);if(int(d.burn_chance)>0&&t.burning)return true;if(fx.detonate&&t.burning)return true;if((fx.req_venom||fx.venom_drain)&&t.venom>0)return true;return false}
+function condMet(c,S,sheet){const v=c.value,s=S.self,t=S.target,w=S.world,hp=s.hp/Math.max(1,s.maxHp)*100,thp=t.hp/Math.max(1,t.maxHp)*100;
+  switch(c.type){case'self_hp_pct_below':return hp<v;case'self_hp_pct_above':return hp>v;case'self_en_below':return s.en<v;case'self_en_pct_below':return s.en/Math.max(1,s.maxEn)*100<v;case'self_pp_below':return s.pp<v;
+    case'sp_difference_above':return s.sp-t.sp>=v;case'sp_difference_below':return s.sp-t.sp<=v;case'round_at_least':return w.round>=v;case'target_hp_pct_below':return thp<v;case'target_hp_pct_above':return thp>v;
+    case'target_has_status':return t.status===c.status||(t.statuses||[]).includes(c.status);case'target_vulnerable':return!!t.vuln;case'target_has_es':return t.es>0;case'target_is_burning':return!!t.burning;case'target_is_venomed':return t.venom>0;
+    case'ally_hp_pct_below':return w.allyHpPct<v;case'opponents_at_least':return w.opponents>=v;case'allies_at_least':return w.allies>=v;case'self_act_below':return s.act<v;case'self_es_broken':return s.maxEs>0&&(s.esBroken||s.es<=0);case'self_es_above':return s.es>v;
+    case'skill_cooldown_at_least':return int(s.cooldowns[c.skill])>=v}return false}
+function ruleMatches(r,S,sheet){if(!r.conditions.length)return true;let m=0;for(const c of r.conditions){if(condMet(c,S,sheet)){m++;if(r.logic==='OR')return true}}return r.logic==='AND'?m===r.conditions.length:m>0}
+function evalRules(ai,S,sheet){const o={active:[],cat:{},skill:{},avoided:{},flat:0,strategy:''};for(const r of ai.rules){if(!r.enabled||!ruleMatches(r,S,sheet))continue;o.active.push(r.id||'rule');
+  for(const a of r.actions){if(a.type==='add_category')o.cat[a.category]=(o.cat[a.category]||0)+a.value;else if(a.type==='add_skill')o.skill[a.skill]=(o.skill[a.skill]||0)+a.value;else if(a.type==='avoid_skill')o.avoided[a.skill]=1;else if(a.type==='set_target_strategy')o.strategy=a.target_strategy;else if(a.type==='add_flat')o.flat+=a.value}}return o}
+function affordable(id,acts,en,hp,pp,maxHp,sp,prays){const d=defOf(id);if(!d)return false;if(int(d.acts,1)>acts||int(d.sp)>sp)return false;let enN=int(d.en),ppN=int(d.pp);
+  if(isPrayer(id)&&id!=='pray'){if(!prays){enN=prayerEnCost(id);ppN=0}else if(ppN>0)enN=0}
+  if(enN>en||ppN>pp)return false;const hc=hpCost(id,maxHp);if(hc>0&&hp<=hc)return false;return true}
+function inspectAI(sheet,S){
+  const ai=normalize(sheet).ai,pr=effPriorities(ai),prays=!!sheet.capabilities.prays,rs=evalRules(ai,S,sheet),s=S.self,t=S.target;
+  const cand=[{id:''}];for(const e of sheet.skills)cand.push({id:migrateId(e.id)||e.id});if(prays&&!cand.some(c=>c.id==='pray'))cand.push({id:'pray'});
+  const rows=[];let total=0;const hpPct=s.hp/Math.max(1,s.maxHp);
+  for(const c of cand){const id=c.id,d=id===''?{}:defOf(id);const row={id,name:id===''?'ATTACK':(d&&d.name)||id,legal:true,reason:'',base:0,weight:0,mods:[],p:0};
+    if(id===''){if(s.act<1){row.legal=false;row.reason='unaffordable'}else if(S.world.opponents<1){row.legal=false;row.reason='no_target'}}
+    else if(!d){row.legal=false;row.reason='unknown'}
+    else if(S.self.silenced&&blockedBySilence(id)){row.legal=false;row.reason='silence'}
+    else if(int(s.cooldowns[id])>0){row.legal=false;row.reason='cooldown'}
+    else if(id==='pray'&&s.pp>=DB.K.maxPP){row.legal=false;row.reason='pp_full'}
+    else if(!affordable(id,s.act,s.en,s.hp,s.pp,s.maxHp,s.sp,prays)){row.legal=false;row.reason='unaffordable'}
+    else if(S.world.opponents<1&&!asDict(d.fx).ally_only&&!['self','ally','allies'].includes(d._target||'')&&d.kind!=='buff'&&d.kind!=='heal'){row.legal=false;row.reason='no_target'}
+    if(row.legal){let basePts=0;if(id==='')basePts=pr.offense;else for(const k of categoryKeys(id,d))basePts=Math.max(basePts,pr[k]);row.base=basePts*WPP;let w=row.base;
+      const pref=ai.skill_preferences[id];if(pref){if(!pref.enabled){w=0;row.mods.push('individual: desligada')}else if(int(pref.weight)>basePts){w=int(pref.weight)*WPP;row.mods.push('individual: '+int(pref.weight))}}
+      if(rs.avoided[id]){w=0;row.mods.push('regra: evitar')}
+      let add=rs.flat;if(id!=='')for(const k of categoryKeys(id,d))add+=rs.cat[k]||0;else add+=rs.cat.offense||0;add+=rs.skill[id]||0;
+      if(add!==0){w=Math.max(0,w+add*WPP);row.mods.push('regras: '+(add>0?'+':'')+Math.round(add))}
+      let m=1;const dmg=id===''||dealsDamage(id,d);
+      if(dmg){if(t.hp/Math.max(1,t.maxHp)<=0.3)m*=1+pr.finisher/100;if(t.es>0)m*=1+pr.es_break/100}
+      if(id!==''&&statusSynergy(id,d,t))m*=1+pr.status_synergy/100;
+      if(pr.act_economy>0&&id!==''){const a=Math.max(1,int(d.acts,1));m*=1+pr.act_economy/100*(1-Math.min(a,4)/4)}
+      if(hpPct<=0.5&&CLS.defense.includes(id))m*=1+pr.defense/100;
+      if(pr.es_preserve>0&&s.maxEs>0&&s.es<=0&&id!==''&&int(d.en)>0)m*=Math.max(0.5,1-pr.es_preserve/200);
+      if(Math.abs(m-1)>1e-9){w*=m;row.mods.push('contexto: x'+m.toFixed(2))}
+      row.weight=Math.max(0,w);total+=row.weight}rows.push(row)}
+  let fallback='';if(total<=0){const first=rows.find(r=>r.legal&&r.id==='')||rows.find(r=>r.legal);fallback=first?('Todos os pesos em 0: fallback legal → '+first.name):'Sem ação legal: o motor usa REST.';if(first)first.p=1}else rows.forEach(r=>r.p=r.weight/total);
+  const strategy=rs.strategy||'';return{rows,total,rules:rs.active,strategy,fallback}}
+function pickWeighted(rows,seed){const rnd=mulberry32(seed),legal=rows.filter(r=>r.p>0);if(!legal.length)return null;let x=rnd(),acc=0;for(const r of legal){acc+=r.p;if(x<acc)return r}return legal[legal.length-1]}
+function defaultScenario(sheet){const st=sheet.stats,sp=spBreakdown(sheet),maxEs=sp.esBearer?DB.K.esPerEn*int(st.max_en):0;
+  return{self:{hp:int(st.max_hp),maxHp:int(st.max_hp),en:sp.startEn,maxEn:int(st.max_en),pp:int(sheet.capabilities.pp),sp:sp.total,act:2,es:maxEs,maxEs,esBroken:false,silenced:false,cooldowns:{}},
+    target:{hp:30,maxHp:30,sp:sp.total,es:0,vuln:false,burning:false,venom:0,status:''},world:{round:1,opponents:1,allies:0,allyHpPct:100}}}
+
+/* ---------------- Damage Analyzer (espelho da fórmula de BattleMath/BattleUnit) ---------------- */
+function critChance(agi,diff){const adv=Math.max(0,diff);return clamp(agi+clamp(adv*DB.K.critPerSp,0,DB.K.critSpCap),0,DB.K.critCap)}
+function stdAttack(){return{id:'',name:'ATTACK',power:8,marks:[0.5]}}
+function analyzeDamage(att,skillId,tgt,o){
+  const d=skillId===''?{name:'ATTACK',power:8,marks:[0.5],kind:'strike'}:defOf(skillId);if(!d)return{ok:false,error:"Skill '"+skillId+"' inexistente."};
+  const fx=asDict(d.fx),samples=clamp(int(o.samples,300),1,5000),seed=int(o.seed,12345);const aS=att.stats,tS=tgt.stats;
+  const aSP=int(o.attSP,spBreakdown(att).total),tSP=int(o.tgtSP,spBreakdown(tgt).total);
+  const dmgType=d.dmg_type||'',magic=dmgType==='MAGI'||(dmgType===''&&(d.magic||d.kind==='magic')),untyped=dmgType==='DMG',flat=!!d.flat_power;
+  const atkStat=int(magic||(untyped&&d.magic)?aS.mak:aS.atk),defStat=untyped?0:int(magic?tS.mef:tS.defense);
+  const hits=asArr(d.marks).length||(int(d.power)>0||asArr(d.powers).length?1:0);const powers=[];for(let i=0;i<hits;i++)powers.push(int(asArr(d.powers)[i]??d.power));
+  const prayerDmg=skillId&&isPrayer(skillId),noDmg=!!fx.no_damage||(!prayerDmg&&!powers.some(p=>p>0));
+  const unsup=[];if(prayerDmg)unsup.push('dano de prece (fórmula própria do PrayerBook)');
+  const KNOWN=['no_damage','direct','calm','status','rounds','dispellable','undodgeable'];for(const k of Object.keys(fx))if(!KNOWN.includes(k)&&!['stages','taunt','team','cleanse','ally_only'].includes(k))unsup.push('fx.'+k);
+  const atkT=o.atkTiming||'POINT',defT=o.defTiming||'MISS',smult=defT==='BEAM'?0.5:atkT==='POINT'?1:atkT==='BEAM'?0.8:0.5;
+  const undodge=!!d.undodgeable||fx.undodgeable;const effDef=(undodge&&defT==='POINT')?'BEAM':defT;const contact=effDef!=='POINT';
+  const tMaxEs=(tgt.capabilities.es_bearer||tgt.race==='angel')?DB.K.esPerEn*int(tS.max_en):0;
+  const res={ok:true,skill:skillId===''?'ATTACK':skillId,name:d.name||skillId,hits,powers,noDmg,unsup,contact,smult,magic,untyped,flat,atkStat,defStat,aSP,tSP,crit:critChance(int(aS.agi),aSP-tSP),
+    cost:{acts:skillId===''?1:int(d.acts,1),en:int(d.en),pp:int(d.pp),sp:int(d.sp),hp:hpCost(skillId,int(aS.max_hp))},tMaxEs,tMaxHp:int(tS.max_hp)};
+  if(noDmg||!contact||!hits){res.min=res.p25=res.median=res.p75=res.max=res.avg=res.avgEs=res.avgHp=0;res.dist=[];return res}
+  const realHp=Math.max(1,Math.round(int(tS.max_hp)*clamp(num(o.tgtHpPct,1),0.01,1))),realEs=Math.round(tMaxEs*clamp(num(o.tgtEsPct,1),0,1));let kills=0;const tot=[],esT=[],hpT=[],crits=[];let first=null;
+  for(let n=0;n<samples;n++){const rnd=mulberry32(seed+n*7919);let es=Math.round(tMaxEs*clamp(num(o.tgtEsPct,1),0,1)),hp=1e9,vuln=false,justBroke=false,sE=0,sH=0,crit=0;
+    for(let h=0;h<hits;h++){const power=powers[h];const diff=aSP-tSP;let base=power*atkStat/Math.max(defStat,1);if(flat&&untyped)base=power;else if(flat)base=Math.max(0,power-defStat);else if(untyped)base=power+atkStat;
+      const spRoll=diff>0?1+Math.floor(rnd()*diff):0;const vari=(rnd()*2-1)*DB.K.baseVar;const isCrit=rnd()*100<res.crit;let a=(base+spRoll)*(1+vari);if(isCrit){a*=DB.K.critMult;crit++}a=Math.max(0,Math.round(a));
+      a=Math.max(0,Math.round(a*smult));a=Math.round(a*num(o.mult,1));if(a>0&&DB.K.dmgMult!==1)a=Math.max(1,Math.round(a*DB.K.dmgMult));
+      if(h>0&&justBroke)continue;if(h===0)justBroke=false;if(a<=0||hp<=0)continue;
+      if(es>0){const ab=Math.min(es,a);es-=ab;sE+=ab;if(es<=0){justBroke=true;vuln=true}}else{if(vuln){vuln=false;a+=Math.floor(a*DB.K.esBreak)}const l=Math.min(hp,a);hp-=l;sH+=l}}
+    if(sH>=realHp)kills++;tot.push(sE+sH);esT.push(sE);hpT.push(sH);crits.push(crit);if(!first)first=sE+sH}
+  const sorted=[...tot].sort((a,b)=>a-b),pc=f=>sorted[Math.round((sorted.length-1)*f)],av=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  Object.assign(res,{killPct:kills/samples*100,realHp,realEs,samples,seed,min:sorted[0],p25:pc(.25),median:pc(.5),p75:pc(.75),max:sorted[sorted.length-1],avg:av(tot),avgEs:av(esT),avgHp:av(hpT),critRate:crits.reduce((a,b)=>a+b,0)/(samples*hits)});
+  const lo=sorted[0],hi=sorted[sorted.length-1],bins=Math.min(12,Math.max(1,hi-lo+1)),w=Math.max(1,(hi-lo+1)/bins),dist=new Array(bins).fill(0);sorted.forEach(v=>dist[Math.min(bins-1,Math.floor((v-lo)/w))]++);res.dist=dist.map((c,i)=>({from:Math.round(lo+i*w),to:Math.round(lo+(i+1)*w-1),pct:c/samples*100}));
+  res.effAct=res.avg/Math.max(1,res.cost.acts);res.effEn=res.cost.en?res.avg/res.cost.en:null;res.effPp=res.cost.pp?res.avg/res.cost.pp:null;return res}
+
+/* ---------------- Spawn: contrato da chance absoluta por seleção de espécie ---------------- */
+function spawnConfigured(stratum,current,others){const out=[];const add=(s,own)=>{const n=s;const sv=n.spawn.survival;if(!n.availability.survival||!sv.enabled||!sv.strata.includes(stratum))return;out.push({id:n.id,name:n.name,chance:clamp(sv.chance,0,100),fixed:sv.fixed,own})};
+  add(normalize(current),true);for(const o of others)if(o.id!==current.id)add(o,false);return out.sort((a,b)=>a.id<b.id?-1:1)}
+function spawnWhy(sheet,stratum){const n=normalize(sheet),sv=n.spawn.survival,r=[];if(!n.availability.survival)r.push('Disponibilidade no Survival desligada.');if(!sv.enabled)r.push('Spawn do Survival desligado.');if(!sv.strata.includes(stratum))r.push('Estrato '+stratum+' não marcado.');if(sv.chance<=0)r.push('Chance 0% (nunca sorteado).');return r}
+function analyzeSpawn(stratum,entries,seed,samples){const pool=spawnPool(stratum),sum=entries.reduce((a,e)=>a+e.chance,0),normalTotal=100-sum,per=normalTotal/Math.max(1,pool.length),nAn=Math.max(1,DB.K.animals.length);
+  const counts={};const rnd=mulberry32(seed);for(let i=0;i<samples;i++){const roll=rnd()*100;let acc=0,pick=null;for(const e of entries){acc+=e.chance;if(roll<acc-1e-6){pick=e.id;break}}if(!pick){pick=pool[Math.floor(rnd()*pool.length)];if(pick==='@animal')pick='@animal:'+DB.K.animals[Math.floor(rnd()*nAn)].id}counts[pick]=(counts[pick]||0)+1}
+  const rows=[];for(const e of entries)rows.push({id:e.id,custom:true,eff:e.chance,obs:(counts[e.id]||0)/samples*100});
+  for(const id of pool){if(id==='@animal'){rows.push({id:'@animal (8 Animais)',eff:per,obs:Object.keys(counts).filter(k=>k.startsWith('@animal:')).reduce((a,k)=>a+counts[k],0)/samples*100,note:'1 vaga do pool; cada Animal ≈ '+(per/nAn).toFixed(3)+'%'})}else rows.push({id,eff:per,obs:(counts[id]||0)/samples*100})}
+  rows.forEach(r=>{const p=r.eff/100;r.ci=1.96*Math.sqrt(Math.max(p*(1-p),1e-12)/samples)*100;r.within=Math.abs(r.obs-r.eff)<=r.ci*1.0001+1e-9});return{pool,sum,normalTotal,per,rows,samples,seed}}
+
+/* ---------------- Imagens: máscara real, silhueta e outline (port do gerador Python) ---------------- */
+async function loadImg(url){const b=await (await fetch(url)).blob();const bm=await createImageBitmap(b,{colorSpaceConversion:'none'});bm.naturalWidth=bm.width;bm.naturalHeight=bm.height;return bm}
+function maskFrom(im,trimFrame){const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);let W=c.width,H=c.height,ox=0,oy=0;
+  if(trimFrame&&W>8&&H>8){ox=2;oy=2;W-=4;H-=4}const id=x.getImageData(ox,oy,W,H),px=id.data,A=new Uint8Array(W*H);
+  const cor=[px[3],px[(W-1)*4+3],px[(H-1)*W*4+3],px[((H-1)*W+W-1)*4+3]];
+  if(cor.filter(a=>a<40).length>=3){for(let i=0;i<W*H;i++)A[i]=px[i*4+3]>40?255:0}
+  else{const bg=[px[0],px[1],px[2]],tol=14,isBg=i=>px[i*4+3]<40||(Math.abs(px[i*4]-bg[0])<=tol&&Math.abs(px[i*4+1]-bg[1])<=tol&&Math.abs(px[i*4+2]-bg[2])<=tol);
+    const vis=new Uint8Array(W*H),q=[];const push=i=>{if(!vis[i]&&isBg(i)){vis[i]=1;q.push(i)}};for(let x2=0;x2<W;x2++){push(x2);push((H-1)*W+x2)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
+    while(q.length){const i=q.pop(),cx=i%W,cy=(i/W)|0;if(cx+1<W)push(i+1);if(cx>0)push(i-1);if(cy+1<H)push(i+W);if(cy>0)push(i-W)}/* bolsões de fundo fechados (vão entre patas/braços/caudas) >= 40 px também são fundo (igual ao gerador do jogo) */const seen=new Uint8Array(W*H);for(let i0=0;i0<W*H;i0++){if(!vis[i0]&&!seen[i0]&&isBg(i0)){const comp=[i0];seen[i0]=1;for(let k=0;k<comp.length;k++){const i=comp[k],x=i%W,y=(i/W)|0;for(const j of[x+1<W?i+1:-1,x>0?i-1:-1,y+1<H?i+W:-1,y>0?i-W:-1]){if(j>=0&&!seen[j]&&!vis[j]&&isBg(j)){seen[j]=1;comp.push(j)}}}if(comp.length>=40)for(const i of comp)vis[i]=1}}for(let i=0;i<W*H;i++)A[i]=vis[i]?0:255}
+  let x0=W,y0=H,x1=-1,y1=-1;for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++)if(A[y*W+xx]){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)throw new Error('Máscara vazia: a imagem não tem pixels visíveis.');return{W,H,px,A,bbox:[x0,y0,x1+1,y1+1],opaqueBg:!(cor.filter(a=>a<40).length>=3)}}
+function dilate(A,W,H,r){if(r<=0)return A;const T=new Uint8Array(W*H),O=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=0;for(let k=-r;k<=r&&!m;k++){const xx=x+k;if(xx>=0&&xx<W&&A[y*W+xx])m=255}T[y*W+x]=m}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=0;for(let k=-r;k<=r&&!m;k++){const yy=y+k;if(yy>=0&&yy<H&&T[yy*W+x])m=255}O[y*W+x]=m}return O}
+const hexRGBA=h=>{h=String(h||'#000000').replace('#','');return[parseInt(h.slice(0,2),16)||0,parseInt(h.slice(2,4),16)||0,parseInt(h.slice(4,6),16)||0,h.length>=8?parseInt(h.slice(6,8),16):255]};
+function renderVariant(M,mode,ap){const pad=Math.max(int(ap.padding),int(ap.outline_width)),[bx0,by0,bx1,by1]=M.bbox;const x0=Math.max(0,bx0-pad),y0=Math.max(0,by0-pad),x1=Math.min(M.W,bx1+pad),y1=Math.min(M.H,by1+pad),w=x1-x0,h=y1-y0;
+  const A=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)A[y*w+x]=M.A[(y+y0)*M.W+x+x0];
+  const ring=new Uint8Array(w*h);const wantRing=mode==='silhouette_outline'||mode==='original_outline'||mode==='outline_only';
+  if(wantRing){const g=dilate(A,w,h,Math.max(0,int(ap.outline_width)));for(let i=0;i<w*h;i++)ring[i]=Math.max(0,g[i]-A[i])}
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),id=cx.createImageData(w,h),o=id.data,body=hexRGBA(ap.body_color),rim=hexRGBA(ap.outline_color),tint=hexRGBA(ap.tint);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,p=i*4,sp=((y+y0)*M.W+x+x0)*4;
+    if(mode==='original'||mode==='original_outline'){if(A[i]){o[p]=M.px[sp]*tint[0]/255;o[p+1]=M.px[sp+1]*tint[1]/255;o[p+2]=M.px[sp+2]*tint[2]/255;o[p+3]=255}}
+    else if(mode==='silhouette'||mode==='silhouette_outline'){if(A[i]){o[p]=body[0];o[p+1]=body[1];o[p+2]=body[2];o[p+3]=body[3]}}
+    if(ring[i]){o[p]=rim[0];o[p+1]=rim[1];o[p+2]=rim[2];o[p+3]=rim[3]}}
+  cx.putImageData(id,0,0);return cv}
+const canvasBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+
+
+/* ====================================================================
+   ESTADO, AÇÕES, PAINEL ESQUERDO
+   ==================================================================== */
+const LS=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const S={sheet:null,orig:null,ro:false,loadedId:'',hist:[],redo:[],dirty:false,open:{},q:'',locks:{},sel:{skill:null},cat:{q:'',origin:'',fn:'',dmg:'',cost:'',flag:'',compat:false,sel:new Set()},
+  drafts:LS('exodus_forge_drafts',{}),fav:LS('exodus_forge_fav',[]),aiProfiles:LS('exodus_forge_ai_profiles',{}),apPresets:LS('exodus_forge_ap_presets',{}),
+  img:null,pending:{},scn:null,budget:null,profile:'balanced',wcustom:false,weights:[1,1,1,1,1,1,1],scale:1.25,lootQ:'',lootType:'item',
+  pv:{tab:'combat',stage:'assets/generated/dungeon/backdrop.png',stageImg:null,companion:'',showOrig:false,caps:[]},dmg:{},spawn:{stratum:1,seed:12345,samples:20000},cmp:{b:''},ctx:null,rep:null};
+const getPath=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
+function setPath(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null)a[ks[i]]={};a=a[ks[i]]}a[ks[ks.length-1]]=v}
+const snap=()=>JSON.stringify(S.sheet);
+function commit(){const s=snap();if(S.hist[S.hist.length-1]!==s){S.hist.push(s);if(S.hist.length>150)S.hist.shift();S.redo=[]}S.dirty=true}
+function resetSheet(sheet,opts={}){S.sheet=normalize(sheet,sheet.id);S.ro=!!opts.ro;S.loadedId=opts.loadedId||'';S.orig=clone(S.sheet);S.hist=[snap()];S.redo=[];S.dirty=!!opts.dirty;S.locks={};S.sel.skill=null;S.scn=null;S.budget=null;S.pending={};S.img=null;S.rep=null;loadSheetImage()}
+const opt=(list,sel,labels)=>list.map(v=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(labels?(labels[v]??v):v)}</option>`).join('');
+const inp=(p,t='str',a='')=>`<input data-b="${p}" data-t="${t}" ${t==='int'||t==='num'?'type="number" step="'+(t==='num'?'any':'1')+'"':'type="text"'} value="${esc(getPath(S.sheet,p))}" ${a}>`;
+const chk=(p,l,a='')=>`<label><input type="checkbox" data-b="${p}" data-t="bool" ${getPath(S.sheet,p)?'checked':''} ${a}> ${l}</label>`;
+const sel=(p,list,labels,a='')=>`<select data-b="${p}" data-t="str" ${a}>${opt(list,getPath(S.sheet,p),labels)}</select>`;
+const fld=(l,x,c='')=>`<label class="f ${c}">${l}${x}</label>`;
+const sec=(k,t,body,d=false,right='')=>`<section class="bx" data-sec="${k}"><div class="hd">${t}<small>${right}</small></div><div>${body}</div></section>`;
+const spWord=(s)=>spBreakdown(s).total;
+const resUrl=p=>Src.url(resPath(p));
+
+/* ----- ações genéricas ----- */
+function applyCaps(path){const c=S.sheet.capabilities;
+  if(path==='capabilities.prays'&&c.prays){c.uses_en=false;c.es_bearer=false;S.sheet.stats.max_en=0}
+  if(path==='capabilities.uses_en'&&c.uses_en){c.prays=false;c.pp=0;if(int(S.sheet.stats.max_en)<1)S.sheet.stats.max_en=10}
+  if(path==='capabilities.es_bearer'&&c.es_bearer){c.prays=false;c.pp=0;c.uses_en=true;if(int(S.sheet.stats.max_en)<1)S.sheet.stats.max_en=10}
+  if(path==='race'&&S.sheet.race==='angel'){c.prays=false;c.pp=0;c.uses_en=true;if(int(S.sheet.stats.max_en)<1)S.sheet.stats.max_en=10}
+  if(!c.prays)c.pp=0;c.pp=clamp(int(c.pp),0,DB.K.maxPP)}
+document.addEventListener('change',e=>{const el=e.target;if(S.ro&&el.dataset.b)return;
+  if(el.dataset.b){const t=el.dataset.t;let v=el.type==='checkbox'?el.checked:el.value;if(t==='int')v=int(v);else if(t==='num')v=num(v);else if(t==='tags')v=v.split(',').map(x=>x.trim()).filter(Boolean);else if(t==='id')v=String(v).toLowerCase().replace(/[^a-z0-9_]/g,'_').slice(0,64);else if(t==='strata')v=v.split(',').map(x=>int(x)).filter(x=>x>0);else if(t==='maps')v=v.split(',').map(x=>x.trim()).filter(Boolean);
+    setPath(S.sheet,el.dataset.b,v);applyCaps(el.dataset.b);commit();renderAll()}
+  else if(el.dataset.lock){if(el.checked)S.locks[el.dataset.lock]=int(S.sheet.stats[el.dataset.lock]);else delete S.locks[el.dataset.lock];renderAll()}
+  else if(el.dataset.f){ACT_FIELD(el)}},true);
+document.addEventListener('input',e=>{const el=e.target;if(el.type==='range'&&el.dataset.b&&!S.ro){setPath(S.sheet,el.dataset.b,el.dataset.t==='num'?num(el.value):int(el.value));const v=el.parentElement.querySelector('.v');if(v)v.textContent=el.value;S.dirty=true;paintDirty();drawPreview()}
+  else if(el.dataset.q!==undefined){const pq=el.dataset.q.split('.');if(pq.length===1)S[pq[0]]=el.value;else S[pq[0]][pq[1]]=el.value;const f=el.dataset.qr;if(f)RENDER[f]()}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'&&d.dataset.sec)S.open[d.dataset.sec]=d.open},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const fn=ACT[b.dataset.a];if(fn){e.preventDefault();Promise.resolve(fn(b.dataset.arg,b,e)).catch(err=>{console.error(err);toast('Erro: '+err.message)})}});
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&!e.shiftKey&&e.key==='z'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();ACT.undo()}else if(e.ctrlKey&&(e.key==='y'||(e.shiftKey&&e.key==='Z'))&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();ACT.redo()}else if(e.ctrlKey&&e.key==='s'){e.preventDefault();ACT.draft()}else if(e.key==='Escape')closeModal()});
+window.addEventListener('beforeunload',e=>{if(S.dirty){e.preventDefault();e.returnValue=''}});
+
+/* ----- modal ----- */
+function openModal(title,html,wide){$('#modalBox').innerHTML=`<div class="mh"><h3>${title}</h3><button data-a="closeModal">CLOSE</button></div>${html}`;$('#modal').classList.add('on')}
+function closeModal(){$('#modal').classList.remove('on')}
+$('#modal').addEventListener('mousedown',e=>{if(e.target.id==='modal')closeModal()});
+
+/* ----- painel esquerdo ----- */
+function enemyList(){const q=S.q.toLowerCase(),out=[];
+  Object.values(S.drafts).forEach(d=>out.push({src:'draft',id:d.id||'(sem id)',name:d.name,key:'draft:'+(d.id||'')}));
+  DB.exported.forEach(e=>out.push({src:'file',id:e.sheet.id,name:e.sheet.name,key:'file:'+e.sheet.id}));
+  DB.natives.forEach(n=>out.push({src:'native',id:n.id,name:n.name,key:'native:'+n.id,retired:n._retired}));
+  return out.filter(x=>!q||(x.id+' '+x.name).toLowerCase().includes(q)).sort((a,b)=>(S.fav.includes(b.key)-S.fav.includes(a.key))||(a.src>b.src?1:a.src<b.src?-1:0))}
+function panelList(){const L=enemyList(),tags={draft:'DRAFT',file:'JSON',native:'NATIVE'};
+  return sec('list','Enemies',`<div class="flexc"><input data-q="q" data-qr="L" id="qList" value="${esc(S.q)}" placeholder="buscar…" class="grow"><button data-a="newEnemy" class="pri">NEW</button><button data-a="dup">DUPLICATE</button></div>
+  <div class="list" style="margin-top:4px;max-height:200px">${L.map(x=>`<div class="item ${S.sheet.id===x.id&&((x.src==='native')===!!S.ro)?'sel':''}"><span style="cursor:pointer" data-a="fav" data-arg="${esc(x.key)}">${S.fav.includes(x.key)?'★':'☆'}</span><span class="nm" data-a="open" data-arg="${esc(x.key)}" style="cursor:pointer">${esc(x.name||x.id)} <small class="dim">${esc(x.id)}</small></span><span class="tag ${x.src==='file'?'ok':''}">${tags[x.src]}${x.retired?' · RETIRED':''}</span></div>`).join('')||'<div class="item dim">nada encontrado</div>'}</div>
+  <small class="dim">Nativos são somente leitura (use DUPLICATE). Fichas exportadas vêm de <span class="mono">data/enemies/</span>.</small>`,true)}
+function panelIdentity(){const s=S.sheet;return sec('id','Identity',`
+  <div class="row">${fld('Nome de exibição',inp('name'))}${fld('ID interno (estável)',inp('id','id'))}</div>
+  <div class="row">${fld('Classificação',sel('race',SCHEMA.RACES,SCHEMA.RACE_LABELS))}${fld('Classe',sel('class',SCHEMA.CLASSES,SCHEMA.CLASS_LABELS))}${fld('Papel de combate',inp('combat_role'))}</div>
+  <div class="row">${fld('Descrição',`<textarea data-b="description" data-t="str" rows="2">${esc(s.description)}</textarea>`)}</div>
+  <div class="row">${fld('Tags (vírgula)',`<input data-b="tags" data-t="tags" value="${esc(s.tags.join(', '))}">`)}</div>
+  <div class="row"><b class="dim">Disponibilidade</b>${chk('availability.campaign','Campanha canônica')}${chk('availability.survival','Survival')}</div>
+  <small class="dim">Marcar campanha = elegibilidade apenas; nenhum encontro, diálogo ou lore é criado (CANON_BOUNDARY).</small>`,true)}
+function panelAttr(){const s=S.sheet,sp=spBreakdown(s),keys=SCHEMA.STAT_KEYS;const tgt=S.budget??sp.total;
+  const near=DB.natives.map(n=>({n,sp:spBreakdown(n).total})).sort((a,b)=>Math.abs(a.sp-sp.total)-Math.abs(b.sp-sp.total)).slice(0,5);
+  const sc=distributionScale(s,S.scale);
+  return sec('attr','Attributes · SP',`<div class="stats">${keys.map(k=>`<label>${SCHEMA.STAT_LABELS[k]}<input type="number" data-b="stats.${k}" data-t="int" value="${int(s.stats[k])}" min="0"><span class="lk"><label><input type="checkbox" data-lock="${k}" ${k in S.locks?'checked':''}> lock</label></span></label>`).join('')}</div>
+  <div class="sp"><span>7 atributos <b>${sp.seven}</b></span><span>ES <b>${sp.es}</b>${sp.esBearer?` <small class="dim">(2×EN)</small>`:''}</span><span>PP→SP <b>${sp.ppSp}</b>${sp.prays?` <small class="dim">(${sp.pp}/${sp.maxPP} PP × ${DB.K.spPerPP})</small>`:''}</span><span>SP base total <b style="color:var(--ok)">${sp.total}</b></span><span>SP inicial de combate <b>${sp.total}</b></span>
+  <span>EN base <b>${sp.maxEn}</b>${sp.reserve?` + reserva angelical <b>${sp.reserve}</b> <small class="dim">(só batalha; não soma SP/ES)</small>`:''}</span></div>
+  <small class="dim">Alterações temporárias e SP atual existem só durante a simulação; reservas de recursos que não aumentam SP não entram na soma.</small>
+  <div class="row" style="margin-top:6px"><b class="dim">Distribuir:</b><label>SP alvo <input type="number" id="budgetIn" value="${tgt}" style="width:70px" data-f="budget"></label>
+   <label>Perfil <select data-f="profile">${opt(Object.keys(ATTR_PROFILES),S.profile)}</select></label><label><input type="checkbox" data-f="wcustom" ${S.wcustom?'checked':''}> pesos manuais</label>
+   <button data-a="distribute" class="pri">APPLY BUDGET</button><button data-a="restoreSheet">RESTORE SHEET</button></div>
+  ${S.wcustom?`<div class="stats">${keys.map((k,i)=>`<label>${SCHEMA.STAT_LABELS[k]}<input type="number" step="0.5" min="0" data-f="w${i}" value="${S.weights[i]}"></label>`).join('')}</div>`:''}
+  <small class="dim">Perfis de atributos são atalhos da ferramenta, independentes dos perfis de IA. ES/PP entram no orçamento (EN custa ${1+DB.K.esPerEn} SP com ES). Atributos travados não se movem.</small>
+  <div class="row"><label>Prévia de escala ×<input type="number" step="0.05" min="0.1" value="${S.scale}" data-f="scale" style="width:70px"></label><span class="dim">→ ${keys.map(k=>SCHEMA.STAT_LABELS[k]+' '+sc.stats[k]).join(' · ')} · SP <b>${sc.sp}</b> <small>(não altera a ficha)</small></span></div>
+  <div class="detail"><b>Comparação com inimigos existentes (SP mais próximo)</b><table class="tbl">${near.map(({n,sp:x})=>`<tr><td>${esc(n.name)}</td><td class="n">SP ${x}</td><td class="n">${x-sp.total>=0?'+':''}${x-sp.total}</td><td class="dim">HP ${n.stats.max_hp} · ATK ${n.stats.atk} · MAK ${n.stats.mak} · DEF ${n.stats.defense}</td></tr>`).join('')}</table></div>`,true)}
+function distributionScale(s,f){const o={};SCHEMA.STAT_KEYS.forEach(k=>o[k]=Math.max(minFor(k,s),Math.round(int(s.stats[k])*f)));const c=clone(s);c.stats=o;return{stats:o,sp:spBreakdown(c).total}}
+function panelAppearance(){const s=S.sheet,ap=s.appearance;const bat=DB.battlers.filter(n=>!S.q2||n.toLowerCase().includes(S.q2.toLowerCase()));
+  return sec('app','Appearance',`
+  <div id="apThumbs" class="flexc" style="margin-bottom:6px"></div><div class="row"><button data-a="pickImg">IMPORT FILE…</button><button data-a="gallery" class="go">PROJECT ASSET…</button></div>
+  <div class="drop" data-dz="img" style="text-align:center;padding:8px" ${S.ro?'':''}><small class="dim">${S.img?`Origem: <b>${esc(S.img.label)}</b> (${S.img.im.naturalWidth}×${S.img.im.naturalHeight}${S.img.M.opaqueBg?' · fundo opaco recortado':' · alfa real'})`:'solte um PNG/WebP/JPG aqui (arrastar e soltar)'}</small></div>
+  <div class="row">${fld('Modo (combate)',sel('appearance.mode',SCHEMA.MODES,SCHEMA.MODE_LABELS))}${fld('Modo (exploração)',sel('appearance.world_mode',SCHEMA.MODES,SCHEMA.MODE_LABELS))}</div>
+  <div class="row"><label>Corpo <input type="color" data-b="appearance.body_color" data-t="str" value="${esc(ap.body_color.slice(0,7))}"></label><label>Outline <input type="color" data-b="appearance.outline_color" data-t="str" value="${esc(ap.outline_color.slice(0,7))}"></label><label>Tintura <input type="color" data-b="appearance.tint" data-t="str" value="${esc(ap.tint.slice(0,7))}"></label>
+    <label>Espessura <input type="number" min="0" max="16" data-b="appearance.outline_width" data-t="int" value="${ap.outline_width}"></label><label>Padding <input type="number" min="0" max="64" data-b="appearance.padding" data-t="int" value="${ap.padding}"></label><label>${chk('appearance.flip_h','Espelhar')}</label></div>
+  <div class="pri-grid">${[['opacity','Opacidade',0,1,.05,'num'],['scale','Escala',.1,5,.05,'num'],['offset_x','Posição X',-200,200,1,'int'],['offset_y','Posição Y',-200,200,1,'int']].map(([k,l,a,b,st,t])=>`<span>${l}</span><input type="range" min="${a}" max="${b}" step="${st}" data-b="appearance.${k}" data-t="${t}" value="${ap[k]}"><span class="v">${ap[k]}</span>`).join('')}</div>
+  <div class="row"><button data-a="apDefault">EXODUS DEFAULT</button><button data-a="apGen" class="pri">GENERATE VISUALS</button><button data-a="apSavePreset">SAVE PRESET</button>
+   <select data-f="apPreset"><option value="">— presets de aparência —</option>${Object.keys(S.apPresets).map(n=>`<option>${esc(n)}</option>`).join('')}</select></div>
+  <small class="dim">Corpo/outline/tintura/padding são gravados no PNG gerado; opacidade/escala/posição/espelho ficam no JSON (o PNG não é alterado). A imagem original nunca é modificada. Brilho, ancoragem e recorte não destrutivo adicionais não têm consumidor no renderer.</small>
+  <div class="row"><span class="dim">combat:</span><span class="mono">${esc(ap.combat||'—')}</span></div><div class="row"><span class="dim">world:</span><span class="mono">${esc(ap.world||'—')}</span></div><div class="row"><span class="dim">source:</span><span class="mono">${esc(ap.source||'—')}</span></div>`,true)}
+const RENDER={};
+
+
+/* ====================================================================
+   PAINEL CENTRAL: capacidades, IA, regras, inspector, mecânicas
+   ==================================================================== */
+function panelCaps(){const s=S.sheet,c=s.capabilities,sp=spBreakdown(s);const why=[];
+  if(s.race==='angel')why.push('Anjo: usa o PrayerBook com EN (nunca PP), recebe ES automaticamente e reserva de EN só de batalha.');
+  if(s.race==='human')why.push('Humano pode ser usuário de EN (magia) ou de PP (preces) — nunca os dois.');
+  if(c.prays)why.push('Usuário de PP: EN zerado; ES indisponível (ES deriva do EN); cada PP armazenado soma +'+DB.K.spPerPP+' SP (teto '+DB.K.maxPP+').');
+  if(['mazik','animal'].includes(s.race)&&c.prays)why.push('Preces com PP são regra de humanos; '+s.race+' não tem precedente.');
+  return sec('caps','Capabilities',`<div class="row"><label><input type="radio" name="res" data-f="setEn" ${c.uses_en&&!c.prays?'checked':''}> Usuário de magia (EN)</label>
+   <label><input type="radio" name="res" ${c.prays?'checked':''} data-f="setPrays"> Usuário de preces (PP)</label><label><input type="radio" name="res" ${!c.uses_en&&!c.prays?'checked':''} data-f="setNoCast"> Sem conjuração</label></div>
+  <div class="row"><label>PP inicial <input type="number" min="0" max="${DB.K.maxPP}" data-b="capabilities.pp" data-t="int" value="${c.pp}" ${c.prays?'':'disabled'}></label>${chk('capabilities.es_bearer','Portador de ES'+(s.race==='angel'?' (automático p/ anjo)':''),s.race==='angel'?'disabled':'')}
+   ${chk('capabilities.zahav_eligible','Elegível ao ZAHAV')}${chk('capabilities.boss_class','boss_class')}</div>
+  ${why.map(w=>`<div class="msg info">${esc(w)}</div>`).join('')}
+  <div class="msg warn"><b>ZAHAV</b> — 1) elegibilidade ${c.zahav_eligible?'<b>sim</b>':'não'} · 2) skill com evolução ZAHAV no kit: ${S.sheet.skills.filter(e=>defOf(e.id)&&(defOf(e.id).zahav_to)).length} · 3) variante ZAHAV no kit: ${S.sheet.skills.filter(e=>defOf(e.id)&&defOf(e.id).zahav).length} · 4) ativação em batalha: <b>PENDENTE no motor</b> · 5) IA sabe ativar: <b>não</b>. A ficha não é apresentada como capaz de ativar ZAHAV.</div>`,true)}
+function panelAI(){const s=S.sheet,ai=s.ai,eff=effPriorities(ai),custom=ai.mode==='custom';
+  const prof=Object.keys(S.aiProfiles);
+  return sec('ai','AI · Behavior',`<div class="row"><label><input type="radio" name="aimode" value="preset" ${!custom?'checked':''} data-f="aiMode"> Preset AI</label><label><input type="radio" name="aimode" value="custom" ${custom?'checked':''} data-f="aiMode"> Custom AI</label>
+   ${!custom?`<label>Preset <select data-b="ai.preset" data-t="str">${opt(Object.keys(AI_PRESETS),ai.preset,Object.fromEntries(Object.keys(AI_PRESETS).map(k=>[k,k.toUpperCase()])))}</select></label>`:''}
+   <button data-a="presetToCustom">${custom?'COPY PRESET →':'COPY PRESET → CUSTOM'}</button><button data-a="clearAI">CLEAR PROFILE</button></div>
+  <div class="msg info">${custom?'Custom AI: perfil independente, sem arquétipo. Começa vazio (todas as prioridades 0) ou a partir de uma cópia.':'Preset AI usa os atalhos BRUTE/CASTER/SUPPORT/HUNTER/TRICKSTER (valores da ferramenta, não regras canônicas). Os arquétipos nunca são exigidos pela Custom AI.'}</div>
+  <div class="pri-grid">${SCHEMA.PRIO.map(k=>`<span title="${k}">${SCHEMA.PRIO_LABELS[k]}</span><input type="range" min="0" max="100" step="5" data-b="ai.priorities.${k}" data-t="int" value="${eff[k]}" ${custom?'':'disabled'}><span class="v">${eff[k]}</span>`).join('')}</div>
+  <small class="dim">Prioridade 0..100 → peso = prioridade × ${WPP} (0..5). Prioridade <b>não é</b> probabilidade: a probabilidade efetiva sai da normalização dos pesos entre as ações legais (veja o AI Inspector). Finisher / ES / sinergia / economia de ACT / defesa / preservar ES são multiplicadores contextuais.</small>
+  <div class="row">${fld('Estratégia de alvo padrão',sel('ai.target_strategy',SCHEMA.TARGETS,SCHEMA.TARGET_LABELS))}${fld('Status (se "has status")',sel('ai.target_status',SCHEMA.STATUS))}</div>
+  <div class="row"><b class="dim">Perfis reutilizáveis:</b><select data-f="aiProfile"><option value="">— perfis salvos —</option>${prof.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button data-a="aiProfApply">APPLY</button><button data-a="aiProfSave">SAVE AS…</button><button data-a="aiProfDel">DELETE</button></div>
+  <small class="dim">Aplicar um perfil copia o perfil completo para esta ficha (o JSON é autossuficiente); duplicar e alterar não muda o original. Reações dos inimigos seguem o minigame de ritmo (D-049): não há escolha de skill por reação, por isso não há controle falso aqui. Fuga: só em raças/encontros especiais.</small>`,true)}
+function panelSkillPref(){const id=S.sel.skill,s=S.sheet;if(!id||!s.skills.some(e=>e.id===id))return sec('pref','Skill preference',`<div class="dim">Selecione uma skill do kit (coluna direita) para configurar peso, alvo e habilitação individuais.</div>`,true);
+  const d=defOf(id),p=s.ai.skill_preferences[id],ai=s.ai,eff=effPriorities(ai);let base=0;for(const k of categoryKeys(id,d))base=Math.max(base,eff[k]);
+  return sec('pref','Skill preference · '+esc(d?d.name:id),`<div class="row"><span class="dim">Categorias:</span>${categoryKeys(id,d).map(k=>`<span class="tag">${k} ${eff[k]}</span>`).join('')}<span class="dim">base = ${base} → peso ${(base*WPP).toFixed(2)}</span></div>
+  <div class="row"><label><input type="checkbox" data-pref="${esc(id)}:enabled" ${(!p||p.enabled)?'checked':''}> Habilitada</label><label>Peso individual <input type="range" min="0" max="100" step="5" data-pref="${esc(id)}:weight" value="${p?int(p.weight):50}"> <span class="v">${p?int(p.weight):'—'}</span></label>
+   <label>Alvo <select data-pref="${esc(id)}:target"><option value="">(padrão)</option>${opt(SCHEMA.TARGETS,p?p.target:'',SCHEMA.TARGET_LABELS)}</select></label><button data-a="prefClear" data-arg="${esc(id)}">CLEAR</button></div>
+  <small class="dim">O peso individual só substitui o peso-base <b>para cima</b>; desabilitar remove a skill da escolha voluntária. Skill ilegal continua ilegal, qualquer que seja o peso.</small>`,true)}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.pref||S.ro)return;const[id,f]=el.dataset.pref.split(':');const prefs=S.sheet.ai.skill_preferences;prefs[id]=prefs[id]||{weight:50,target:'',enabled:true};
+  prefs[id][f]=f==='enabled'?el.checked:f==='weight'?int(el.value):el.value;commit();renderAll()},true);
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset.pref&&el.type==='range'){const v=el.parentElement.querySelector('.v');if(v)v.textContent=el.value}});
+/* ----- regras ----- */
+function ruleHtml(r,i){const eq=S.sheet.skills.map(e=>e.id),ru=validateRule(r,eq);
+  const condRow=(c,j)=>`<div class="row"><select data-rule="${i}.conditions.${j}.type">${opt(SCHEMA.COND,c.type,SCHEMA.COND_LABELS)}</select>${SCHEMA.NOVAL.includes(c.type)?'':`<input type="number" data-rule="${i}.conditions.${j}.value" value="${c.value}" step="any">`}
+    ${c.type==='target_has_status'?`<select data-rule="${i}.conditions.${j}.status">${opt(SCHEMA.STATUS,c.status)}</select>`:''}${c.type==='skill_cooldown_at_least'?`<select data-rule="${i}.conditions.${j}.skill"><option value=""></option>${opt(eq,c.skill)}</select>`:''}<button class="sm" data-a="ruleDelCond" data-arg="${i}.${j}">×</button></div>`;
+  const actRow=(a,j)=>`<div class="row"><select data-rule="${i}.actions.${j}.type">${opt(SCHEMA.ACTIONS,a.type,SCHEMA.ACTION_LABELS)}</select>
+    ${a.type==='add_category'?`<select data-rule="${i}.actions.${j}.category">${opt(SCHEMA.CATS,a.category)}</select>`:''}${['add_skill','avoid_skill'].includes(a.type)?`<select data-rule="${i}.actions.${j}.skill"><option value=""></option>${opt(eq,a.skill)}</select>`:''}
+    ${a.type==='set_target_strategy'?`<select data-rule="${i}.actions.${j}.target_strategy"><option value=""></option>${opt(SCHEMA.TARGETS,a.target_strategy,SCHEMA.TARGET_LABELS)}</select>`:''}${['add_category','add_skill','add_flat'].includes(a.type)?`<input type="number" data-rule="${i}.actions.${j}.value" value="${a.value}" step="5">`:''}<button class="sm" data-a="ruleDelAct" data-arg="${i}.${j}">×</button></div>`;
+  return `<div class="rule ${r.enabled?'':'off'}" data-dz="ruleitem" data-i="${i}"><div class="h"><span class="grip" draggable="true" data-dz="rule" data-i="${i}">⠿</span><label><input type="checkbox" data-rule="${i}.enabled" ${r.enabled?'checked':''}> ativa</label><input data-rule="${i}.id" value="${esc(r.id)}" style="width:90px"><b class="dim">IF</b>
+   <select data-rule="${i}.logic">${opt(['AND','OR'],r.logic)}</select><span class="grow"></span><button class="sm" data-a="ruleUp" data-arg="${i}">↑</button><button class="sm" data-a="ruleDown" data-arg="${i}">↓</button><button class="sm" data-a="ruleDel" data-arg="${i}">DELETE</button></div>
+   ${r.conditions.map(condRow.bind(null)).map((x,j)=>x).join('')||'<div class="dim">sem condição → vale sempre</div>'}<button class="sm" data-a="ruleAddCond" data-arg="${i}">+ condição</button>
+   <div class="h" style="margin-top:3px"><b class="dim">THEN</b></div>${r.actions.map(actRow).join('')}<button class="sm" data-a="ruleAddAct" data-arg="${i}">+ ação</button>
+   ${ru.errors.map(m=>`<div class="msg err">${esc(m)}</div>`).join('')}${ru.warnings.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}</div>`}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.rule||S.ro)return;const p=el.dataset.rule.split('.'),i=int(p[0]);let obj=S.sheet.ai.rules[i];for(let k=1;k<p.length-1;k++)obj=obj[p[k]];const f=p[p.length-1];
+  obj[f]=el.type==='checkbox'?el.checked:(el.type==='number'?num(el.value):el.value);if(f==='type'&&p[1]==='conditions'&&SCHEMA.NOVAL.includes(el.value))obj.value=0;commit();renderAll()},true);
+function panelRules(){const rules=S.sheet.ai.rules,w=ruleConflicts(S.sheet.ai,S.sheet.skills.map(e=>e.id),S.sheet.capabilities);
+  return sec('rules','Conditional rules',`<div class="row"><button data-a="ruleAdd" class="pri">+ ADD RULE</button><small class="dim">${rules.length} regra(s) · arraste ⠿ para reordenar</small></div>
+  <div data-dz="rules">${rules.map(ruleHtml).join('')||'<div class="dim">nenhuma regra</div>'}</div>
+  <div class="detail"><b>Política determinística (aplicada em ordem)</b><ul style="margin:3px 0 0 16px;padding:0"><li>Parte-se apenas das ações <b>legais</b>; regras nunca tornam ilegal algo legal.</li><li>Regras ativas são avaliadas na ordem da lista; adições de categoria/skill/planas <b>somam</b>.</li><li><span class="mono">avoid_skill</span> zera o peso (vence qualquer soma).</li><li>A <b>última</b> regra ativa com <span class="mono">set_target_strategy</span> vence; a preferência individual da skill tem precedência sobre a estratégia padrão.</li><li>Sem condição = sempre vale. Peso total 0 → fallback: ATTACK se legal; senão a primeira ação legal; senão REST.</li><li>Nada de scripts: só condições/operadores conhecidos.</li></ul></div>
+  ${w.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}`,true)}
+/* ----- AI Inspector ----- */
+function panelInspector(){const s=S.sheet;if(!S.scn)S.scn=defaultScenario(s);const sc=S.scn,r=inspectAI(s,sc),seed=S.inspSeed||1,pick=pickWeighted(r.rows,seed);
+  const n=(p,l,st=1)=>`<label>${l} <input type="number" step="${st}" data-scn="${p}" value="${getPath(sc,p)}" style="width:62px"></label>`,c=(p,l)=>`<label><input type="checkbox" data-scn="${p}" ${getPath(sc,p)?'checked':''}> ${l}</label>`;
+  return sec('insp','AI Inspector',`<div class="row"><b class="dim">Si mesmo</b>${n('self.hp','HP')}${n('self.en','EN')}${n('self.pp','PP')}${n('self.sp','SP')}${n('self.act','ACT')}${n('self.es','ES')}${c('self.silenced','Silenciado')}${c('self.esBroken','ES quebrado')}</div>
+  <div class="row"><b class="dim">Alvo</b>${n('target.hp','HP')}${n('target.maxHp','HPmáx')}${n('target.sp','SP')}${n('target.es','ES')}${n('target.venom','VENOM')}${c('target.vuln','Vulnerável')}${c('target.burning','Burning')}<select data-scn="target.status"><option value="">(sem status)</option>${opt(SCHEMA.STATUS,sc.target.status)}</select></div>
+  <div class="row"><b class="dim">Mundo</b>${n('world.round','Rodada')}${n('world.opponents','Oponentes')}${n('world.allies','Aliados')}${n('world.allyHpPct','HP% aliado mais ferido')}<label>Seed <input type="number" data-f="inspSeed" value="${seed}" style="width:70px"></label><button data-a="inspReset">RESET</button></div>
+  <table class="tbl"><tr><th>Ação</th><th>Legal</th><th class="n">Base</th><th class="n">Peso</th><th>Modificadores</th><th class="n">Prob.</th></tr>
+  ${r.rows.map(x=>`<tr style="${pick&&pick.id===x.id?'background:#2d1a21':''}"><td>${esc(x.name)}${x.id?` <small class="dim">${esc(x.id)}</small>`:''}</td><td>${x.legal?'<span class="tag ok">sim</span>':`<span class="tag err">não</span> <small>${esc(REJ[x.reason]||x.reason)}</small>`}</td><td class="n">${x.legal?x.base.toFixed(2):'—'}</td><td class="n">${x.legal?x.weight.toFixed(2):'0'}</td><td><small>${x.mods.map(esc).join(' · ')}</small></td><td class="n"><b>${x.legal?(x.p*100).toFixed(1)+'%':'0% (ilegal)'}</b></td></tr>`).join('')}</table>
+  <div class="pbar">${r.rows.filter(x=>x.p>0).map((x,i)=>`<span style="width:${(x.p*100).toFixed(2)}%;background:${PCOL[i%PCOL.length]}" title="${esc(x.name)} ${(x.p*100).toFixed(1)}%"></span>`).join('')}</div><div class="legend">${r.rows.filter(x=>x.p>0).map((x,i)=>`<span><i style="background:${PCOL[i%PCOL.length]}"></i>${esc(x.name)} ${(x.p*100).toFixed(1)}%</span>`).join('')}</div>${r.fallback?`<div class="msg warn">${esc(r.fallback)}</div>`:''}<div class="msg info">Regras ativas: ${r.rules.length?r.rules.map(esc).join(', '):'nenhuma'} · estratégia de alvo: <b>${esc(r.strategy||s.ai.target_strategy)}</b> · ação sorteada com a seed ${seed}: <b>${pick?esc(pick.name):'—'}</b></div>
+  <small class="dim">Esta é a avaliação da <b>própria ferramenta</b> (prioridade → peso → probabilidade sobre as ações legais; custos, ACT, EN/PP/SP, HP, cooldown e SILENCE respeitados). O jogo, neste checkout, não possui consumidor deste perfil — veja LIMITS.</small>`,false)}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.scn)return;setPath(S.scn,el.dataset.scn,el.type==='checkbox'?el.checked:(el.tagName==='SELECT'?el.value:num(el.value)));renderAll()},true);
+function panelMech(){const s=S.sheet;const state={implemented:['ok','implementada e ativa'],data_only:['warn','dado reconhecido; ativação pendente'],automatic:['ok','automática'],via_class:['ok','via classe'],partial:['warn','parcial'],not_enemy:['err','não aplicável a inimigo'],not_per_enemy:['err','não configurável por inimigo'],via_skill:['info','só via skill']};
+  return sec('mech','Mechanics & Traits',`<table class="tbl">${MECH.map(m=>{const[c,t]=state[m.state]||['',''];return`<tr><td><b>${m.name}</b><br><small class="dim">${esc(m.d)}</small></td><td><span class="tag ${c}">${t}</span></td></tr>`}).join('')}</table>
+  <small class="dim">O array <span class="mono">mechanics</span> do JSON está reservado: entrada sem consumidor real é bloqueada na exportação (nenhuma mecânica é configurável por inimigo neste checkout). Boss class, ES e ZAHAV são editados em Capabilities.</small>${s.mechanics.length?`<div class="msg err">A ficha tem ${s.mechanics.length} entrada(s) em mechanics — a exportação será bloqueada.</div>`:''}`)}
+
+
+/* ====================================================================
+   PAINEL DIREITO: catálogo, kit, loot, spawn, validação
+   ==================================================================== */
+let CAT=[];
+const costStr=(e,s)=>{const parts=[e.acts?(e.all_acts?'ALL':e.acts)+'A':''];const prays=s&&s.capabilities.prays;
+  if(e.prayer&&e.id!=='pray'){if(prays)parts.push(e.pp+'PP');else parts.push(prayerEnCost(e.id)+'EN')}else{if(e.en)parts.push(e.en+'EN');if(e.pp)parts.push(e.pp+'PP')}
+  if(e.hp)parts.push(e.hp+'HP');if(e.hp_pct)parts.push(Math.round(e.hp_pct*100)+'%HP');if(e.sp)parts.push(e.sp+'SP');return parts.filter(Boolean).join(' ')};
+function catFilter(){const f=S.cat,q=f.q.toLowerCase();return CAT.filter(e=>{
+  if(q&&!(e.id+' '+e.name+' '+e.hebrew+' '+e.info+' '+e.legacyOf.join(' ')).toLowerCase().includes(q))return false;if(f.origin&&e.origin!==f.origin)return false;if(f.fn&&e.fn!==f.fn)return false;
+  if(f.dmg&&!((f.dmg==='STAT'&&e.cat==='STAT')||e.dmg===f.dmg||(f.dmg==='none'&&!e.dmgs)))return false;
+  if(f.cost){const en=e.prayer&&e.id!=='pray'?prayerEnCost(e.id):e.en;if(f.cost==='0en'&&(en||e.pp||e.hp||e.hp_pct))return false;if(f.cost==='le5'&&en>5)return false;if(f.cost==='le10'&&en>10)return false;if(f.cost==='gt10'&&en<=10)return false;if(f.cost==='pp'&&!e.pp)return false;if(f.cost==='hp'&&!(e.hp||e.hp_pct))return false;if(f.cost==='sp'&&!e.sp)return false}
+  if(f.flag){const m={zahav:e.zahav||e.zahav_to,immediate:e.immediate,high_speed:e.high_speed,all_acts:e.all_acts,cooldown:e.cooldown>0,multi:e.impacts>1,aoe:/[23]T|ALL/.test(e.targets)}[f.flag];if(!m)return false}
+  if(f.compat){const c=compat(e.id,S.sheet);if(!c.ok||c.warnings.length)return false}return true})}
+function panelCatalog(){const f=S.cat,L=catFilter(),origins=[...new Set(CAT.map(e=>e.origin))].sort(),fns=[...new Set(CAT.map(e=>e.fn))].sort();const d=f.detail?CAT.find(e=>e.id===f.detail):null;
+  return sec('cat','Spell Catalog',`<div class="row"><input data-q="cat.q" data-qr="R" value="${esc(f.q)}" placeholder="nome, ID, hebraico, texto…" class="grow"><button data-a="catAddSel" ${f.sel.size?'':'disabled'}>ADD ${f.sel.size||''} SELECTED</button><button data-a="catClear">×</button></div>
+  <div class="row"><select data-f="catOrigin"><option value="">origem</option>${opt(origins,f.origin)}</select><select data-f="catFn"><option value="">função</option>${opt(fns,f.fn)}</select><select data-f="catDmg"><option value="">dano</option>${opt(['PHYS','MAGI','DMG','STAT','none'],f.dmg)}</select>
+   <select data-f="catCost"><option value="">custo</option>${opt(['0en','le5','le10','gt10','pp','hp','sp'],f.cost,{'0en':'sem custo',le5:'EN ≤5',le10:'EN ≤10',gt10:'EN >10',pp:'usa PP',hp:'usa HP',sp:'usa SP'})}</select>
+   <select data-f="catFlag"><option value="">especial</option>${opt(['zahav','immediate','high_speed','all_acts','cooldown','multi','aoe'],f.flag,{zahav:'ZAHAV',immediate:'IMMEDIATE',high_speed:'HIGH SPEED',all_acts:'ALL ACT',cooldown:'cooldown',multi:'multi-impacto',aoe:'múltiplos alvos'})}</select><label><input type="checkbox" data-f="catCompat" ${f.compat?'checked':''}> só compatíveis</label></div>
+  <div class="list" style="max-height:260px">${L.map(e=>{const c=compat(e.id,S.sheet),inKit=S.sheet.skills.some(k=>k.id===e.id);return`<div class="item ${f.detail===e.id?'sel':''}" draggable="true" data-dz="cat" data-id="${esc(e.id)}"><input type="checkbox" data-csel="${esc(e.id)}" ${f.sel.has(e.id)?'checked':''}><span class="nm" data-a="catDetail" data-arg="${esc(e.id)}" style="cursor:pointer;color:${fnColor(e)}">${esc(e.name)} <small class="dim">${esc(e.id)}</small></span>${e.zahav?'<span class="tag zahav">ZAHAV</span>':''}<span class="tag">${esc(e.origin)}</span><span class="tag">${esc(costStr(e,S.sheet))}</span>${!c.ok?'<span class="tag err" title="'+esc(c.errors.join(' '))+'">✗</span>':c.warnings.length?'<span class="tag warn" title="'+esc(c.warnings.join(' '))+'">!</span>':''}<button class="sm" data-a="catAdd" data-arg="${esc(e.id)}" ${inKit?'disabled':''}>${inKit?'✓':'+'}</button></div>`}).join('')||'<div class="item dim">nenhuma skill com esses filtros</div>'}</div>
+  <small class="dim">${L.length} de ${CAT.length} skills · lidas de SkillBook.DEFS + PrayerBook.SPELLS. Arraste para o kit ou use +.</small>${d?skillDetail(d):''}`,true)}
+function skillDetail(e){const s=S.sheet,c=compat(e.id,s),pay=e.prayer&&e.id!=='pray'?(s.capabilities.prays?e.pp+' PP':prayerEnCost(e.id)+' EN (paga em EN)'):[e.en?e.en+' EN':'',e.pp?e.pp+' PP':'',e.hp?e.hp+' HP':'',e.hp_pct?Math.round(e.hp_pct*100)+'% do HP máx.':'',e.sp?e.sp+' SP':''].filter(Boolean).join(' + ')||'—';
+  const ev=asDict(e.fx);return`<div class="detail"><b>${esc(e.name)}</b> ${e.hebrew?`<span style="font-family:serif">${esc(e.hebrew)}</span>`:''} <small class="dim">${esc(e.id)}</small>${e.legacyOf.length?` <small class="dim">(ex-ID: ${esc(e.legacyOf.join(', '))})</small>`:''}
+  <dl><dt>Origem / função</dt><dd>${esc(e.origin)} / ${esc(e.fn)}</dd><dt>Categoria / tipo de dano</dt><dd>${esc(e.cat||'—')} / ${esc(e.dmg||'—')}${e.dmgs?'':' (sem dano)'}</dd><dt>Custo para esta ficha</dt><dd>${e.all_acts?'ALL ACT':e.acts+' ACT'} · ${esc(pay)}</dd><dt>Poder</dt><dd>${e.power||'—'}${e.d.flat_power?' (fixo)':''}</dd>
+  <dt>Alvos / impactos</dt><dd>${esc(e.targets||'—')} / ${e.impacts}${e.marks.length?' (marcas '+e.marks.join(', ')+')':''}</dd><dt>Efeitos</dt><dd>${e.burn?'BURN '+e.burn+'% · ':''}${e.status?esc(e.status)+' · ':''}${Object.keys(ev).length?'<span class="mono">'+esc(JSON.stringify(ev))+'</span>':'—'}</dd>
+  <dt>Cooldown</dt><dd>${e.cooldown?e.cooldown+' rounds':'—'}</dd><dt>Flags</dt><dd>${[e.immediate&&'IMMEDIATE',e.high_speed&&'HIGH SPEED',e.zahav&&'ZAHAV'+(e.zahav_of?' de '+e.zahav_of:''),e.zahav_to&&'evolui (ZAHAV) → '+e.zahav_to,e.silence&&'bloqueada por SEGER (silence)',e.reactable&&'reagível'].filter(Boolean).join(' · ')||'—'}</dd></dl>
+  <div class="dim">${esc(e.info)}</div>${c.errors.map(m=>`<div class="msg err">${esc(m)}</div>`).join('')}${c.warnings.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}</div>`}
+function panelKit(){const s=S.sheet,eng=s.skills;const off=eng.filter(k=>defOf(k.id)&&dealsDamage(k.id)).length;
+  return sec('kit','Equipped Skills',`<div class="drop" data-dz="kit" style="min-height:60px">${eng.map((k,i)=>{const e=CAT.find(x=>x.id===k.id),c=compat(k.id,s),mig=migrateId(k.id);return`<div class="item ${S.sel.skill===k.id?'sel':''}" draggable="true" data-dz="kititem" data-i="${i}"><span class="grip">⠿</span><span class="nm" data-a="selSkill" data-arg="${esc(k.id)}" style="cursor:pointer;color:${e?fnColor(e):'inherit'}">${e?esc(e.name):esc(k.id)} <small class="dim">${esc(k.id)}</small></span>${!e?`<span class="tag err">${mig&&mig!==k.id?'migrar → '+esc(mig):'inexistente'}</span>`:`<span class="tag">${esc(costStr(e,s))}</span>`}${e&&e.zahav?'<span class="tag zahav">ZAHAV</span>':''}${s.ai.skill_preferences[k.id]?'<span class="tag ok">pref</span>':''}${!c.ok?'<span class="tag err" title="'+esc(c.errors.join(' '))+'">✗</span>':c.warnings.length?'<span class="tag warn" title="'+esc(c.warnings.join(' '))+'">!</span>':''}<button class="sm" data-a="kitUp" data-arg="${i}">↑</button><button class="sm" data-a="kitDown" data-arg="${i}">↓</button><button class="sm" data-a="kitRm" data-arg="${i}">×</button></div>`}).join('')||'<div class="dim" style="padding:10px;text-align:center">solte magias aqui (ou use + no catálogo)</div>'}</div>
+  <small class="dim">${eng.length} skill(s) · ${off} ofensiva(s). A ordem do kit é preservada no JSON. Sem limite universal de skills (só os limites reais do motor). Clique no nome para configurar a preferência individual.</small>
+  ${eng.length&&!off?'<div class="msg info">Kit sem opções ofensivas (aviso de design, não bloqueia): só ATTACK causa dano.</div>':''}`,true)}
+/* ----- loot ----- */
+function lootCatalog(){const q=S.lootQ.toLowerCase();let L=[];
+  if(S.lootType==='item'){const meta=new Map(DB.items.map(i=>[i.id,i]));const ids=[...new Set([...DB.items.map(i=>i.id),...DB.itemKeys])];L=ids.map(id=>{const m=meta.get(id);return{id,name:m?m.name:id.replace(/_/g,' ').toUpperCase(),info:m?(m.info||''):'Item reconhecido pelo Survival; sem metadados de loja.'}})}
+  else L=DB.relics.map(r=>({id:r.id,name:r.name,info:r.info||''}));return L.filter(x=>!q||(x.id+' '+x.name).toLowerCase().includes(q))}
+function panelLoot(){const s=S.sheet,L=s.loot,cat=lootCatalog();
+  return sec('loot','Loot',`<div class="row"><label>Macca fixo <input type="number" min="0" data-b="loot.macca" data-t="int" value="${L.macca}"></label><small class="dim">sempre concedido</small></div>
+  <div class="drop" data-dz="loot">${L.entries.map((e,i)=>`<div class="item"><span class="tag">${esc(e.type)}</span><span class="nm">${esc(e.id)}</span><label>%<input type="number" min="0" max="100" step="0.01" data-loot="${i}.chance" value="${e.chance}" style="width:62px"></label><label>qtd<input type="number" min="1" data-loot="${i}.quantity" value="${e.quantity}" style="width:50px"></label><label><input type="checkbox" data-loot="${i}.guaranteed" ${e.guaranteed?'checked':''}> garantido</label><button class="sm" data-a="lootRm" data-arg="${i}">×</button></div>`).join('')||'<div class="dim" style="padding:8px;text-align:center">arraste recompensas do catálogo abaixo</div>'}</div>
+  <div class="msg info">Semântica: cada entrada rola <b>de forma independente</b>; “garantido” = 100%. Não há sorteio exclusivo nem renormalização. Chance 0 nunca cai; 100 sempre cai.</div>
+  <div class="row"><select data-f="lootType"><option value="item" ${S.lootType==='item'?'selected':''}>Itens</option><option value="relic" ${S.lootType==='relic'?'selected':''}>Relíquias</option></select><input data-q="lootQ" data-qr="R" value="${esc(S.lootQ)}" placeholder="filtrar" class="grow"></div>
+  <div class="list" style="max-height:150px">${cat.map(x=>`<div class="item" draggable="true" data-dz="lootcat" data-id="${esc(x.id)}"><span class="nm" title="${esc(x.info)}">${esc(x.name)} <small class="dim">${esc(x.id)}</small></span><button class="sm" data-a="lootAdd" data-arg="${esc(x.id)}">ADD DROP</button></div>`).join('')}</div>
+  <small class="dim">IDs vêm de SurvivalData.SHOP_ITEMS, SurvivalState.ITEM_KEYS e SurvivalRelics.RELICS. Loot por inimigo aplica-se ao Survival.</small>`)}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.loot||S.ro)return;const[i,f]=el.dataset.loot.split('.');const en=S.sheet.loot.entries[int(i)];en[f]=el.type==='checkbox'?el.checked:num(el.value);if(f==='guaranteed'&&en.guaranteed)en.chance=100;commit();renderAll()},true);
+/* ----- spawn ----- */
+function panelSpawn(){const s=S.sheet,sv=s.spawn.survival,cp=s.spawn.campaign;const others=DB.exported.map(x=>x.sheet).filter(x=>x.id!==s.id);
+  const rows=[...Array(DB.K.strataCount).keys()].map(i=>i+1).filter(st=>sv.strata.includes(st)).map(st=>{const pool=spawnPool(st),ent=spawnConfigured(st,s,others),sum=ent.reduce((a,e)=>a+e.chance,0),per=(100-sum)/pool.length;
+    return`<tr><td>Estrato ${st}</td><td class="n">${pool.length}</td><td class="n">${sv.enabled?sv.chance.toFixed(2)+'%':'—'}</td><td class="n">${sum.toFixed(2)}%</td><td class="n">${per.toFixed(3)}%</td><td class="n">${sv.enabled&&sv.chance>0?((1-Math.pow(1-sv.chance/100,2))*100).toFixed(2)+'%':'0%'}</td></tr>`}).join('');
+  return sec('spawn','Spawn',`<div class="row"><b class="dim">Survival</b>${chk('spawn.survival.enabled','habilitar')}<label>chance % <input type="number" min="0" max="100" step="0.01" data-b="spawn.survival.chance" data-t="num" value="${sv.chance}" style="width:72px"></label>${chk('spawn.survival.fixed','fixo (1ª célula livre)')}</div>
+  <div class="row"><span class="dim">Estratos:</span>${[...Array(DB.K.strataCount).keys()].map(i=>i+1).map(st=>`<label><input type="checkbox" data-strata="${st}" ${sv.strata.includes(st)?'checked':''}> ${st}</label>`).join('')}</div>
+  ${rows?`<table class="tbl"><tr><th></th><th class="n">pool</th><th class="n">sua chance</th><th class="n">Σ custom</th><th class="n">cada espécie normal</th><th class="n">≥1 em 1 lote (2)</th></tr>${rows}</table>`:''}
+  <div class="msg info"><b>Semântica:</b> a chance é <b>absoluta por seleção de espécie</b> (roll 0..100: se cair dentro da soma das chances custom do estrato, sai a ficha; senão o pool normal, uniforme, como antes). O resto (100 − Σ) divide-se igualmente entre as espécies do pool; a vaga “@animal” conta como <b>uma</b> espécie (depois 1/${DB.K.animals.length} Animais). Nada é renormalizado em silêncio; intervalo, lote, lua, santuário e guardiões não mudam.</div>
+  <div class="row"><b class="dim">Campanha</b>${chk('spawn.campaign.enabled','habilitar')}<label>chance % <input type="number" min="0" max="100" step="0.01" data-b="spawn.campaign.chance" data-t="num" value="${cp.chance}" style="width:72px"></label>${chk('spawn.campaign.fixed','fixo')}<label>mapas/regiões <input data-b="spawn.campaign.maps" data-t="maps" value="${esc(cp.maps.join(', '))}" style="width:150px"></label></div>
+  <small class="dim">Campanha: o checkout não tem sistema de encontros/spawn configurável; os dados são armazenados, sem inserção em encontros, diálogos ou lore.</small>
+  <div class="row"><button data-a="spawnAnalyzer" class="pri">SPAWN ANALYZER</button></div>`)}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.strata||S.ro)return;const sv=S.sheet.spawn.survival,n=int(el.dataset.strata);sv.strata=el.checked?[...new Set([...sv.strata,n])].sort((a,b)=>a-b):sv.strata.filter(x=>x!==n);commit();renderAll()},true);
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.csel)return;el.checked?S.cat.sel.add(el.dataset.csel):S.cat.sel.delete(el.dataset.csel);RENDER.R()},true);
+function panelValidation(){const r=S.rep;const E=r.errors,W=r.warnings;return sec('val','Validation',`<div class="row"><span class="chip ${E.length?'err':'ok'}">${E.length} erro(s) bloqueador(es)</span><span class="chip ${W.length?'warn':'ok'}">${W.length} aviso(s) de design/motor</span></div>
+  ${E.map(m=>`<div class="msg err">${esc(m)}</div>`).join('')}${W.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}${!E.length&&!W.length?'<div class="msg ok">Ficha válida.</div>':''}
+  <small class="dim">Erros bloqueiam a exportação; avisos nunca bloqueiam (um inimigo “fraco/forte” segundo heurística não é inválido). A checagem de arquivos de imagem acontece no EXPORT.</small>`,true)}
+
+/* ====================================================================
+   PREVIEW (canvas 2D com imagens reais do projeto)
+   ==================================================================== */
+const IMGC=new Map();async function imgByPath(path){if(IMGC.has(path))return IMGC.get(path);const p=loadImg(await Src.url(path)).catch(()=>null);IMGC.set(path,p);return p}
+const COMPc=new Map();async function compCanvas(path){if(COMPc.has(path))return COMPc.get(path);const im=await imgByPath(path);let c=null;try{if(im)c=renderVariant(maskFrom(im,/assets\/graphics\/battlers\//.test(path)),'original',{padding:0,outline_width:0,tint:'#ffffff',body_color:'#000000',outline_color:'#000000'})}catch(e){}COMPc.set(path,c);return c}
+let VARc={};async function variants(){if(!S.img)return null;const ap=S.sheet.appearance,key=[S.img.label,ap.mode,ap.world_mode,ap.body_color,ap.outline_color,ap.outline_width,ap.padding,ap.tint].join('|');if(VARc.key===key)return VARc.v;
+  const v={combat:renderVariant(S.img.M,ap.mode,ap),world:renderVariant(S.img.M,ap.world_mode,ap),orig:renderVariant(S.img.M,'original',Object.assign({},ap,{tint:'#ffffff'}))};VARc={key,v};return v}
+function panelPV(){return`<div><div class="flexc"><button data-a="pvTab" data-arg="combat" class="${S.pv.tab==='combat'?'pri':''}">COMBAT</button><button data-a="pvTab" data-arg="world" class="${S.pv.tab==='world'?'pri':''}">EXPLORATION</button></div>
+  <div class="row"><label>Fundo <select data-f="pvStage"><option value="dark">escuro liso</option>${DB.stageImgs.map(p=>`<option value="${esc(p)}" ${S.pv.stage===p?'selected':''}>${esc(p.split('/').slice(-2).join('/'))}</option>`).join('')}<option value="file">carregar arquivo…</option></select></label></div>
+  <div class="row"><label>Comparar com <select data-f="pvComp"><option value="">— battler existente —</option>${DB.natives.map(n=>`<option value="${esc(n.id)}" ${S.pv.companion===n.id?'selected':''}>${esc(n.name)}</option>`).join('')}</select></label></div>
+  <div class="row"><label><input type="checkbox" data-f="pvOrig" ${S.pv.showOrig?'checked':''}> mostrar original ao lado</label></div>
+  <div class="row"><button data-a="pvCapture" class="pri">CAPTURE PREVIEW</button><button data-a="pvCompare" ${S.pv.caps.length>=2?'':'disabled'}>COMPARE CAPTURES</button></div>
+  <small class="dim" style="display:block;max-width:250px">Aproximação 2D do renderer, não o 3D do Godot. A captura é do canvas desta página (não do motor). Arenas 3D reais (Necrópole/Santuário) só no Godot.</small><div id="pvInfo" class="mono dim" style="margin-top:4px"></div></div><div><canvas id="pvCanvas" width="704" height="396"></canvas></div>`}
+async function drawPreview(){const cv=$('#pvCanvas');if(!cv||!DB.ok)return;cv.width=cv.clientWidth||1280;cv.height=cv.clientHeight||268;const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.imageSmoothingEnabled=false;c.clearRect(0,0,W,H);const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#14090d');g.addColorStop(1,'#050304');c.fillStyle=g;c.fillRect(0,0,W,H);
+  let back=null;if(S.pv.stage&&S.pv.stage!=='dark'&&S.pv.stage!=='file')back=await imgByPath(S.pv.stage);else if(S.pv.stageImg)back=S.pv.stageImg;
+  const tab=S.pv.tab,ap=S.sheet.appearance,v=await variants();const info=[];
+  if(back){if(tab==='world'&&/floor|wall/.test(S.pv.stage||'')){const pat=c.createPattern(back,'repeat');c.fillStyle=pat;c.fillRect(0,0,W,H)}else{const r=Math.max(W/back.width,H/back.height);c.drawImage(back,(W-back.width*r)/2,(H-back.height*r)/2,back.width*r,back.height*r)}}
+  const put=(img,x,y,sc,flip,alpha)=>{c.save();c.globalAlpha=alpha;c.translate(x,y);if(flip)c.scale(-1,1);c.drawImage(img,-img.width*sc/2,-img.height*sc,img.width*sc,img.height*sc);c.restore()};
+  if(!v){c.fillStyle='#9c8a91';c.font='14px sans-serif';c.fillText('Importe ou escolha uma imagem para ver o preview.',20,30);$('#pvInfo').textContent='';return}
+  const img=tab==='combat'?v.combat:v.world,ox=ap.offset_x,oy=ap.offset_y,sc=ap.scale,K=(H*(tab==='combat'?0.66:0.46))/Math.max(1,img.height);
+  if(tab==='combat'){const base=H*0.78;if(S.pv.companion){const n=DB.natives.find(x=>x.id===S.pv.companion);if(n){const im=await compCanvas(resPath(n.appearance.source));if(im)put(im,W*0.28,base,K,false,1);info.push('companheiro: '+n.name+' '+(im?im.width+'×'+im.height:''))}}
+    if(S.pv.showOrig)put(v.orig,W*0.12,base,K,false,1);put(img,W*0.66+ox,base+oy,sc*K,ap.flip_h,ap.opacity);c.font='bold 19px Tahoma,Verdana,sans-serif';c.textAlign='center';c.fillStyle='#000';c.fillText('FOE A',W*0.66+ox+1,base+oy+25);c.fillStyle='#fff';c.fillText('FOE A',W*0.66+ox,base+oy+24);c.textAlign='left';info.push('sprite '+img.width+'×'+img.height+' px · escala da ficha ×'+sc+' · zoom do preview ×'+K.toFixed(2))}
+  else{const base=H*0.82;const xs=[[0.2,1],[0.5,0.7],[0.8,0.5]];let lum=null;
+    for(const[fx,d]of xs){const w=img.width*sc*d*K,h=img.height*sc*d*K,x=W*fx+ox*d,y=base+oy*d;try{const id=c.getImageData(Math.max(0,x-w/2),Math.max(0,y-h),Math.max(1,Math.min(w,W)),Math.max(1,Math.min(h,H)),).data;let t=0,n=0;for(let i=0;i<id.length;i+=16){t+=0.2126*id[i]+0.7152*id[i+1]+0.0722*id[i+2];n++}lum=n?t/n/255:0}catch(e){}put(img,x,y,sc*d*K,ap.flip_h,ap.opacity);c.fillStyle='#e9dfe2';c.font='11px sans-serif';c.fillText('dist ×'+d,x-20,base+16)}
+    if(S.pv.showOrig)put(v.orig,W*0.92,base,0.6*K,false,1);
+    const L=h=>{const[r,g2,b]=hexRGBA(h).map(x=>x/255).map(x=>x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4));return 0.2126*r+0.7152*g2+0.0722*b};
+    const fg=L(S.sheet.appearance.mode==='original'?'#ffffff':S.sheet.appearance.world_mode==='silhouette'?S.sheet.appearance.body_color:S.sheet.appearance.outline_color),bg=lum==null?0:Math.pow(lum,2.2),cr=(Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);info.push('contraste contorno/fundo ≈ '+cr.toFixed(2)+':1 ('+(cr>=3?'legível':'baixo')+')')}
+  $('#pvInfo').textContent=info.join(' · ')}
+RENDER.PV=()=>{if(!$('#pvCanvas')||$('#pv').dataset.k!==S.pv.tab){$('#pv').innerHTML=panelPV();$('#pv').dataset.k=S.pv.tab}drawPreview()};
+
+
+/* ====================================================================
+   AÇÕES
+   ==================================================================== */
+const confirmDiscard=()=>!S.dirty||confirm('Há alterações não salvas. Descartar?');
+function uniqueId(base){const used=new Set([...DB.natives.map(n=>n.id),...DB.exported.map(e=>e.sheet.id),...Object.keys(S.drafts)]);let id=base,i=2;while(used.has(id)){id=base+'_'+i++}return id}
+function setFromKey(key){const[src,id]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)];
+  if(src==='draft')return{sheet:S.drafts[id],opt:{dirty:true}};if(src==='file'){const e=DB.exported.find(x=>x.sheet.id===id);return{sheet:e.sheet,opt:{loadedId:id}}}if(src==='native')return{sheet:DB.natives.find(n=>n.id===id),opt:{ro:true}};return null}
+const ACT={
+  closeModal,
+  newEnemy(){if(!confirmDiscard())return;const id=uniqueId('new_enemy');resetSheet(emptySheet(id,'NEW ENEMY'),{dirty:false});renderAll()},
+  open(key){if(!confirmDiscard())return;const r=setFromKey(key);if(!r)return;resetSheet(r.sheet,r.opt);renderAll()},
+  fav(key){S.fav=S.fav.includes(key)?S.fav.filter(x=>x!==key):[...S.fav,key];LSset('exodus_forge_fav',S.fav);renderAll()},
+  dup(){const c=clone(S.sheet);c.id=uniqueId((c.id||'enemy').replace(/_copy(_\d+)?$/,'')+'_copy');c.name=(c.name||'')+' COPY';delete c._native;resetSheet(c,{dirty:true});renderAll();toast('Cópia criada: '+c.id)},
+  undo(){if(S.hist.length<2)return;S.redo.push(S.hist.pop());S.sheet=JSON.parse(S.hist[S.hist.length-1]);S.dirty=true;loadSheetImage();renderAll()},
+  redo(){if(!S.redo.length)return;const s=S.redo.pop();S.hist.push(s);S.sheet=JSON.parse(s);S.dirty=true;loadSheetImage();renderAll()},
+  draft(){const k=S.sheet.id||'untitled';S.drafts[k]=toExport(S.sheet);LSset('exodus_forge_drafts',S.drafts);S.dirty=false;renderAll();toast('Rascunho salvo ('+k+'). Imagens importadas não entram no rascunho.')},
+  importJson(){$('#fileJson').click()},
+  async validate(){await refreshReport(true);openReview(true)},
+  async exportJson(){await doExport()},
+  review(){openReview(false)},compare:openCompare,damage:openDamage,spawnAnalyzer:openSpawn,health:openHealth,limits:openLimits,
+  distribute(){const sp=spBreakdown(S.sheet),w=S.wcustom?S.weights:ATTR_PROFILES[S.profile];const lk={};Object.keys(S.locks).forEach(k=>lk[k]=int(S.sheet.stats[k]));const r=distribute(S.budget??sp.total,w,lk,S.sheet);
+    if(!r.ok){toast(r.error||'Orçamento inviável');return}S.sheet.stats=Object.assign({},S.sheet.stats,r.stats);commit();renderAll();toast('SP final '+spBreakdown(S.sheet).total+' (restante '+r.remaining+')')},
+  restoreSheet(){S.sheet.stats=Object.assign({},S.sheet.stats,clone(S.orig.stats));S.budget=null;commit();renderAll()},
+  catDetail(id){S.cat.detail=id;RENDER.R()},catClear(){S.cat.sel.clear();Object.assign(S.cat,{q:'',origin:'',fn:'',dmg:'',cost:'',flag:'',compat:false});RENDER.R()},
+  catAdd(id){addSkills([id])},catAddSel(){addSkills([...S.cat.sel]);S.cat.sel.clear();RENDER.R()},
+  selSkill(id){S.sel.skill=id;renderAll()},
+  kitUp(i){i=int(i);if(i>0){const k=S.sheet.skills;[k[i-1],k[i]]=[k[i],k[i-1]];commit();renderAll()}},kitDown(i){i=int(i);const k=S.sheet.skills;if(i<k.length-1){[k[i+1],k[i]]=[k[i],k[i+1]];commit();renderAll()}},
+  kitRm(i){const k=S.sheet.skills.splice(int(i),1)[0];if(k&&S.sel.skill===k.id)S.sel.skill=null;commit();renderAll()},
+  lootAdd(id){addLoot(id)},lootRm(i){S.sheet.loot.entries.splice(int(i),1);commit();renderAll()},
+  ruleAdd(){const rs=S.sheet.ai.rules;let n=rs.length+1;while(rs.some(r=>r.id==='r'+n))n++;rs.push({id:'r'+n,enabled:true,logic:'AND',conditions:[{type:'self_hp_pct_below',value:30,status:'',skill:''}],actions:[{type:'add_category',category:'heal',skill:'',value:40,target_strategy:''}]});commit();renderAll()},
+  ruleDel(i){S.sheet.ai.rules.splice(int(i),1);commit();renderAll()},ruleUp(i){i=int(i);const r=S.sheet.ai.rules;if(i>0){[r[i-1],r[i]]=[r[i],r[i-1]];commit();renderAll()}},ruleDown(i){i=int(i);const r=S.sheet.ai.rules;if(i<r.length-1){[r[i+1],r[i]]=[r[i],r[i+1]];commit();renderAll()}},
+  ruleAddCond(i){S.sheet.ai.rules[int(i)].conditions.push({type:'self_hp_pct_below',value:50,status:'',skill:''});commit();renderAll()},ruleAddAct(i){S.sheet.ai.rules[int(i)].actions.push({type:'add_flat',category:'',skill:'',value:10,target_strategy:''});commit();renderAll()},
+  ruleDelCond(a){const[i,j]=a.split('.').map(int);S.sheet.ai.rules[i].conditions.splice(j,1);commit();renderAll()},ruleDelAct(a){const[i,j]=a.split('.').map(int);S.sheet.ai.rules[i].actions.splice(j,1);commit();renderAll()},
+  prefClear(id){delete S.sheet.ai.skill_preferences[id];commit();renderAll()},
+  presetToCustom(){const ai=S.sheet.ai;ai.priorities=effPriorities(ai);ai.mode='custom';commit();renderAll()},
+  clearAI(){const ai=S.sheet.ai;ai.mode='custom';ai.priorities=priorities0();ai.rules=[];ai.skill_preferences={};ai.target_strategy='most_sp';commit();renderAll()},
+  aiProfSave(){const n=prompt('Nome do perfil de IA:');if(!n)return;S.aiProfiles[n]=clone(S.sheet.ai);LSset('exodus_forge_ai_profiles',S.aiProfiles);renderAll()},
+  aiProfApply(){const n=S.selProfile;if(!n||!S.aiProfiles[n])return;S.sheet.ai=normalize({ai:clone(S.aiProfiles[n])}).ai;S.sheet.ai.profile_id=n;commit();renderAll()},
+  aiProfDel(){const n=S.selProfile;if(!n||!confirm('Apagar o perfil "'+n+'"?'))return;delete S.aiProfiles[n];LSset('exodus_forge_ai_profiles',S.aiProfiles);renderAll()},
+  inspReset(){S.scn=null;renderAll()},
+  pickImg(){$('#fileImg').click()},
+  apDefault(){Object.assign(S.sheet.appearance,{body_color:'#2a0c16',outline_color:'#dc3e4c',outline_width:2,padding:4,tint:'#ffffff',mode:'silhouette_outline',world_mode:'silhouette_outline'});commit();renderAll()},
+  apSavePreset(){const n=prompt('Nome do preset de aparência:');if(!n)return;const a=S.sheet.appearance;S.apPresets[n]={mode:a.mode,world_mode:a.world_mode,body_color:a.body_color,outline_color:a.outline_color,outline_width:a.outline_width,tint:a.tint,padding:a.padding};LSset('exodus_forge_ap_presets',S.apPresets);renderAll()},
+  async apGen(){await generateVisuals()},
+  pvTab(t){S.pv.tab=t;S.pvDirty=true;RENDER.PV()},
+  async pvCapture(){await capturePreview()},pvCompare:openCapCompare};
+function addSkills(ids,at){const k=S.sheet.skills;let n=0;for(const id of ids){if(k.some(x=>x.id===id)||!defOf(id))continue;if(at==null)k.push({id});else k.splice(at+n,0,{id});n++}if(n){commit();renderAll()}else toast('Nenhuma skill nova (já no kit ou inexistente).')}
+function addLoot(id,type){type=type||S.lootType;S.sheet.loot.entries.push({type,id,chance:100,quantity:1,guaranteed:false});commit();renderAll()}
+function ACT_FIELD(el){const f=el.dataset.f,v=el.type==='checkbox'?el.checked:el.value,sh=S.sheet;
+  switch(f){case'budget':S.budget=int(v);break;case'profile':S.profile=v;break;case'wcustom':S.wcustom=v;break;case'scale':S.scale=num(v,1);break;
+    case'projImg':if(v)setImageFromProject(v);return;case'apPreset':if(v&&S.apPresets[v]){Object.assign(sh.appearance,S.apPresets[v]);commit()}break;
+    case'catOrigin':S.cat.origin=v;break;case'catFn':S.cat.fn=v;break;case'catDmg':S.cat.dmg=v;break;case'catCost':S.cat.cost=v;break;case'catFlag':S.cat.flag=v;break;case'catCompat':S.cat.compat=v;break;case'lootType':S.lootType=v;break;
+    case'aiMode':if(S.ro)return;sh.ai.mode=v;commit();break;case'aiProfile':S.selProfile=v;return;case'inspSeed':S.inspSeed=int(v,1);break;
+    case'setEn':if(S.ro)return;Object.assign(sh.capabilities,{uses_en:true,prays:false,pp:0});if(int(sh.stats.max_en)<1)sh.stats.max_en=10;commit();break;
+    case'setPrays':if(S.ro)return;Object.assign(sh.capabilities,{uses_en:false,prays:true,es_bearer:false});sh.stats.max_en=0;commit();break;
+    case'setNoCast':if(S.ro)return;Object.assign(sh.capabilities,{uses_en:false,prays:false,pp:0});commit();break;
+    case'pvStage':if(v==='file'){S.pickBackdrop=true;$('#fileImg').click();return}S.pv.stage=v;S.pvDirty=true;break;case'pvComp':S.pv.companion=v;S.pvDirty=true;break;case'pvOrig':S.pv.showOrig=v;S.pvDirty=true;break;
+    default:if(/^w\d$/.test(f))S.weights[int(f[1])]=num(v,1)}renderAll()}
+
+/* ----- DnD ----- */
+let DRAG=null;
+document.addEventListener('dragstart',e=>{const el=e.target.closest&&e.target.closest('[data-dz]');if(!el||S.ro)return;const dz=el.dataset.dz;
+  if(dz==='cat'){const id=el.dataset.id;DRAG={k:'cat',ids:S.cat.sel.has(id)?[...S.cat.sel]:[id]}}else if(dz==='kititem')DRAG={k:'kit',i:int(el.dataset.i)};else if(dz==='rule')DRAG={k:'rule',i:int(el.dataset.i)};else if(dz==='lootcat')DRAG={k:'loot',id:el.dataset.id};else return;
+  e.dataTransfer.setData('text/plain','forge');e.dataTransfer.effectAllowed='copyMove';el.classList.add('drag')});
+document.addEventListener('dragend',()=>{DRAG=null;$$('.drag,.over').forEach(x=>x.classList.remove('drag','over'))});
+const zoneOf=e=>e.target.closest&&e.target.closest('[data-dz="kit"],[data-dz="rules"],[data-dz="loot"],[data-dz="img"]');
+document.addEventListener('dragover',e=>{const z=zoneOf(e);if(!z)return;const dz=z.dataset.dz;if((dz==='img')||(DRAG&&((dz==='kit'&&['cat','kit'].includes(DRAG.k))||(dz==='rules'&&DRAG.k==='rule')||(dz==='loot'&&DRAG.k==='loot')))){e.preventDefault();z.classList.add('over')}});
+document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('.over');if(z&&!z.contains(e.relatedTarget))z.classList.remove('over')});
+document.addEventListener('drop',async e=>{const z=zoneOf(e);if(!z)return;e.preventDefault();z.classList.remove('over');const dz=z.dataset.dz;
+  if(dz==='img'){const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f&&!S.ro)await setImageFromFile(f);return}if(S.ro||!DRAG)return;
+  if(dz==='kit'){const it=e.target.closest('[data-dz="kititem"]'),k=S.sheet.skills,idx=it?int(it.dataset.i):k.length;
+    if(DRAG.k==='cat')addSkills(DRAG.ids,idx);else if(DRAG.k==='kit'){const[m]=k.splice(DRAG.i,1);k.splice(DRAG.i<idx?idx-1:idx,0,m);commit();renderAll()}}
+  else if(dz==='rules'&&DRAG.k==='rule'){const it=e.target.closest('[data-dz="ruleitem"]'),r=S.sheet.ai.rules,idx=it?int(it.dataset.i):r.length;const[m]=r.splice(DRAG.i,1);r.splice(DRAG.i<idx?idx-1:idx,0,m);commit();renderAll()}
+  else if(dz==='loot'&&DRAG.k==='loot')addLoot(DRAG.id);DRAG=null});
+['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')&&!zoneOf(e))e.preventDefault()}));
+
+/* ----- imagens ----- */
+async function loadSheetImage(){S.img=null;const src=S.sheet&&S.sheet.appearance.source;if(!src||!DB.ok){VARc={};return}const p=resPath(src);if(!await Src.exists(p)){VARc={};renderAll();return}
+  try{const im=await loadImg(await Src.url(p));S.img={kind:'project',label:p,path:p,im,M:maskFrom(im,/assets\/graphics\/battlers\//.test(p))};VARc={};renderAll()}catch(e){console.warn(e)}}
+async function setImageFromProject(name){const p=DB.K.battlersDir+name;const im=await loadImg(await Src.url(p));S.img={kind:'project',label:p,path:p,im,M:maskFrom(im,true)};S.sheet.appearance.source='res://'+p;S.pending={};commit();VARc={};renderAll()}
+async function setImageFromFile(f){if(!/^image\/(png|webp|jpeg)$/.test(f.type)){toast('Formato não suportado: use PNG, WebP ou JPG.');return}const url=URL.createObjectURL(f);const im=await loadImg(url);let M;try{M=maskFrom(im,false)}catch(e){toast(e.message);return}
+  S.img={kind:'file',label:f.name,file:f,im,M,url};S.pending={};S.sheet.appearance.source='';commit();VARc={};renderAll();toast('Imagem carregada ('+im.naturalWidth+'×'+im.naturalHeight+'). Use GENERATE VISUALS e depois EXPORT para copiá-la ao projeto.')}
+$('#fileImg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S.pickBackdrop){S.pickBackdrop=false;S.pv.stageImg=await loadImg(URL.createObjectURL(f));S.pv.stage='file';S.pvDirty=true;renderAll();return}await setImageFromFile(f)});
+$('#fileJson').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!confirmDiscard())return;try{const j=JSON.parse(await f.text());const n=normalize(j,f.name.replace(/\.json$/i,''));resetSheet(n,{dirty:true});S.imported=true;renderAll();const r=validate(n,{builtinIds:DB.natives.map(x=>x.id)});toast('Importado: '+n.id+' — '+r.errors.length+' erro(s), '+r.warnings.length+' aviso(s).')}catch(err){toast('JSON inválido: '+err.message)}});
+async function generateVisuals(){if(!S.img){toast('Escolha ou importe uma imagem primeiro.');return}const s=S.sheet,id=s.id;if(!validId(id)){toast('Defina um ID válido antes de gerar.');return}const ap=s.appearance,dir='assets/generated/forge/'+id+'/',pend={};
+  if(S.img.kind==='file'){const ext=(S.img.file.type==='image/webp'?'webp':S.img.file.type==='image/jpeg'?'jpg':'png');pend[dir+'source.'+ext]=S.img.file;ap.source='res://'+dir+'source.'+ext}
+  if(ap.mode!=='original'){pend[dir+'combat.png']=await canvasBlob(renderVariant(S.img.M,ap.mode,ap));ap.combat='res://'+dir+'combat.png'}else ap.combat='';
+  if(ap.world_mode!=='original'){pend[dir+'world.png']=await canvasBlob(renderVariant(S.img.M,ap.world_mode,ap));ap.world='res://'+dir+'world.png'}else ap.world='';
+  S.pending=pend;commit();renderAll();toast('Visuais gerados ('+Object.keys(pend).length+' arquivo(s) pendente(s)); serão gravados no EXPORT.')}
+async function capturePreview(){const cv=$('#pvCanvas');if(!cv)return;const blob=await canvasBlob(cv),name=(S.sheet.id||'enemy')+'_'+S.pv.tab+'_'+new Date().toISOString().replace(/[-:T]/g,'').slice(0,14)+'.png';S.pv.caps.push({name,url:URL.createObjectURL(blob)});if(S.pv.caps.length>6)S.pv.caps.shift();
+  try{await Src.write('captures/enemy_forge_html/'+name,blob);toast('Captura salva em captures/enemy_forge_html/'+name)}catch(e){downloadBlob(name,blob);toast('Sem escrita no projeto: captura baixada ('+name+').')}S.pvDirty=true;RENDER.PV()}
+function downloadBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function openCapCompare(){const[a,b]=S.pv.caps.slice(-2);openModal('Comparar capturas',`<div class="flexc" style="align-items:flex-start"><div><div class="dim">${esc(a.name)}</div><img src="${a.url}" style="max-width:48vw"></div><div><div class="dim">${esc(b.name)}</div><img src="${b.url}" style="max-width:48vw"></div></div>`)}
+
+/* ====================================================================
+   RELATÓRIO / EXPORT
+   ==================================================================== */
+function ctxBase(){return{knownIds:DB.exported.map(e=>e.sheet.id),builtinIds:DB.natives.map(n=>n.id),currentId:S.loadedId,otherSheets:DB.exported.map(e=>e.sheet)}}
+async function refreshReport(exp){const ctx=ctxBase();if(exp){ctx.export=true;ctx.files={};const ap=S.sheet.appearance;for(const p of[ap.source,ap.combat,ap.world]){if(!p||!p.startsWith('res://'))continue;ctx.files[p]=(resPath(p) in S.pending)||await Src.exists(resPath(p))}}
+  S.rep=validate(S.sheet,ctx);return S.rep}
+async function doExport(){const rep=await refreshReport(true);if(rep.errors.length){openReview(true);toast('Exportação bloqueada: '+rep.errors.length+' erro(s).');return}
+  const id=S.sheet.id,path='data/enemies/'+id+'.json',text=jsonText(S.sheet),exists=DB.exported.some(e=>e.sheet.id===id)||await Src.exists(path);
+  if(exists&&S.loadedId!==id&&!confirm('Já existe '+path+'. Sobrescrever?'))return;if(exists&&S.loadedId===id&&!confirm('Gravar as alterações em '+path+'?'))return;
+  if(Src.mode!=='handle'){for(const[p,b]of Object.entries(S.pending))downloadBlob(p.split('/').pop(),b);downloadBlob(id+'.json',new Blob([text],{type:'application/json'}));S.dirty=false;renderAll();openModal('Exportado (download)',`<div class="msg warn">Os arquivos foram <b>baixados</b>. Coloque o JSON em <span class="mono">${esc(path)}</span> e as imagens nas pastas indicadas no JSON (caminhos res://).</div>`);return}
+  try{for(const[p,b]of Object.entries(S.pending))await Src.write(p,b);await Src.write(path,new Blob([text],{type:'application/json'}));
+    const back=await Src.text(path);if(back!==text)throw new Error('a releitura do arquivo gravado não confere');for(const p of Object.keys(S.pending)){if(!await Src.exists(p))throw new Error('imagem não encontrada após gravar: '+p)}
+    const j=normalize(JSON.parse(back));const i=DB.exported.findIndex(e=>e.sheet.id===id);if(i>=0)DB.exported[i]={file:id+'.json',sheet:j};else DB.exported.push({file:id+'.json',sheet:j});S.loadedId=id;S.pending={};S.dirty=false;S.orig=clone(S.sheet);
+    renderAll();openModal('Exportado',`<div class="msg ok">Gravado e conferido por releitura: <span class="mono">${esc(path)}</span> (${text.length} bytes).${Object.keys(S.pending).length?'':''}</div><div class="msg info">Para reimportar: IMPORT JSON ou abra “${esc(id)}” na lista (origem JSON).</div><div class="msg warn">Lembrete: neste checkout o jogo ainda não lê <span class="mono">data/enemies/*.json</span> (veja LIMITS).</div>`)}
+  catch(err){openModal('Falha ao exportar',`<div class="msg err">${esc(err.message)}</div>`)}}
+
+
+/* ====================================================================
+   MODAIS
+   ==================================================================== */
+function openReview(focusVal){const s=S.sheet,sp=spBreakdown(s),r=S.rep||validate(s,ctxBase());const e=SCHEMA.STAT_LABELS;
+  openModal('Review · '+esc(s.name||s.id),`<div class="row"><span class="chip ${r.errors.length?'err':'ok'}">${r.errors.length} erro(s)</span><span class="chip ${r.warnings.length?'warn':'ok'}">${r.warnings.length} aviso(s)</span><span class="grow"></span><button class="pri" data-a="exportJson">EXPORT JSON</button><button data-a="validate">VALIDATE</button></div>
+  ${r.errors.map(m=>`<div class="msg err">${esc(m)}</div>`).join('')}${r.warnings.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>
+   <div class="detail"><b>Identidade</b><dl><dt>ID / nome</dt><dd>${esc(s.id)} / ${esc(s.name)}</dd><dt>Raça / classe</dt><dd>${esc(s.race)} / ${esc(s.class)}</dd><dt>Disponibilidade</dt><dd>campanha ${s.availability.campaign?'sim':'não'} · survival ${s.availability.survival?'sim':'não'}</dd></dl></div>
+   <div class="detail"><b>SP e recursos</b><dl><dt>Atributos</dt><dd>${SCHEMA.STAT_KEYS.map(k=>e[k]+' '+s.stats[k]).join(' · ')}</dd><dt>SP</dt><dd>${sp.total} (7 atrib. ${sp.seven} + ES ${sp.es} + PP ${sp.ppSp})</dd><dt>Recurso</dt><dd>${s.capabilities.prays?'PP '+s.capabilities.pp+'/'+DB.K.maxPP:'EN '+sp.maxEn+(sp.reserve?' (+'+sp.reserve+' reserva)':'')}</dd></dl></div>
+   <div class="detail"><b>Kit (${s.skills.length})</b><div>${s.skills.map(k=>{const c=compat(k.id,s);return`<span class="tag ${!defOf(k.id)?'err':c.warnings.length?'warn':''}">${esc((defOf(k.id)||{}).name||k.id)}</span> `}).join('')||'—'}</div></div>
+   <div class="detail"><b>IA</b><dl><dt>Modo</dt><dd>${s.ai.mode}${s.ai.mode==='preset'?' · '+s.ai.preset:''}</dd><dt>Regras</dt><dd>${s.ai.rules.length} (${s.ai.rules.filter(x=>x.enabled).length} ativas)</dd><dt>Alvo</dt><dd>${s.ai.target_strategy}</dd></dl></div>
+   <div class="detail"><b>Aparência</b><dl><dt>Modos</dt><dd>${s.appearance.mode} / ${s.appearance.world_mode}</dd><dt>Arquivos</dt><dd class="mono">${esc(s.appearance.source||'—')}<br>${esc(s.appearance.combat||'—')}<br>${esc(s.appearance.world||'—')}</dd></dl></div>
+   <div class="detail"><b>Spawn / Loot</b><dl><dt>Survival</dt><dd>${s.spawn.survival.enabled?s.spawn.survival.chance+'% nos estratos '+s.spawn.survival.strata.join(','):'desligado'}</dd><dt>Campanha</dt><dd>${s.spawn.campaign.enabled?s.spawn.campaign.chance+'% · '+(s.spawn.campaign.maps.join(', ')||'sem mapa'):'desligado'}</dd><dt>Loot</dt><dd>${s.loot.macca}M + ${s.loot.entries.length} entrada(s)</dd></dl></div></div>
+  <div><b class="dim">JSON exportável (schema ${SCHEMA.id} v${SCHEMA.ver})</b><pre class="json">${esc(jsonText(s))}</pre><div class="flexc"><button data-a="copyJson">COPY</button><button data-a="dlJson">DOWNLOAD</button></div></div></div>`)}
+ACT.copyJson=async()=>{await navigator.clipboard.writeText(jsonText(S.sheet));toast('JSON copiado')};ACT.dlJson=()=>downloadBlob((S.sheet.id||'enemy')+'.json',new Blob([jsonText(S.sheet)],{type:'application/json'}));
+function openCompare(){const all=[{k:'cur',n:'(ficha atual)'},...DB.natives.map(n=>({k:'native:'+n.id,n:n.name+' [native]'})),...DB.exported.map(e=>({k:'file:'+e.sheet.id,n:e.sheet.name+' [json]'})),...Object.values(S.drafts).map(d=>({k:'draft:'+d.id,n:(d.name||d.id)+' [draft]'}))];
+  const a=S.sheet;let b=null;if(S.cmp.b&&S.cmp.b!=='cur'){const r=setFromKey(S.cmp.b);if(r)b=normalize(r.sheet)}
+  const row=(l,x,y)=>`<tr><td class="dim">${l}</td><td>${x}</td><td>${y==null?'':y}</td></tr>`,kit=s=>s.skills.map(k=>(defOf(k.id)||{}).name||k.id).join(', ')||'—';
+  openModal('Compare',`<div class="row"><label>Comparar a ficha atual com <select data-cmp="b"><option value="">—</option>${all.map(x=>`<option value="${esc(x.k)}" ${S.cmp.b===x.k?'selected':''}>${esc(x.n)}</option>`).join('')}</select></label></div>
+  ${b?`<table class="tbl"><tr><th></th><th>${esc(a.name)}</th><th>${esc(b.name)}</th></tr>${row('SP',spBreakdown(a).total,spBreakdown(b).total)}${SCHEMA.STAT_KEYS.map(k=>row(SCHEMA.STAT_LABELS[k],a.stats[k],b.stats[k])).join('')}${row('Raça/classe',a.race+'/'+a.class,b.race+'/'+b.class)}${row('Recurso',a.capabilities.prays?'PP':'EN',b.capabilities.prays?'PP':'EN')}${row('Kit',kit(a),kit(b))}${row('IA',a.ai.mode+(a.ai.mode==='preset'?' '+a.ai.preset:'')+' · '+a.ai.rules.length+' regras',b.ai.mode+(b.ai.mode==='preset'?' '+b.ai.preset:'')+' · '+b.ai.rules.length+' regras')}${row('Spawn survival',a.spawn.survival.enabled?a.spawn.survival.chance+'%':'—',b.spawn.survival.enabled?b.spawn.survival.chance+'%':'—')}${row('Loot',a.loot.macca+'M +'+a.loot.entries.length,b.loot.macca+'M +'+b.loot.entries.length)}${row('Validação',(()=>{const r=validate(a,ctxBase());return r.errors.length+' erro(s), '+r.warnings.length+' aviso(s)'})(),(()=>{const r=validate(b,ctxBase());return r.errors.length+' erro(s), '+r.warnings.length+' aviso(s)'})())}</table>`:'<div class="dim">Escolha uma segunda ficha.</div>'}`)}
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset.cmp){S.cmp[el.dataset.cmp]=el.value;openCompare()}},true);
+/* ----- Damage Analyzer ----- */
+function dmgTarget(){const D=S.dmg,fall={race:'human',stats:clone(DB.K.fallen),capabilities:{es_bearer:false}};
+  if(D.target==='self')return clone(S.sheet);if(D.target&&D.target.startsWith('native:')){const n=DB.natives.find(x=>x.id===D.target.slice(7));if(n)return clone(n)}if(D.target==='custom'){const st={};SCHEMA.STAT_KEYS.forEach(k=>st[k]=int(D.cust[k]));return{race:'human',stats:st,capabilities:{es_bearer:!!D.cust.es}}}
+  return fall}
+function dmgInit(){const D=S.dmg;D.skill??= (S.sheet.skills[0]||{id:''}).id;D.target??='fallen';D.cust??={max_hp:26,max_en:12,atk:5,mak:5,defense:5,mef:5,agi:5,es:false};D.atkT??='POINT';D.defT??='MISS';D.samples??=500;D.seed??=12345;D.tHp??=1;D.tEs??=1;D.mult??=1}
+function openDamage(){dmgInit();renderDamage()}
+function damageHTML(){const D=S.dmg,att=normalize(S.sheet),tgt=normalize(dmgTarget());const res=analyzeDamage(att,D.skill,tgt,{samples:D.samples,seed:D.seed,atkTiming:D.atkT,defTiming:D.defT,tgtHpPct:D.tHp,tgtEsPct:D.tEs,mult:D.mult,attSP:D.attSP||undefined,tgtSP:D.tgtSP||undefined});
+  const di=(f,l,t='number',st='1')=>`<label>${l} <input type="${t}" step="${st}" data-dm="${f}" value="${D[f]??''}" style="width:72px"></label>`;
+  const body=`<div class="row"><label>Skill <select data-dm="skill"><option value="">ATTACK (poder base 8)</option>${att.skills.map(k=>`<option value="${esc(k.id)}" ${D.skill===k.id?'selected':''}>${esc((defOf(k.id)||{}).name||k.id)}</option>`).join('')}</select></label>
+   <label>Alvo <select data-dm="target"><option value="fallen" ${D.target==='fallen'?'selected':''}>Fallen (SurvivalData.FALLEN_BASE)</option><option value="self" ${D.target==='self'?'selected':''}>Esta ficha</option><option value="custom" ${D.target==='custom'?'selected':''}>Ficha de teste</option>${DB.natives.map(n=>`<option value="native:${esc(n.id)}" ${D.target==='native:'+n.id?'selected':''}>${esc(n.name)}</option>`).join('')}</select></label></div>
+   ${D.target==='custom'?`<div class="row">${SCHEMA.STAT_KEYS.map(k=>`<label>${SCHEMA.STAT_LABELS[k]} <input type="number" data-dm="c.${k}" value="${D.cust[k]}" style="width:56px"></label>`).join('')}<label><input type="checkbox" data-dm="c.es" ${D.cust.es?'checked':''}> ES</label></div>`:''}
+   <div class="row">${di('tHp','HP alvo (0..1)','number','0.05')}${di('tEs','ES alvo (0..1)','number','0.05')}${di('attSP','SP atacante (0=ficha)')}${di('tgtSP','SP alvo (0=ficha)')}${di('mult','Multiplicador extra','number','0.05')}<label>Ritmo ataque <select data-dm="atkT">${opt(['POINT','BEAM','MISS'],D.atkT)}</select></label><label>Defesa do alvo <select data-dm="defT">${opt(['MISS','BEAM','POINT'],D.defT,{MISS:'sem defesa',BEAM:'defende (BEAM −50%)',POINT:'defesa perfeita (sem contato)'})}</select></label>${di('samples','Amostras')}${di('seed','Seed')}</div>`;
+  let out='';if(!res.ok)out=`<div class="msg err">${esc(res.error)}</div>`;else{out=`<div class="detail"><b>${esc(res.name)}</b> — ${res.hits} impacto(s) · poderes [${res.powers.join(', ')}] · ${res.magic?'MAK/MEF':res.untyped?'DMG (sem DEF/MEF)':'ATK/DEF'}${res.flat?' · poder fixo':''}<br>
+    <small class="dim">ATK/MAK ${res.atkStat} · DEF/MEF alvo ${res.defStat} · SP ${res.aSP} vs ${res.tSP} · crítico ${res.crit.toFixed(1)}% · marco ×${res.smult} · global ×${DB.K.dmgMult} (BattleUnit) · ES do alvo ${res.tMaxEs} · HP do alvo ${res.tMaxHp}</small></div>
+   ${res.noDmg?'<div class="msg info">Esta skill não causa dano direto (efeito/STAT). Veja os efeitos no catálogo.</div>':!res.contact?'<div class="msg warn">Sem contato (defesa perfeita): 0 de dano.</div>':`<table class="tbl"><tr><th>min</th><th>P25</th><th>mediana</th><th>P75</th><th>máx</th><th>média</th><th>em ES</th><th>em HP</th><th>crítico/impacto</th></tr><tr><td>${res.min}</td><td>${res.p25}</td><td>${res.median}</td><td>${res.p75}</td><td>${res.max}</td><td><b>${res.avg.toFixed(1)}</b></td><td>${res.avgEs.toFixed(1)}</td><td>${res.avgHp.toFixed(1)}</td><td>${(res.critRate*100).toFixed(1)}%</td></tr></table><div class="msg ${res.killPct>=50?'ok':'info'}">Contra HP ${res.realHp}${res.realEs?' + ES '+res.realEs:''}: abate em <b>${res.killPct.toFixed(1)}%</b> das amostras (dano bruto, sem limitar ao HP do alvo).</div>
+    <div class="detail"><b>Distribuição (${res.samples} amostras, seed ${res.seed})</b>${res.dist.map(b=>`<div class="flexc"><span class="mono" style="width:90px">${b.from}–${b.to}</span><div class="bar grow"><i style="width:${Math.min(100,b.pct*2)}%"></i></div><span style="width:50px;text-align:right">${b.pct.toFixed(1)}%</span></div>`).join('')}</div>
+    <div class="detail"><b>Custo por execução</b>: ${res.cost.acts} ACT · ${res.cost.en} EN · ${res.cost.pp} PP · ${res.cost.sp} SP · ${res.cost.hp} HP — eficiência: ${res.effAct.toFixed(1)} dano/ACT${res.effEn!=null?' · '+res.effEn.toFixed(1)+' dano/EN':''}${res.effPp!=null?' · '+res.effPp.toFixed(1)+' dano/PP':''}</div>`}
+   ${res.unsup.length?`<div class="msg warn">Efeitos/regras <b>não simulados</b> aqui: ${res.unsup.map(esc).join(', ')}. O resultado mostra só o dano da fórmula base.</div>`:''}
+   <div class="msg info">Os valores variam por sorteio (SP, ±${DB.K.baseVar*100}%, crítico): nada aqui é “dano garantido”. Seeds e RNG são os da ferramenta (mulberry32); paridade bit-a-bit com o RNG do Godot não é alegada. Estágios de buff/debuff, preces e efeitos condicionais ficam fora; para esses, use o combate real.</div>`}
+  return body+out}
+function renderDamage(){openModal('Damage Analyzer',damageHTML())}
+document.addEventListener('change',e=>{const el=e.target,f=el.dataset.dm;if(!f)return;const D=S.dmg;if(f.startsWith('c.')){const k=f.slice(2);D.cust[k]=el.type==='checkbox'?el.checked:num(el.value)}else if(['skill','target','atkT','defT'].includes(f))D[f]=el.value;else D[f]=num(el.value);if(S.tab==='test')renderAll();else renderDamage()},true);
+/* ----- Spawn Analyzer ----- */
+function openSpawn(){renderSpawnModal()}
+function spawnHTML(){const P=S.spawn,s=S.sheet,others=DB.exported.map(x=>x.sheet).filter(x=>x.id!==s.id),ent=spawnConfigured(P.stratum,s,others),res=analyzeSpawn(P.stratum,ent,P.seed,P.samples),why=spawnWhy(s,P.stratum),sum=res.sum;
+  const sp=(f,l,st=1)=>`<label>${l} <input type="number" step="${st}" data-sp="${f}" value="${P[f]}" style="width:86px"></label>`;
+  return (`<div class="row"><label>Estrato <select data-sp="stratum">${[...Array(DB.K.strataCount).keys()].map(i=>`<option ${P.stratum===i+1?'selected':''}>${i+1}</option>`).join('')}</select></label>${sp('samples','Oportunidades de surgimento')}${sp('seed','Seed')}</div>
+  <div class="msg info">Simula <b>seleções de espécie</b> (o sorteio por surgimento), não a densidade global: intervalo (${DB.K.interval}s; ${DB.K.intervalFull}s na lua cheia), lote (2; 3 na lua cheia), células livres, santuário e guardião não são alterados. A frequência observada é uma amostra com intervalo de confiança de 95%, <b>não</b> a probabilidade teórica.</div>
+  ${why.length?`<div class="msg warn">Esta ficha não entra no sorteio do estrato ${P.stratum}: ${why.map(esc).join(' ')}</div>`:''}${sum>100?'<div class="msg err">A soma das chances custom passa de 100%: configuração impossível.</div>':''}
+  <div class="msg ${sum>0?'ok':'info'}">Σ chances custom no estrato ${P.stratum}: <b>${sum.toFixed(3)}%</b> · pool normal: ${res.pool.length} espécies (guardião <span class="mono">${esc(wardenOf(P.stratum))}</span> excluído; vaga @animal conta como 1) → cada uma ${res.per.toFixed(3)}%.</div>
+  <table class="tbl"><tr><th>Espécie</th><th class="n">configurada/efetiva</th><th class="n">observada</th><th class="n">±IC95</th><th></th></tr>${res.rows.map(r=>`<tr style="${r.custom?'background:#2d1a21':''}"><td>${esc(r.id)}${r.custom?' <span class="tag zahav">custom</span>':''}${r.id===s.id?' <span class="tag ok">esta ficha</span>':''}${r.note?`<br><small class="dim">${esc(r.note)}</small>`:''}</td><td class="n">${r.eff.toFixed(3)}%</td><td class="n">${r.obs.toFixed(3)}%</td><td class="n">${r.ci.toFixed(3)}</td><td>${r.within?'<span class="tag ok">dentro</span>':'<span class="tag warn">fora do IC</span>'}</td></tr>`).join('')}</table>
+  <small class="dim">Com 95% de confiança, ~5% das linhas ficam fora do intervalo por puro acaso; aumente as amostras antes de concluir que algo está errado.</small>`)}
+function renderSpawnModal(){openModal('Spawn Analyzer',spawnHTML())}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.sp)return;S.spawn[el.dataset.sp]=num(el.value,1);S.spawn.samples=clamp(int(S.spawn.samples,20000),100,2000000);if(S.tab==='test')renderAll();else renderSpawnModal()},true);
+/* ----- saúde do catálogo / limites ----- */
+function openHealth(){const h=DB.health||[];const g=(s)=>h.filter(x=>x.sev===s);
+  openModal('Catalog Health',`<div class="msg info">Verificações automáticas sobre os scripts lidos: ${Object.keys(DB.defs).length} skills · ${DB.natives.length} inimigos nativos · ${DB.items.length} itens de loja · ${DB.itemKeys.length} chaves de item · ${DB.relics.length} relíquias · ${DB.battlers.length} battlers.</div>
+  ${DB.errors.map(m=>`<div class="msg err">${esc(m)}</div>`).join('')}${DB.warnings.map(m=>`<div class="msg warn">${esc(m)}</div>`).join('')}
+  ${g('err').map(x=>`<div class="msg err">${esc(x.m)}</div>`).join('')}${g('warn').map(x=>`<div class="msg warn">${esc(x.m)}</div>`).join('')}${g('info').map(x=>`<div class="msg info">${esc(x.m)}</div>`).join('')}${!h.length&&!DB.warnings.length?'<div class="msg ok">Nenhuma inconsistência encontrada.</div>':''}
+  <small class="dim">Skill sem metadados nunca some do catálogo: aparece marcada como incompleta. Mecânica nova do jogo só vira controle aqui quando ganhar entrada em MECH (atalho da ferramenta) e consumidor real.</small>`)}
+function openLimits(){openModal('LIMITS · o que esta ferramenta não faz',`
+  <div class="msg err"><b>Sem consumidor no jogo:</b> verificado por busca nos scripts, cenas, tools e tests — nenhum arquivo lê <span class="mono">data/enemies/*.json</span> nem o schema <span class="mono">exodus.enemy</span>. O JSON exportado é um contrato pronto, mas o fluxo JSON → Registro → Encontro → BattleUnit → combate depende de um importador no Godot que ainda não existe neste checkout. Esta ferramenta é só HTML.</div>
+  <div class="msg warn"><b>Preview:</b> aproximação 2D em canvas. As arenas reais (Necrópole 3D, Santuário) só renderizam no Godot; capturas do motor continuam sendo feitas pelas tools de captura do projeto.</div>
+  <div class="msg warn"><b>Battle Sandbox / simulação em lote:</b> exigem o motor (BattleUnit, SurvivalBattle) e não existem em HTML. O que há aqui: AI Inspector e Damage Analyzer como modelos da ferramenta, com limites declarados.</div>
+  <div class="msg warn"><b>AI Inspector:</b> pesos e probabilidades vêm do modelo desta ferramenta (prioridade ×${WPP}; multiplicadores contextuais). Não é o seletor real do jogo (o jogo não tem Custom AI). Os presets BRUTE/CASTER/… e os perfis de atributos são atalhos da ferramenta, não regras canônicas.</div>
+  <div class="msg warn"><b>ZAHAV:</b> elegibilidade é guardada como dado; a ativação geral ainda não existe no motor.</div>
+  <div class="msg warn"><b>Reações/contra-ataques:</b> o motor usa o minigame de ritmo (D-049); não há escolha de skill por reação, então não há controle falso.</div>
+  <div class="msg warn"><b>Campanha:</b> sem sistema de encontros/spawn configurável; as chances de campanha são só armazenadas.</div>
+  <div class="msg info"><b>Escrita:</b> só com a pasta do jogo selecionada (File System Access API, Chrome/Edge). Exporta em <span class="mono">data/enemies/&lt;id&gt;.json</span>, imagens em <span class="mono">assets/generated/forge/&lt;id&gt;/</span> e capturas em <span class="mono">captures/enemy_forge_html/</span>, sempre após clique e conferência por releitura.</div>`)}
+
+/* ====================================================================
+   RENDER GERAL + BOOT
+   ==================================================================== */
+function paintDirty(){const d=$('#dirty');if(d)d.style.visibility=S.dirty?'visible':'hidden'}
+RENDER.top=()=>{const r=S.rep,sp=spBreakdown(S.sheet);$('#top').innerHTML=`<span class="logo">EXODUS · ENEMY FORGE</span>
+ <button data-a="newEnemy">NEW ENEMY</button><button data-a="dup">DUPLICATE</button><button data-a="importJson">IMPORT JSON</button><span class="sep"></span><button data-a="draft">SAVE DRAFT</button><button data-a="validate">VALIDATE</button><button data-a="exportJson" class="pri" ${S.ro?'disabled':''}>EXPORT JSON</button><span class="sep"></span>
+ <button data-a="undo" ${S.hist.length<2?'disabled':''}>UNDO</button><button data-a="redo" ${S.redo.length?'':'disabled'}>REDO</button><span class="sep"></span><button data-a="review">REVIEW</button><button data-a="compare">COMPARE</button><button data-a="damage">DAMAGE ANALYZER</button><button data-a="spawnAnalyzer">SPAWN ANALYZER</button><button data-a="health">CATALOG HEALTH</button><button data-a="limits">LIMITS</button>
+ <span id="status"><b>${esc(S.sheet.name||S.sheet.id)}</b>${S.ro?'<span class="chip warn">NATIVO · somente leitura</span>':''}<span class="chip">SP ${sp.total}</span><span class="chip ${r.errors.length?'err':'ok'}">${r.errors.length} erro(s)</span><span class="chip ${r.warnings.length?'warn':'ok'}">${r.warnings.length} aviso(s)</span><span class="chip ${Src.mode==='handle'?(Src.writable?'ok':'warn'):'warn'}">${Src.mode==='handle'?(Src.writable?'pasta (leitura+escrita)':'pasta (leitura)'):Src.mode==='http'?'http (leitura)':Src.mode==='embed'?'dados do jogo embutidos':'—'}</span><span id="dirty" class="chip warn" style="visibility:${S.dirty?'visible':'hidden'}">● não salvo</span></span>`};
+RENDER.L=()=>{$('#colL').innerHTML=`<fieldset style="border:0;padding:0;margin:0;min-width:0">${panelList()}</fieldset><fieldset ${S.ro?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${panelIdentity()}${panelAttr()}${panelAppearance()}</fieldset>`};
+RENDER.C=()=>{$('#colC').innerHTML=`<fieldset ${S.ro?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${panelCaps()}${panelAI()}${panelSkillPref()}${panelRules()}</fieldset>${panelInspector()}${panelMech()}`};
+RENDER.R=()=>{$('#colR').innerHTML=`<fieldset ${S.ro?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">${panelCatalog()}${panelKit()}${panelLoot()}${panelSpawn()}</fieldset>${panelValidation()}`};
+RENDER.PV=()=>{if(S.pvDirty||!$('#pvCanvas')){$('#pv').innerHTML=panelPV();S.pvDirty=false}drawPreview()};
+function renderAll(){if(!DB.ok||!S.sheet)return;const ae=document.activeElement;let selq=null,ss=null,se=null;if(ae&&ae.dataset){for(const k of['b','f','rule','scn','pref','loot','dm','sp','cmp','q','strata','lock','csel']){if(ae.dataset[k]!==undefined){selq='[data-'+k+'="'+CSS.escape(ae.dataset[k])+'"]';break}}if(selq&&ae.selectionStart!=null){ss=ae.selectionStart;se=ae.selectionEnd}}
+  const sc=['colL','colC','colR'].map(i=>$('#'+i).scrollTop);if(!S.sheet.skills)return;S.rep=validate(S.sheet,ctxBase());
+  RENDER.top();RENDER.L();RENDER.C();RENDER.R();RENDER.PV();['colL','colC','colR'].forEach((i,k)=>$('#'+i).scrollTop=sc[k]);
+  if(selq){const n=$(selq);if(n&&!n.disabled){n.focus({preventScroll:true});try{if(ss!=null&&n.setSelectionRange)n.setSelectionRange(ss,se)}catch(e){}}}}
+RENDER.R_only=()=>{};
+const _R=RENDER.R;RENDER.R=function(){const sc=$('#colR').scrollTop;_R();$('#colR').scrollTop=sc};
+/* RENDER.L/R chamados por busca (input) mantêm o foco */
+['L','R'].forEach(k=>{const f=RENDER[k];RENDER[k]=function(){const ae=document.activeElement,key=ae&&ae.dataset&&(ae.dataset.q||null),p=ae&&ae.selectionStart;f();if(key){const n=$('[data-q="'+CSS.escape(key)+'"]');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}}}});
+
+async function start(){$('#splashMsg').textContent='Lendo scripts do jogo…';const ok=await loadAll();
+  if(!ok){const e=$('#splashErr');e.style.display='block';e.innerHTML=DB.errors.map(esc).join('<br>')+'<br><br>Escolha a pasta raiz do projeto EXODUS (a que contém <span class="mono">scripts/core/skill_book.gd</span>).';$('#splashMsg').textContent='Falha ao ler o projeto.';return}
+  CAT=Object.keys(DB.defs).map(skillEntry).filter(Boolean).sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1);
+  $('#splash').style.display='none';resetSheet(emptySheet(uniqueId('new_enemy'),'NEW ENEMY'),{dirty:false});renderAll();
+  if(DB.errors.length||DB.warnings.length)toast('Atenção: '+(DB.errors.length+DB.warnings.length)+' aviso(s) de leitura — veja CATALOG HEALTH.',6000)}
+async function pickFolder(){if(!window.showDirectoryPicker){$('#dirIn').click();return}
+  try{const h=await window.showDirectoryPicker({id:'exodus',mode:'readwrite'});await IDB.set('root',h);await Src.attach(h);await start()}catch(e){if(e.name!=='AbortError'){$('#splashErr').style.display='block';$('#splashErr').textContent=e.message}}}
+$('#btnPick').addEventListener('click',pickFolder);
+$('#btnDir').addEventListener('click',()=>$('#dirIn').click());
+$('#dirIn').addEventListener('change',async e=>{const list=[...e.target.files];e.target.value='';if(!list.length)return;$('#splashMsg').textContent='Lendo '+list.length+' arquivos…';const n=Src.attachFiles(list);if(!Src.map.has('scripts/core/skill_book.gd')){$('#splashErr').style.display='block';$('#splashErr').textContent='Esta não parece ser a pasta raiz do EXODUS (faltou scripts/core/skill_book.gd). Escolha a pasta que contém project.godot.';$('#splashMsg').textContent='';return}await start()});
+$('#btnReconnect').addEventListener('click',async()=>{const h=await IDB.get('root');try{const p=await h.requestPermission({mode:'readwrite'});if(p!=='granted')throw new Error('permissão negada');await Src.attach(h);await start()}catch(e){$('#splashErr').style.display='block';$('#splashErr').textContent='Não consegui reconectar: '+e.message}});
+(async function boot(){if(EMBED){$('#splash').style.display='none';Src.mode='embed';Src.emap=EMBED.images;Src.writable=false;await start();return}if(await Src.probeHttp()){await start();return}const h=await IDB.get('root');if(h){$('#btnReconnect').style.display='';$('#btnReconnect').textContent='RECONECTAR: '+h.name}})();
+
+
+/* ====================================================================
+   LAYOUT EM ABAS (design aprovado): preview no topo, 5 abas embaixo
+   ==================================================================== */
+S.tab='entity';
+const TABLIST=[['entity','1. ENTITY'],['behavior','2. BEHAVIOR'],['content','3. CONTENT'],['test','4. TEST'],['export','5. EXPORT']];
+ACT.tab=t=>{S.tab=t;renderAll()};
+ACT.openList=()=>openList();
+ACT.testBattle=()=>openModal('TEST BATTLE',`<div class="msg err">O combate real isolado exige o motor (BattleUnit, SurvivalBattle) e um importador no jogo para ler <span class="mono">data/enemies/*.json</span>. Nenhum script do jogo lê esse JSON hoje; este botão não finge um teste.</div><div class="msg info">O que já funciona aqui: Damage Analyzer e AI Inspector (modelos da ferramenta) e o Spawn Analyzer, na aba 4.</div>`);
+const _open=ACT.open;ACT.open=function(k){closeModal();return _open.call(ACT,k)};
+ACT.fav=function(key){S.fav=S.fav.includes(key)?S.fav.filter(x=>x!==key):[...S.fav,key];LSset('exodus_forge_fav',S.fav);openList()};
+const fs=x=>`<fieldset ${S.ro?'disabled':''} class="fs">${x}</fieldset>`;
+const colbox=(inner,flex)=>`<div class="colbox" style="flex-grow:${flex}">${inner}</div>`;
+function listBody(){const L=enemyList(),tags={draft:'DRAFT',file:'JSON',native:'NATIVE'};
+  return `<div class="flexc"><input data-q="q" data-qr="OL" value="${esc(S.q)}" placeholder="buscar nome ou ID…" class="grow"><button data-a="newEnemy" class="pri">NEW</button></div>
+  <div class="list" style="margin-top:6px;max-height:60vh">${L.map(x=>`<div class="item"><span style="cursor:pointer" data-a="fav" data-arg="${esc(x.key)}">${S.fav.includes(x.key)?'★':'☆'}</span><span class="nm" data-a="open" data-arg="${esc(x.key)}" style="cursor:pointer">${esc(x.name||x.id)} <small>${esc(x.id)}</small></span><span class="tag ${x.src==='file'?'ok':''}">${tags[x.src]}${x.retired?' · RETIRED':''}</span></div>`).join('')||'<div class="item dim">nada encontrado</div>'}</div>
+  <small class="dim">Nativos são somente leitura (use DUPLICATE). Fichas JSON vêm de <span class="mono">data/enemies/</span>.</small>`}
+function openList(){openModal('OPEN ENEMY',listBody())}
+RENDER.OL=()=>{const ae=document.activeElement,p=ae&&ae.selectionStart;openList();const n=$('#modalBox [data-q="q"]');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}};
+RENDER.top=()=>{const r=S.rep,sp=spBreakdown(S.sheet);const b=(a,t,c='',x='')=>`<button data-a="${a}" class="${c}" ${x}>${t}</button>`;
+  $('#top').innerHTML=`<span class="logo">EXODUS · ENEMY FORGE</span>${b('newEnemy','NEW ENEMY')}${b('openList','OPEN')}${b('dup','DUPLICATE')}${b('importJson','IMPORT JSON')}${b('draft','SAVE DRAFT')}${b('validate','VALIDATE')}${b('undo','UNDO','',S.hist.length<2?'disabled':'')}${b('redo','REDO','',S.redo.length?'':'disabled')}<span class="grow"></span>
+  <b>${esc(S.sheet.name||S.sheet.id)}</b>${S.ro?'<span class="chip warn">NATIVO · somente leitura</span>':''}<span class="chip ok">SP ${sp.total}</span><span class="chip ${r.errors.length?'err':'ok'}">${r.errors.length} erro(s)</span><span class="chip ${r.warnings.length?'warn':'ok'}">${r.warnings.length} aviso(s)</span><span class="chip ${Src.mode==='handle'?(Src.writable?'ok':'warn'):'warn'}">${Src.mode==='handle'?(Src.writable?'pasta (leitura+escrita)':'pasta (leitura)'):Src.mode==='http'?'http (leitura)':'—'}</span><span id="dirty" class="chip warn" style="visibility:${S.dirty?'visible':'hidden'}">● não salvo</span>${b('testBattle','TEST BATTLE')}${b('exportJson','EXPORT JSON','go',S.ro?'disabled':'')}`};
+RENDER.field=()=>{const s=S.sheet,sp=spBreakdown(s),pv=S.pv;
+  $('#fieldUI').innerHTML=`<div class="fl tl mono">PREVIEW · ROUND 01</div><div class="fl tc">${esc(s.name||s.id)} · ${sp.total} SP</div>
+  <div class="fl tr"><small>FUNDO</small><select data-f="pvStage"><option value="dark">escuro liso</option>${DB.stageImgs.map(p=>`<option value="${esc(p)}" ${pv.stage===p?'selected':''}>${esc(p.split('/').slice(-2).join('/'))}</option>`).join('')}<option value="file">carregar arquivo…</option></select></div>
+  ${S.img?'':'<div class="fl cta"><span>Sem imagem para este inimigo:</span><button data-a="gallery" class="go">ESCOLHER NO PROJETO</button><button data-a="pickImg">IMPORTAR ARQUIVO</button></div>'}<div class="fl bl" id="pvInfo"></div>
+  <div class="fl bc"><label>Comparar com <select data-f="pvComp"><option value="">— battler existente —</option>${DB.natives.map(n=>`<option value="${esc(n.id)}" ${pv.companion===n.id?'selected':''}>${esc(n.name)}</option>`).join('')}</select></label><label><input type="checkbox" data-f="pvOrig" ${pv.showOrig?'checked':''}> original ao lado</label></div>
+  <div class="fl br"><button data-a="pvTab" data-arg="combat" class="${pv.tab==='combat'?'on':''}">COMBAT</button><button data-a="pvTab" data-arg="world" class="${pv.tab==='world'?'on':''}">EXPLORATION</button><button data-a="pvCompare" ${pv.caps.length>=2?'':'disabled'}>COMPARE</button><button data-a="pvCapture" class="go">CAPTURE PNG</button></div>`};
+RENDER.PV=()=>{RENDER.field();drawPreview()};
+RENDER.L=RENDER.R=RENDER.C=()=>renderAll();
+const VIEW={
+ entity:()=>colbox(fs(panelIdentity()+panelCaps()),1.05)+colbox(fs(panelAppearance()),1)+colbox(fs(panelAttr()),1),
+ behavior:()=>colbox(fs(panelAI()+panelSkillPref()),1)+colbox(fs(panelRules())+panelMech(),1)+colbox(panelInspector(),1),
+ content:()=>colbox(fs(panelCatalog()),1.1)+colbox(fs(panelKit()),1)+colbox(fs(panelSpawn()+panelLoot()),1),
+ test:()=>colbox(sec('dmg','DAMAGE ANALYZER',damageHTML(),true,'fórmula do BattleMath, não dano garantido'),1.25)+colbox(sec('spw','SPAWN ANALYZER',spawnHTML(),true,'seleções de espécie, não densidade'),1)
+   +colbox(sec('eng','ENGINE TESTS',`<div class="msg err">TEST BATTLE e BATCH SIMULATION exigem o motor do jogo e um importador do JSON; nenhum script lê <span class="mono">data/enemies/*.json</span> hoje. Não há botão falso aqui.</div><div class="row"><button data-a="testBattle" class="go">TEST BATTLE</button></div><div class="row"><button data-a="compare">COMPARE SHEETS</button><button data-a="review">REVIEW</button></div><div class="row"><button data-a="health">CATALOG HEALTH</button><button data-a="limits">LIMITS</button></div>`,true,'exigem o Godot'),.85),
+ export:()=>colbox(panelValidation()+sec('exp','EXPORT',`<ol style="margin:0;padding-left:18px;font-size:12px;color:#d8cdd0;line-height:1.6"><li>valida ficha, ID, skills, capacidades, IA, aparência, disponibilidade, spawn e loot</li><li>grava as imagens em assets/generated/forge/&lt;id&gt;/</li><li>grava data/enemies/&lt;id&gt;.json</li><li>relê o arquivo e confere</li><li>mostra o caminho e permite reimportar</li></ol><div class="row"><button data-a="exportJson" class="go" ${S.ro?'disabled':''}>EXPORT JSON</button><button data-a="validate">VALIDATE</button></div><small class="dim">Erro bloqueia; aviso de design nunca. ID já existente pede nova escolha, sem sobrescrever em silêncio.</small>`,true),1)
+   +colbox(sec('json','JSON',`<pre class="json">${esc(jsonText(S.sheet))}</pre><div class="row"><button data-a="copyJson">COPY</button><button data-a="dlJson">DOWNLOAD</button></div>`,true,'schema exodus.enemy v1 · só fontes, SP é derivado'),1.35)
+   +colbox(sec('imp','IMPORT &amp; ROUND-TRIP',`<div class="row"><button data-a="importJson">IMPORT JSON…</button><button data-a="openList">OPEN ENEMY</button></div><small class="dim">Campos desconhecidos são preservados e avisados. Versão mais nova que a suportada é recusada. Skills removidas ou migradas aparecem na validação, nunca somem em silêncio.</small><div class="hd" style="margin-top:12px">RASCUNHOS</div>${Object.values(S.drafts).map(d=>`<div class="item"><span class="nm" data-a="open" data-arg="draft:${esc(d.id)}" style="cursor:pointer">${esc(d.name||d.id)} <small>${esc(d.id)}</small></span></div>`).join('')||'<small class="dim">nenhum rascunho salvo</small>'}<div class="msg err" style="margin-top:10px">O jogo ainda não consome este JSON (veja LIMITS).</div>`,true),.8)
+};
+function renderAll(){if(!DB.ok||!S.sheet||!S.sheet.skills)return;const ae=document.activeElement;let selq=null,ss=null,se=null;
+  if(ae&&ae.dataset){for(const k of['b','f','rule','scn','pref','loot','dm','sp','cmp','q','strata','lock','csel']){if(ae.dataset[k]!==undefined){selq='[data-'+k+'="'+CSS.escape(ae.dataset[k])+'"]';break}}if(selq&&ae.selectionStart!=null){ss=ae.selectionStart;se=ae.selectionEnd}}
+  const sc=$$('#panel .colbox').map(c=>c.scrollTop);S.rep=validate(S.sheet,ctxBase());if(S.tab==='test')dmgInit();
+  RENDER.top();RENDER.field();$('#tabs').innerHTML=TABLIST.map(([k,l])=>`<button data-a="tab" data-arg="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('');
+  $('#panel').innerHTML=VIEW[S.tab]();[['kit','kit'],['rules','rules'],['loot','loot'],['app','img']].forEach(([sec,dz])=>$$('#panel [data-sec="'+sec+'"]').forEach(e=>{if(!e.dataset.dz)e.dataset.dz=dz}));$$('#panel .colbox').forEach((c,i)=>c.scrollTop=sc[i]||0);
+  if(selq){const n=$(selq);if(n&&!n.disabled){n.focus({preventScroll:true});try{if(ss!=null&&n.setSelectionRange)n.setSelectionRange(ss,se)}catch(e){}}}
+  drawPreview();fillThumbs()}
+function paintDirty(){const d=$('#dirty');if(d)d.style.visibility=S.dirty?'visible':'hidden'}
+
+/* ---- visual: miniaturas, galeria, cores por tipo, barra de probabilidades ---- */
+function fnColor(e){const f=e.fn;if(f==='physical')return'#ff837a';if(f==='magic')return'#c9a0ff';if(f==='prayer'||f==='resource')return'#f5f58c';if(['heal','buff','support','control','defense'].includes(f))return'#8fe3a0';return'#ffc27a'}
+const PCOL=['#ff837a','#c9a0ff','#8fe3a0','#5f8fd6','#f5f58c','#ffc27a','#8fd0ff','#b8b8c8'];
+async function fillThumbs(){const el=$('#apThumbs');if(!el)return;let v=null;try{v=await variants()}catch(e){}
+  if(!v){el.innerHTML='<div class="drop" style="padding:14px;text-align:center;width:100%;color:var(--dim)">Nenhuma imagem. Use <b>PROJECT ASSET…</b> (galeria) ou <b>IMPORT FILE…</b>.</div>';return}
+  const ap=S.sheet.appearance,mk=(c,cap)=>`<div class="thumb"><img src="${c.toDataURL()}" alt="${cap}"><span>${cap}</span></div>`;
+  el.innerHTML=mk(v.orig,'ORIGINAL')+mk(v.combat,'COMBATE · '+ap.mode)+mk(v.world,'EXPLORAÇÃO · '+ap.world_mode)}
+function openGallery(){const q=(S.gq||'').toLowerCase(),L=DB.battlers.filter(n=>!q||n.toLowerCase().includes(q));
+  openModal('PROJECT ASSET · battlers do jogo',`<div class="flexc"><input data-q="gq" data-qr="GL" value="${esc(S.gq||'')}" placeholder="filtrar por nome…" class="grow"><small class="dim">${L.length} de ${DB.battlers.length} · clique para usar</small></div><div class="gal">${L.map(n=>`<div class="gcard" data-a="pickBattler" data-arg="${esc(n)}"><img data-path="${esc(DB.K.battlersDir+n)}" alt="${esc(n)}" loading="lazy"><span>${esc(n.replace(/\.png$/i,''))}</span></div>`).join('')}</div>`);
+  $$('#modalBox img[data-path]').forEach(async im=>{try{im.src=await Src.url(im.dataset.path)}catch(e){}})}
+RENDER.GL=()=>{const ae=document.activeElement,p=ae&&ae.selectionStart;openGallery();const n=$('#modalBox [data-q="gq"]');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}};
+ACT.gallery=()=>openGallery();
+ACT.pickBattler=async n=>{closeModal();await setImageFromProject(n)};
+</script>
+</body>
+</html>
