@@ -665,7 +665,7 @@ Além dos itens D-241/D-242, oito itens PHYS usam ATK/DEF e ritmo normais, custa
 
 ## Casting Stones (D-255, 2026-12-05 — mecânica implementada; opção C aprovada)
 
-Quinze pedras consumíveis conjuram a magia/prece original sem cobrar HP, EN, PP ou SP; pagam o ACT original. MEND e Refuah também funcionam no mapa (20/25 HP). As pedras vêm apenas dos quatro NPCs por estrato: Stonekeeper (compra), Engraver (troca 2 por 1), Nameless Magus (duelo) e Forsaken Scribe (presente de magia desconhecida). Ofertas e transações persistem no save v4. A opção C do arremesso foi aprovada; a rocha é o único projétil e o VFX original entra no impacto, inclusive em self/aliados. As figuras dos NPCs usam a opção C escolhida; os diálogos e o adversário do Magus aguardam o criador. Ver D-255 no GDD/DECISIONS e `tests/verify_casting_stones.gd`.
+Quinze pedras consumíveis conjuram a magia/prece original sem cobrar HP, EN, PP ou SP; cada uma paga exatamente 1 ACT e atinge 1 alvo, mesmo quando a magia original é em área. MEND e Refuah também funcionam no mapa (20/25 HP). As pedras vêm apenas dos quatro NPCs por estrato: Stonekeeper (compra), Engraver (troca 2 por 1), Nameless Magus (duelo) e Forsaken Scribe (presente de magia desconhecida). Ofertas e transações persistem no save v4. A opção C do arremesso foi aprovada; a rocha é o único projétil e o VFX original entra no impacto, inclusive em self/aliados. As figuras dos NPCs usam a opção C escolhida; os diálogos e o adversário do Magus aguardam o criador. Ver D-255 no GDD/DECISIONS e `tests/verify_casting_stones.gd`.
 
 ## Histórico
 

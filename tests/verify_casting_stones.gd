@@ -68,6 +68,7 @@ func _run() -> void:
 	await _test_upgrades_use_base()
 	await _test_vfx_targets()
 	await _test_stone_vfx_starts_at_impact()
+	await _test_single_target_effects()
 	await _test_battle_parity()
 	await _test_plan_flow()
 	await _test_queue_and_silence()
@@ -82,20 +83,20 @@ func _test_catalog() -> void:
 	check(SurvivalCastingStones.all_ids().size() == 15, "exactly 15 Casting Stones")
 	var expected := {
 		"casting_stone_mend": ["mend", "mazik", 1, 48, "both", "self"],
-		"casting_stone_ignoma": ["ignoma", "mazik", 2, 50, "battle", "enemy"],
-		"casting_stone_thunder_call": ["thunder_call", "mazik", 2, 58, "battle", "all_enemies"],
+		"casting_stone_ignoma": ["ignoma", "mazik", 1, 50, "battle", "enemy"],
+		"casting_stone_thunder_call": ["thunder_call", "mazik", 1, 58, "battle", "enemy"],
 		"casting_stone_weaken": ["weaken", "mazik", 1, 52, "battle", "enemy"],
-		"casting_stone_mark_of_sun": ["mark_of_sun", "mazik", 4, 66, "battle", "enemy"],
+		"casting_stone_mark_of_sun": ["mark_of_sun", "mazik", 1, 66, "battle", "enemy"],
 		"casting_stone_seti": ["seti", "animal", 1, 60, "battle", "enemy"],
-		"casting_stone_hema": ["hema", "animal", 2, 56, "battle", "enemy"],
+		"casting_stone_hema": ["hema", "animal", 1, 56, "battle", "enemy"],
 		"casting_stone_seshen": ["seshen", "animal", 1, 58, "battle", "enemy"],
-		"casting_stone_kha_heka": ["kha_heka", "animal", 2, 56, "battle", "enemy"],
-		"casting_stone_metut_iguep": ["metut_iguep", "animal", 2, 58, "battle", "all_enemies"],
+		"casting_stone_kha_heka": ["kha_heka", "animal", 1, 56, "battle", "enemy"],
+		"casting_stone_metut_iguep": ["metut_iguep", "animal", 1, 58, "battle", "enemy"],
 		"casting_stone_refuah": ["refuah", "prayer", 1, 90, "both", "ally"],
 		"casting_stone_raam": ["raam", "prayer", 1, 90, "battle", "enemy"],
-		"casting_stone_magen": ["magen", "prayer", 2, 90, "battle", "all_allies"],
+		"casting_stone_magen": ["magen", "prayer", 1, 90, "battle", "ally"],
 		"casting_stone_zohar": ["zohar", "prayer", 1, 90, "battle", "ally"],
-		"casting_stone_mishpat": ["mishpat", "prayer", 2, 90, "battle", "enemy"],
+		"casting_stone_mishpat": ["mishpat", "prayer", 1, 90, "battle", "enemy"],
 	}
 	var seen := {}
 	for id in SurvivalCastingStones.all_ids():
@@ -128,6 +129,28 @@ func _test_catalog() -> void:
 		check(not SurvivalData.SHOP_FIXED.has(id) and not SurvivalData.SHOP_ROTATING.has(id), "%s not in normal shop" % id)
 		check(not SurvivalAllies.ITEM_REQUESTS.has(id), "%s not a recruit gift" % id)
 	check(SurvivalData.shop_item("casting_stone_mend").is_empty() == false, "shop_item resolves a stone")
+	# Tooltip: efeito legível, 1 alvo, 1 ACT e sem repetir o nome da magia.
+	var magen_info := SurvivalCastingStones.info("casting_stone_magen")
+	check(magen_info.contains("DEF stage") and magen_info.contains("One ally") and magen_info.contains("1 ACT"),
+		"Magen tooltip states the effect, single ally and 1 ACT")
+	check(not magen_info.contains("Magen"), "Magen tooltip does not repeat the spell name")
+	var thunder_info := SurvivalCastingStones.info("casting_stone_thunder_call")
+	check(thunder_info.contains("lightning") and thunder_info.contains("one foe"), "Thunder Call tooltip states the effect and one foe")
+	check(not thunder_info.contains("all foes"), "Thunder Call tooltip is not area")
+	# Toda pedra: efeito não vazio, 1 ACT, 1 alvo e nenhuma repetição do nome da magia.
+	for id in SurvivalCastingStones.all_ids():
+		var tooltip := SurvivalCastingStones.info(id)
+		var short := SurvivalCastingStones.short_info(id)
+		check(not SurvivalCastingStones.desc(id).is_empty(), "%s has an effect text" % id)
+		check(tooltip.begins_with(SurvivalCastingStones.desc(id)), "%s tooltip starts with the effect" % id)
+		check(tooltip.contains("1 ACT") and short.contains("1 ACT"), "%s states exactly 1 ACT in both tooltips" % id)
+		check(tooltip.contains("One enemy") or tooltip.contains("One ally") or tooltip.contains("Self"),
+			"%s states exactly one target" % id)
+		check(not tooltip.contains("all foes") and not tooltip.contains("all allies"),
+			"%s tooltip does not claim an area" % id)
+		check(not tooltip.contains(SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(id))),
+			"%s tooltip does not repeat the spell name" % id)
+	check(SurvivalCastingStones.info("casting_stone_mend").contains("20 HP on the map"), "MEND tooltip states the map amount")
 
 
 func _test_npc_figures() -> void:
@@ -526,6 +549,13 @@ func _test_npc_ui() -> void:
 	check(opts_k.size() == 5, "Stonekeeper UI shows 4 offers + LEAVE")
 	var sid_k := String(rec_k.offers[0])
 	check(_select_event_option(opts_k, "stone:buy:" + sid_k), "Stonekeeper buy option exists")
+	for opt: Dictionary in opts_k:
+		if String(opt.id).begins_with("stone:buy:"):
+			var shown := String(opt.get("info", ""))
+			check(shown.contains("1 ACT") and shown.contains("|"),
+				"Stonekeeper offer shows the effect, single target and 1 ACT")
+			check(not shown.contains(SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(
+				String(opt.id).get_slice(":", 2)))), "Stonekeeper offer does not repeat the spell name")
 	var before_k := int(SurvivalState.data().get(sid_k, 0))
 	w.confirm_event()
 	check(int(SurvivalState.data().get(sid_k, 0)) == before_k + 1, "Stonekeeper UI buy increments the stone")
@@ -647,7 +677,7 @@ func _test_upgrades_use_base() -> void:
 	SkillBook.set_survival_upgrades(upgrades)
 	var up := SkillBook.def(&"ignoma")
 	check(int(up.acts) == 1 and int(up.power) == 15 and int(up.en) == 2, "D-218 upgrades apply to the learned spell")
-	check(SurvivalCastingStones.act_cost("casting_stone_ignoma") == 2, "stone ACT uses the base 2, not the upgraded 1")
+	check(SurvivalCastingStones.act_cost("casting_stone_ignoma") == 1, "stone always costs 1 ACT")
 	check(SurvivalCastingStones.price("casting_stone_ignoma") == 50, "stone price uses base EN 5, not upgraded 2")
 	_reset_units()
 	SurvivalState.patch({"casting_stone_ignoma": 1})
@@ -655,7 +685,7 @@ func _test_upgrades_use_base() -> void:
 	var hp0 := target.current_hp
 	var ok_stone := await _cast_stone("casting_stone_ignoma", hero, target)
 	check(ok_stone, "stone cast with personal upgrades active")
-	check(hero.acts_available == 2, "stone paid the base 2 ACT, not the upgraded 1")
+	check(hero.acts_available == 3, "stone paid exactly 1 ACT")
 	check(not SkillBook.is_stone_cast(), "stone cast mode is cleared after resolution")
 	var stone_damage := hp0 - target.current_hp
 	# Magia aprendida sem upgrade: mesma base da pedra.
@@ -695,8 +725,8 @@ func _test_vfx_targets() -> void:
 		["enemy single", hero, foes[0], "casting_stone_ignoma"],
 		["ally single", hero, ally, "casting_stone_refuah"],
 		["self", hero, hero, "casting_stone_mend"],
-		["all enemies", hero, null, "casting_stone_thunder_call"],
-		["all allies", hero, null, "casting_stone_magen"],
+		["enemy (Thunder Call)", hero, foes[0], "casting_stone_thunder_call"],
+		["ally (Magen)", hero, ally, "casting_stone_magen"],
 	]
 	for c in cases:
 		await b._present_casting_stone(c[1], &"ignoma", c[2], c[3])
@@ -886,9 +916,42 @@ func _status_signature(u: BattleUnit) -> String:
 	})
 
 
+func _test_single_target_effects() -> void:
+	await _new_battle()
+	# Thunder Call: uma pedra atinge só o inimigo escolhido, mesmo a magia sendo 3T.
+	_reset_units()
+	SurvivalState.patch({"casting_stone_thunder_call": 1})
+	var hp := [foes[0].current_hp, foes[1].current_hp, foes[2].current_hp]
+	var ok_thunder := await _cast_stone("casting_stone_thunder_call", hero, foes[0])
+	check(ok_thunder, "Thunder Call stone resolves")
+	check(foes[0].current_hp < hp[0], "Thunder Call stone hits the chosen enemy")
+	check(foes[1].current_hp == hp[1] and foes[2].current_hp == hp[2],
+		"Thunder Call stone does not hit the other enemies")
+	# Metut iguep: nuvem só no alvo escolhido.
+	_reset_units()
+	SurvivalState.patch({"casting_stone_metut_iguep": 1})
+	var ok_metut := await _cast_stone("casting_stone_metut_iguep", hero, foes[0])
+	check(ok_metut, "Metut iguep stone resolves")
+	check(foes[0].venom_clouds.size() == 1, "Metut cloud is on the chosen enemy")
+	check(foes[1].venom_clouds.is_empty() and foes[2].venom_clouds.is_empty(),
+		"Metut cloud is not on the other enemies")
+	# Magen: estágio de DEF só no aliado escolhido.
+	_reset_units()
+	SurvivalState.patch({"casting_stone_magen": 1})
+	var ok_magen := await _cast_stone("casting_stone_magen", hero, ally)
+	check(ok_magen, "Magen stone resolves")
+	check(ally.def_stages.size() == 1, "Magen gives DEF to the chosen ally")
+	check(hero.def_stages.is_empty(), "Magen does not give DEF to the other ally")
+	b.queue_free()
+	await process_frame
+	SurvivalState.clear()
+
+
 func _test_battle_parity() -> void:
 	await _new_battle()
-	var melee := ["ignoma", "thunder_call", "weaken", "mark_of_sun", "seti", "hema", "seshen", "kha_heka", "metut_iguep", "mend"]
+	# Área original (Thunder Call, Metut, Magen) é testada no alvo único em
+	# `_test_single_target_effects`; a paridade exata de área foi substituída pela regra do criador.
+	var melee := ["ignoma", "weaken", "mark_of_sun", "seti", "hema", "seshen", "kha_heka", "mend"]
 	for spell_name in melee:
 		var sid := SurvivalCastingStones.id_for_spell(StringName(spell_name))
 		check(not sid.is_empty(), "skill stone for %s" % spell_name)
@@ -950,10 +1013,10 @@ func _test_battle_parity() -> void:
 			&"metut_iguep":
 				check(target.venom_clouds.size() == 1, "Metut applies one venom cloud clock")
 	# Preces: Yoch usa a pedra e a prece aprendida.
-	for spell_name in ["refuah", "raam", "magen", "zohar", "mishpat"]:
+	for spell_name in ["refuah", "raam", "zohar", "mishpat"]:
 		var sid := SurvivalCastingStones.id_for_spell(StringName(spell_name))
 		var spell := StringName(spell_name)
-		var target: BattleUnit = hero if spell in [&"refuah", &"zohar"] else foes[0]
+		var target: BattleUnit = hero if spell in [&"refuah", &"zohar"] else (ally if spell == &"magen" else foes[0])
 		_reset_units()
 		SurvivalState.patch({sid: 1})
 		var known_spells: Array = (ally.get_meta("spells", []) as Array).duplicate()
@@ -1012,46 +1075,49 @@ func _test_battle_parity() -> void:
 
 func _test_plan_flow() -> void:
 	await _new_battle()
+	# Tooltip real do menu ITEM: nome da pedra uma vez, depois o efeito.
+	b.item_ids = ["casting_stone_mend"]
+	var tooltip := b.item_info(0)
+	check(tooltip.begins_with("C. Stone: MEND: Restores"), "ITEM tooltip: stone name followed by the effect")
+	check(not tooltip.contains("MEND: MEND"), "ITEM tooltip does not repeat the spell name")
+	check(tooltip.contains("1 ACT") and tooltip.contains("Self"), "ITEM tooltip states 1 ACT and the single target")
 	_reset_units()
 	b._planned.clear()
 	b._planned_skills.clear()
 	b._planned_targets.clear()
 	SurvivalState.patch({"casting_stone_mark_of_sun": 1, "casting_stone_ignoma": 2})
 	b.active_actor = hero
-	# Mark of Sun (4 ACT) não entra com 3 ACT.
-	hero.acts_available = 3
-	hero.turn_open_acts = 3
-	var rejected := await _plan_item("casting_stone_mark_of_sun", foes[0])
-	check(rejected.is_empty(), "Mark of Sun is rejected with 3 ACT")
-	check(b._planned.is_empty(), "rejected Mark of Sun leaves no queue entry")
-	# Com 4 ACT entra, reserva 4 e mantém a unidade.
-	hero.acts_available = 4
-	hero.turn_open_acts = 4
+	# Toda pedra custa 1 ACT: Mark of Sun entra com 1 e reserva 1.
+	hero.acts_available = 1
+	hero.turn_open_acts = 1
 	var mark := await _plan_item("casting_stone_mark_of_sun", foes[0])
 	check(not mark.is_empty() and String(mark.get("stone", "")) == "casting_stone_mark_of_sun", "Mark of Sun enters the real plan")
-	check(int(b._entry_cost(mark)) == 4, "Mark of Sun queue entry costs 4")
+	check(int(b._entry_cost(mark)) == 1, "Mark of Sun queue entry costs 1 ACT")
 	b._planned.append(0)
 	b._planned_skills.append(mark)
 	b._planned_targets.append(null)
-	check(b._planned_cost() == 4, "Mark of Sun reserves all 4 ACT")
+	check(b._planned_cost() == 1, "Mark of Sun reserves 1 ACT")
 	check(b._item_free("casting_stone_mark_of_sun") == 0, "Mark of Sun reserves its only unit")
+	# Sem ACT livre, uma segunda pedra não entra mesmo com unidade na bolsa.
+	var rejected := await _plan_item("casting_stone_ignoma", foes[1])
+	check(rejected.is_empty(), "a second stone is rejected with 0 free ACT")
 	# UNDO devolve o ACT reservado sem consumir a pedra.
 	b._planned.remove_at(b._planned.size() - 1)
 	b._planned_skills.remove_at(b._planned_skills.size() - 1)
 	b._planned_targets.remove_at(b._planned_targets.size() - 1)
 	check(b._planned_cost() == 0, "UNDO returns the Mark of Sun ACT")
 	check(int(SurvivalState.data().casting_stone_mark_of_sun) == 1, "UNDO does not consume the stone")
-	# Duas IGNOMA: 4 ACT e duas unidades; a terceira não existe.
-	hero.acts_available = 4
-	hero.turn_open_acts = 4
+	# Duas IGNOMA: 2 ACT e duas unidades; a terceira não existe.
+	hero.acts_available = 2
+	hero.turn_open_acts = 2
 	var first := await _plan_item("casting_stone_ignoma", foes[0])
+	b._planned.append(0); b._planned_skills.append(first); b._planned_targets.append(null)
 	var second := await _plan_item("casting_stone_ignoma", foes[1])
 	check(not first.is_empty() and not second.is_empty(), "two IGNOMA enter the real plan")
-	b._planned.append(0); b._planned_skills.append(first); b._planned_targets.append(null)
 	b._planned.append(0); b._planned_skills.append(second); b._planned_targets.append(null)
-	check(b._planned_cost() == 4, "two IGNOMA reserve 4 ACT")
+	check(b._planned_cost() == 2, "two IGNOMA reserve 2 ACT")
 	check(b._item_free("casting_stone_ignoma") == 0, "two IGNOMA reserve both units")
-	check(b._entry_cost(first) == 2 and b._entry_cost(second) == 2, "each IGNOMA costs 2 ACT")
+	check(b._entry_cost(first) == 1 and b._entry_cost(second) == 1, "each IGNOMA costs 1 ACT")
 	check(int(SurvivalState.data().casting_stone_ignoma) == 2, "planning does not consume either IGNOMA")
 	b._planned.clear(); b._planned_skills.clear(); b._planned_targets.clear()
 	# REPEAT revalida a unidade e o alvo.
@@ -1067,21 +1133,21 @@ func _test_queue_and_silence() -> void:
 	await _new_battle()
 	_reset_units()
 	SurvivalState.patch({"casting_stone_mark_of_sun": 1, "casting_stone_ignoma": 2})
-	# Mark of Sun custa 4 ACT: com 3 não pode entrar na fila.
-	hero.acts_available = 3
-	hero.turn_open_acts = 3
+	# Toda pedra custa 1 ACT.
+	hero.acts_available = 1
+	hero.turn_open_acts = 1
 	b._planned.clear()
 	b._planned_skills.clear()
 	b._planned_targets.clear()
 	var cost_detail := {"item": "casting_stone_mark_of_sun", "stone": "casting_stone_mark_of_sun"}
-	check(b._entry_cost(cost_detail) == 4, "Mark of Sun queue entry costs 4 ACT")
-	# Duas IGNOMA exigem 4 ACT e duas unidades; com 1 unidade a segunda não pode ser planejada.
+	check(b._entry_cost(cost_detail) == 1, "Mark of Sun queue entry costs 1 ACT")
+	# Duas IGNOMA exigem 2 ACT e duas unidades.
 	check(b._item_free("casting_stone_ignoma") == 2, "two IGNOMA units free before queue")
 	b._planned.append(0)
 	b._planned_skills.append({"item": "casting_stone_ignoma", "stone": "casting_stone_ignoma"})
 	b._planned_targets.append(null)
 	check(b._item_free("casting_stone_ignoma") == 1, "queued IGNOMA reserves one unit")
-	check(b._planned_cost() == 2, "one IGNOMA reserves 2 ACT")
+	check(b._planned_cost() == 1, "one IGNOMA reserves 1 ACT")
 	# Silence: a pedra não é consumida antes do commit; o ACT da fila se perde.
 	_reset_units()
 	b._planned.clear()
@@ -1152,11 +1218,11 @@ func _test_queue_and_silence() -> void:
 	# Commit único: depois do consumo, uma segunda tentativa não consome nem duplica.
 	_reset_units()
 	SurvivalState.patch({"casting_stone_ignoma": 1})
-	var commit1 := b._commit_casting_stone(hero, "casting_stone_ignoma", 2)
-	var commit2 := b._commit_casting_stone(hero, "casting_stone_ignoma", 2)
+	var commit1 := b._commit_casting_stone(hero, "casting_stone_ignoma", 1)
+	var commit2 := b._commit_casting_stone(hero, "casting_stone_ignoma", 1)
 	check(commit1 and not commit2, "stone commit is single-use")
 	check(int(SurvivalState.data().casting_stone_ignoma) == 0, "stone is consumed exactly once")
-	# Pedra usada como REAÇÃO: mesmo custo ACT, mesmo efeito, uma unidade.
+	# Pedra usada como REAÇÃO: custo de 1 ACT, mesmo efeito, uma unidade.
 	_reset_units()
 	SurvivalState.patch({"casting_stone_ignoma": 1})
 	hero.acts_available = 2
@@ -1185,7 +1251,7 @@ func _test_queue_and_silence() -> void:
 		await process_frame
 	check(bool(reaction_done[1]), "IGNOMA stone works as a reaction")
 	check(int(SurvivalState.data().casting_stone_ignoma) == 0, "reaction stone consumed")
-	check(hero.acts_available == 0, "reaction stone paid its 2 ACT")
+	check(hero.acts_available == 1, "reaction stone paid exactly 1 ACT")
 	b.in_reaction = false
 	b.queue_free()
 	await process_frame

@@ -1,6 +1,6 @@
 extends SceneTree
 ## D-255: grava o protótipo C (ou A/B) do arremesso na arena/HUD reais.
-## Cenários: enemy (IGNOMA), self (MEND), ally (Refuah), allies (Magen).
+## Cenários: enemy (IGNOMA), self (MEND), ally (Refuah), magen (1 aliado), thunder (1 inimigo).
 ## Uso:
 ##   Godot --path . --resolution 816x624 --fixed-fps 30 \
 ##     --write-movie captures/casting_stones/C_<cenario>.avi \
@@ -63,6 +63,7 @@ func _run() -> void:
 		"party": [yoch],
 		"casting_stone_ignoma": 3, "casting_stone_mend": 3,
 		"casting_stone_refuah": 3, "casting_stone_magen": 3,
+		"casting_stone_thunder_call": 3,
 		"gains": {"max_hp": 200, "max_en": 40, "atk": 0, "mak": 0, "defense": 40, "mef": 40, "agi": 40},
 	})
 	BattleUnit.damage_multiplier = 1.0
@@ -108,8 +109,10 @@ func _run() -> void:
 			await _cast_stone("casting_stone_mend", hero)
 		"ally":
 			await _cast_stone("casting_stone_refuah", ally)
-		"allies":
-			await _cast_stone("casting_stone_magen", null)
+		"magen", "allies":
+			await _cast_stone("casting_stone_magen", ally)
+		"thunder":
+			await _cast_stone("casting_stone_thunder_call", foes[0])
 	await _wait(2.4)
 	SurvivalState.clear()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SurvivalState.SAVE_PATH))

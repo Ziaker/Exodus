@@ -2899,10 +2899,11 @@ func _stone_event_options(npc: Dictionary) -> Array[Dictionary]:
 				var sold := int((rec.get("sold", {}) as Dictionary).get(sid, 0))
 				var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
 				if sold >= 3:
-					opts.append({"id": "stone:buy:" + sid, "label": "%s SOLD OUT" % nm})
+					opts.append({"id": "stone:buy:" + sid, "label": "%s SOLD OUT" % nm,
+						"info": SurvivalCastingStones.short_info(sid)})
 				else:
 					opts.append({"id": "stone:buy:" + sid, "label": "%s %dM (%d/3)" % [nm,
-						SurvivalCastingStones.price(sid), sold]})
+						SurvivalCastingStones.price(sid), sold], "info": SurvivalCastingStones.short_info(sid)})
 		"engraver":
 			opts = _stone_engraver_options(rec)
 		"magus":
@@ -2920,7 +2921,7 @@ func _stone_engraver_options(rec: Dictionary) -> Array[Dictionary]:
 	if stage.is_empty():
 		for sid: String in rec.get("offers", []):
 			opts.append({"id": "stone:output:" + sid, "label": "OUT: %s" % SurvivalCastingStones.spell_name(
-				SurvivalCastingStones.spell_of(sid))})
+				SurvivalCastingStones.spell_of(sid)), "info": SurvivalCastingStones.short_info(sid)})
 		return opts
 	if stage in ["first", "second"]:
 		var first := String(trade.get("first", ""))
@@ -2934,7 +2935,8 @@ func _stone_engraver_options(rec: Dictionary) -> Array[Dictionary]:
 			if stage == "second" and sid == first:
 				have -= 1
 			opts.append({"id": "stone:%s:%s" % [stage, sid], "label": "%s x%d" % [
-				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid)), have]})
+				SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid)), have],
+				"info": SurvivalCastingStones.short_info(sid)})
 		if start + per < owned.size():
 			opts.append({"id": "stone:page:%d" % (page + 1), "label": "MORE >"})
 		if page > 0:
@@ -2957,7 +2959,8 @@ func _stone_magus_options(rec: Dictionary) -> Array[Dictionary]:
 		for sid: String in rec.get("offers", []):
 			var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
 			var full := int(s.get(sid, 0)) + 2 > 99
-			opts.append({"id": "stone:claim:" + sid, "label": ("TAKE 2x " + nm) if not full else (nm + " NEEDS ROOM")})
+			opts.append({"id": "stone:claim:" + sid, "label": ("TAKE 2x " + nm) if not full else (nm + " NEEDS ROOM"),
+				"info": SurvivalCastingStones.short_info(sid)})
 	elif not bool(rec.get("duel_done", false)):
 		opts.append({"id": "stone:duel", "label": "DUEL FOR STONES"})
 	return opts
@@ -2968,7 +2971,8 @@ func _stone_scribe_options(rec: Dictionary) -> Array[Dictionary]:
 	var s := SurvivalState.data()
 	for sid: String in rec.get("offers", []):
 		var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
-		opts.append({"id": "stone:gift:" + sid, "label": ("TAKE " + nm) if int(s.get(sid, 0)) < 99 else (nm + " FULL")})
+		opts.append({"id": "stone:gift:" + sid, "label": ("TAKE " + nm) if int(s.get(sid, 0)) < 99 else (nm + " FULL"),
+			"info": SurvivalCastingStones.short_info(sid)})
 	if opts.is_empty():
 		opts.append({"id": "stone:none", "label": "NO UNKNOWN STONE"})
 	return opts
@@ -3949,11 +3953,19 @@ func _draw_extra_hud() -> void:
 				"MACCA: %dM   ITEMS x%d" % [macca, SurvivalState.total_items()], labels, service_index, service_feedback)
 		return
 	if event_open and not active_event.is_empty():
+		var eopts := event_options()
 		var labels: Array[String] = []
-		for o in event_options():
+		for o in eopts:
 			labels.append(String(o.label))
+		var efeed := String(event_feedback)
+		# Decisão do criador (2026-12-05): a oferta de pedra mostra o que a magia faz,
+		# quantos ACT custa e quantos alvos atinge, sem repetir o nome da magia.
+		if SurvivalCastingStones.is_npc_kind(String(active_event.get("kind", ""))) and not eopts.is_empty():
+			var sel_info := String((eopts[clampi(event_index, 0, eopts.size() - 1)] as Dictionary).get("info", ""))
+			if not sel_info.is_empty():
+				efeed = sel_info if efeed.is_empty() else efeed + "   |   " + sel_info
 		_draw_choice_bar(String(active_event.name), "HP %d/%d   MACCA %dM" % [int(s.get("fallen_hp", 0)),
-				SurvivalState.fallen_max_hp(), macca], labels, event_index, event_feedback)
+				SurvivalState.fallen_max_hp(), macca], labels, event_index, efeed)
 		return
 	if stairs_open:
 		var labels: Array[String] = []

@@ -2676,6 +2676,8 @@ var _last_acts_spent: int = 1
 ## D-255: a apresentação da pedra fica pendente até o ponto em que a magia original
 ## começaria o próprio voo; assim a rocha é o único projétil e o impacto entra no contato.
 var _pending_stone: Dictionary = {}
+## Decisão do criador (2026-12-05): toda pedra atinge exatamente 1 alvo, mesmo magias de área.
+var _stone_single_target: BattleUnit = null
 
 
 ## D-255: hooks do Survival. A batalha normal nunca recebe uma pedra, então ambos são no-op.
@@ -2716,7 +2718,7 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		_append_log("%s is bound by Shesasa and cannot use %s." % [unit.display_name, d.name])
 		_event("%s  BOUND" % short_name(unit))
 		return true
-	var affordable := unit.acts_available >= int(d.get("acts", 1)) if stone_mode \
+	var affordable := unit.acts_available >= 1 if stone_mode \
 			else SkillBook.affordable(skill, unit.acts_available, unit.current_en - extra, unit.current_hp,
 				unit.current_pp if unit.prays else 99, unit.stats.max_hp, unit.current_sp)
 	if not affordable:
@@ -2861,7 +2863,11 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 func _pay_skill(unit: BattleUnit, skill: StringName, extra: int, stone_mode: bool = false) -> int:
 	var d := SkillBook.def(skill)
 	var spent := 0
-	if bool(d.get("all_acts", false)):
+	if stone_mode:
+		# Decisão do criador (2026-12-05): toda Casting Stone custa exatamente 1 ACT.
+		if unit.spend_act():
+			spent = 1
+	elif bool(d.get("all_acts", false)):
 		while unit.acts_available > 0:
 			if not unit.spend_act():
 				break
@@ -4252,8 +4258,12 @@ func _skill_interleaved(attacker: BattleUnit, skill: StringName, reacting: bool,
 ## hit may counter-attack first (33% each, the first that passes).
 func _hero_magic(attacker: BattleUnit, skill: StringName, reacting: bool) -> void:
 	var targets: Array[BattleUnit] = []
-	for foe in hud.opponents:
-		if foe.is_alive(): targets.append(foe)
+	if SkillBook.is_stone_cast() and _stone_single_target != null and _stone_single_target.is_alive():
+		# Decisão do criador (2026-12-05): a pedra atinge só o alvo escolhido.
+		targets.append(_stone_single_target)
+	else:
+		for foe in hud.opponents:
+			if foe.is_alive(): targets.append(foe)
 	if targets.is_empty(): return
 	if not reacting and not bool(SkillBook.def(skill).get("undodgeable", false)):
 		for foe in targets:

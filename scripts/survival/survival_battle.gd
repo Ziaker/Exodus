@@ -1429,16 +1429,20 @@ func _execute_casting_stone(unit: BattleUnit, stone_id: String, recipient: Battl
 		var detail := {"pray": spell, "stone": stone_id, "stone_no_cost": true,
 			"target": recipient if recipient != null else unit, "extra": 0, "paid": 0, "owed": 0,
 			"en_paid": false}
+		_stone_single_target = recipient if recipient != null else unit
 		SkillBook.set_stone_cast(true)
 		var ok_prayer: bool = await prayer.execute(unit, detail, reacting)
 		SkillBook.set_stone_cast(false)
+		_stone_single_target = null
 		return ok_prayer
 	var detail := {"skill": spell, "stone": stone_id, "stone_no_cost": true}
 	if recipient != null:
 		detail["ally"] = recipient
+	_stone_single_target = recipient if recipient != null else unit
 	SkillBook.set_stone_cast(true)
 	var ok_skill: bool = await _execute_skill(unit, detail, reacting, recipient)
 	SkillBook.set_stone_cast(false)
+	_stone_single_target = null
 	return ok_skill
 
 

@@ -435,8 +435,9 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		_clear_stone_notes()
 	battle.tzaraat_begin_cast()
 	# D-244: Mattan spends every remaining free ACT (at least one) and gives it to the receiver.
-	var acts_needed := PrayerBook.act_cost(id)
-	var all_acts := PrayerBook.is_all_acts(id)
+	# Decisão do criador (2026-12-05): toda Casting Stone custa exatamente 1 ACT.
+	var acts_needed := 1 if stone_mode else PrayerBook.act_cost(id)
+	var all_acts := false if stone_mode else PrayerBook.is_all_acts(id)
 	if all_acts:
 		acts_needed = unit.acts_available
 	if unit.acts_available < 1 or (not all_acts and unit.acts_available < acts_needed):
@@ -541,12 +542,15 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			if reacting:
 				unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	elif id == PrayerBook.MAGEN:
-		var allies: Array = battle._allies_of(unit)
+		# Decisão do criador (2026-12-05): a pedra de Magen afeta só o aliado escolhido.
+		var magen_target: BattleUnit = d.get("target", unit)
+		var allies: Array = [magen_target] if stone_mode and magen_target != null else battle._allies_of(unit)
 		for ally in allies:
 			(ally as BattleUnit).def_stages.append(SkillFx.MAGEN_ROUNDS)
 		fx.play_magen(allies)
-		_log("%s prays Magen: all allies +1 DEF stage until the end of the next round (%d PP)." % [unit.display_name, _cost(d)])
-		_event("%s Magen → All allies  DEF ↑" % battle.short_name(unit))
+		_log("%s prays Magen: %s +1 DEF stage until the end of the next round (%d PP)." % [
+			unit.display_name, "one ally" if stone_mode else "all allies", _cost(d)])
+		_event("%s Magen → %s  DEF ↑" % [battle.short_name(unit), "One ally" if stone_mode else "All allies"])
 		if reacting:
 			unit.add_sp(BattleMath.SP_GAIN_PER_EVENT)
 	elif id == PrayerBook.CHEREV:

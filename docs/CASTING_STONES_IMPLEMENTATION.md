@@ -20,32 +20,34 @@ preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT �
 | # | Item | Magia/prece | Origem | ACT | Preço | Alvo | Mapa |
 |---:|---|---|---|---:|---:|---|---|
 | 1 | `casting_stone_mend` | MEND | Mazik | 1 | 48 | Self | sim (20 HP) |
-| 2 | `casting_stone_ignoma` | IGNOMA | Mazik | 2 | 50 | 1 inimigo | não |
-| 3 | `casting_stone_thunder_call` | THUNDER CALL | Mazik | 2 | 58 | todos os inimigos | não |
+| 2 | `casting_stone_ignoma` | IGNOMA | Mazik | 1 | 50 | 1 inimigo | não |
+| 3 | `casting_stone_thunder_call` | THUNDER CALL | Mazik | 1 | 58 | 1 inimigo | não |
 | 4 | `casting_stone_weaken` | WEAKEN | Mazik | 1 | 52 | 1 inimigo | não |
-| 5 | `casting_stone_mark_of_sun` | MARK OF SUN | Mazik | 4 | 66 | 1 inimigo | não |
+| 5 | `casting_stone_mark_of_sun` | MARK OF SUN | Mazik | 1 | 66 | 1 inimigo | não |
 | 6 | `casting_stone_seti` | Seti | Animal | 1 | 60 | 1 inimigo | não |
-| 7 | `casting_stone_hema` | Hema | Animal | 2 | 56 | 1 inimigo | não |
+| 7 | `casting_stone_hema` | Hema | Animal | 1 | 56 | 1 inimigo | não |
 | 8 | `casting_stone_seshen` | Seshen | Animal | 1 | 58 | 1 inimigo | não |
-| 9 | `casting_stone_kha_heka` | Kha Heka | Animal | 2 | 56 | 1 inimigo | não |
-| 10 | `casting_stone_metut_iguep` | Metut iguep | Animal | 2 | 58 | todos os inimigos | não |
+| 9 | `casting_stone_kha_heka` | Kha Heka | Animal | 1 | 56 | 1 inimigo | não |
+| 10 | `casting_stone_metut_iguep` | Metut iguep | Animal | 1 | 58 | 1 inimigo | não |
 | 11 | `casting_stone_refuah` | Refuah | Reza | 1 | 90 | 1 aliado | sim (25 HP) |
 | 12 | `casting_stone_raam` | Ra'am | Reza | 1 | 90 | 1 inimigo | não |
-| 13 | `casting_stone_magen` | Magen | Reza | 2 | 90 | todos os aliados | não |
+| 13 | `casting_stone_magen` | Magen | Reza | 1 | 90 | 1 aliado | não |
 | 14 | `casting_stone_zohar` | Zohar | Reza | 1 | 90 | 1 aliado | não |
-| 15 | `casting_stone_mishpat` | Mishpat | Reza | 2 | 90 | 1 inimigo | não |
+| 15 | `casting_stone_mishpat` | Mishpat | Reza | 1 | 90 | 1 inimigo | não |
 
 ## Contrato de conjuração
 
 - Qualquer personagem elegível ao comando ITEM usa a pedra; não é preciso conhecer a magia.
 - O fluxo original de `SkillBook`/`PrayerFlow` resolve a magia. A pedra não tem um segundo
   resolvedor, tabela de potência ou efeito próprio.
-- `stone` é uma política explícita: ACT original, zero HP/EN/PP/SP, `extra=0`, sem ZAHAV,
-  evolução, aprendizado, alteração de kit/raça ou bônus automático de relíquia.
-- Preço e ACT usam a ficha **base** (`SkillBook.def_base`); a resolução da pedra suspende os
-  upgrades D-218 do Anpu. A magia aprendida continua usando os upgrades normalmente.
-- Alvo, alcance, multiplicidade, POINT, timing, reação, condições, imunidades, duração,
-  cooldown e IMMEDIATE são os da magia/prece.
+- `stone` é uma política explícita: **1 ACT fixo para toda pedra**, zero HP/EN/PP/SP,
+  `extra=0`, sem ZAHAV, evolução, aprendizado, alteração de kit/raça ou bônus automático de
+  relíquia.
+- Preço usa a ficha **base** (`SkillBook.def_base`); o ACT da pedra é sempre 1. A resolução
+  suspende os upgrades D-218 do Anpu; a magia aprendida continua usando os upgrades normalmente.
+- A pedra atinge **exatamente 1 alvo** (1 inimigo, 1 aliado ou self para MEND), mesmo quando a
+  magia original é em área. POINT, timing, reação, condições, imunidades, duração, cooldown e
+  IMMEDIATE são os da magia/prece; área e multiplicidade originais não se aplicam.
 - SILENCE bloqueia quando bloquearia a magia. Antes do commit a pedra é preservada; depois do
   commit (ACT pago + unidade consumida) a interrupção perde a pedra.
 - Uma unidade por conjuração iniciada. Cancelamento, alvo inválido sem destino, alvo cheio
@@ -54,6 +56,17 @@ preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT �
   original começa no impacto. Self e aliados recebem a rocha no cartão antes do efeito original.
 - A apresentação do arremesso é uma etapa visual entre o commit e o VFX original; não cria
   turno, hit, contra-ataque, tick de VENO, evento global, janela de reação ou ACT extra.
+
+## Leitura do efeito na UI
+
+O jogador vê o que a pedra faz em todo lugar onde ela aparece:
+
+- **Menu ITEM da batalha:** o tooltip mostra `C. Stone: <nome>` seguido do **efeito**, do alvo
+  único, do local, de **1 ACT** e de `no HP/EN/PP/SP`; o nome da magia não se repete no texto.
+- **Bolsa/menu do mapa:** a linha da pedra usa o mesmo texto de efeito.
+- **Oferta dos quatro NPCs:** a barra do evento mostra o efeito da pedra destacada, o alvo
+  único e **1 ACT**; a compra/troca/presente/claim continua com o preço ou a condição.
+- **FIELD HEAL:** MEND e Refuah aparecem como `C. STONE — <nome>` com `+20/25 HP (no cost)`.
 
 ## Mapa
 
@@ -111,14 +124,14 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 - `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
 - `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
 - `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
-- `tests/verify_casting_stones.gd` — 1.341 verificações (catálogo, save, colocação, NPCs,
-  curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação, VFX hook).
+- `tests/verify_casting_stones.gd` — 1.426 verificações (catálogo, texto de efeito na UI,
+  save, colocação, NPCs, curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação,
+  VFX hook).
 - `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
 
 ## Pendências autorais (não decididas por este documento)
 
-1. **Estética do arremesso:** escolher A, B ou C após os vídeos; a variante A está ativa como
-   placeholder.
+1. **Estética do arremesso:** C escolhida e ativa (2026-12-05); A/B ficam como histórico.
 2. **Figuras dos NPCs:** opção C escolhida (Stonekeeper `P99_if魔界人1.png`, Engraver
    `P99_if魔界人5.png`, Magus `P99_メシア02.png`, Scribe `P99_一般♂20.png`). Os **diálogos**
    continuam provisórios até a homologação do criador.
@@ -130,6 +143,6 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 
 ## Evidência
 
-Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1341 FAILED: 0`.
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1426 FAILED: 0`.
 Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
 entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).

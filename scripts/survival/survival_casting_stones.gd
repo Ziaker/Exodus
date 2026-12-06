@@ -40,11 +40,11 @@ const ORIGIN_ORDER: Array[String] = ["mazik", "animal", "prayer"]
 ## A ordem é a do catálogo aprovado (página 04 do brief).
 const DEFS := [
 	{"id": "casting_stone_mend", "spell": "mend",
-		"desc": "Restores 8 HP and cleanses burns and bleeds (self)."},
+		"desc": "Restores 8 HP and cleanses burns/bleeds (20 HP on the map; self)."},
 	{"id": "casting_stone_ignoma", "spell": "ignoma",
 		"desc": "Power 10 fire magic on one foe; 35% BURN."},
 	{"id": "casting_stone_thunder_call", "spell": "thunder_call",
-		"desc": "Power 10 lightning on all foes; 1-2 bolts each."},
+		"desc": "Power 10 lightning on one foe; 1-2 bolts."},
 	{"id": "casting_stone_weaken", "spell": "weaken",
 		"desc": "IMMEDIATE; lowers one foe's MEF by 5 + 50% MAK until battle end."},
 	{"id": "casting_stone_mark_of_sun", "spell": "mark_of_sun",
@@ -58,13 +58,13 @@ const DEFS := [
 	{"id": "casting_stone_kha_heka", "spell": "kha_heka",
 		"desc": "Power 8 magic on one foe; steals 8 + MAK/2 EN."},
 	{"id": "casting_stone_metut_iguep", "spell": "metut_iguep",
-		"desc": "Venom cloud on all foes: +1 VENO at the start of the next 3 rounds."},
+		"desc": "Venom cloud on one foe: +1 VENO at the start of the next 3 rounds."},
 	{"id": "casting_stone_refuah", "spell": "refuah",
 		"desc": "Heals one ally 20 HP (25 on the map)."},
 	{"id": "casting_stone_raam", "spell": "raam",
 		"desc": "Lightning on one foe: 10 + MAK - MEF."},
 	{"id": "casting_stone_magen", "spell": "magen",
-		"desc": "+1 DEF stage to all allies until the end of the next round."},
+		"desc": "+1 DEF stage to one ally until the end of the next round."},
 	{"id": "casting_stone_zohar", "spell": "zohar",
 		"desc": "Widens one ally's POINT zone until the end of the next round."},
 	{"id": "casting_stone_mishpat", "spell": "mishpat",
@@ -126,10 +126,10 @@ static func origin(id: String) -> String:
 	return String(CODEX.origin_of(spell_of(id)))
 
 
+## Decisão do criador (2026-12-05): TODA Casting Stone custa exatamente 1 ACT.
+## O ACT original da magia/prece continua valendo para a conjuração aprendida.
 static func act_cost(id: String) -> int:
-	if is_prayer(id):
-		return PrayerBook.act_cost(spell_of(id))
-	return int(SkillBook.def_base(spell_of(id)).get("acts", 1))
+	return 1 if is_stone(id) else 0
 
 
 ## 40 + 2 × EN base (Mazik/Animal) ou 90 fixos (preces). Sem inflação, desconto ou upgrade.
@@ -145,38 +145,46 @@ static func context(id: String) -> String:
 	return "both" if spell_of(id) in [&"mend", &"refuah"] else "battle"
 
 
+## Decisão do criador (2026-12-05): TODA pedra afeta exatamente 1 alvo, mesmo quando a
+## magia original é em área. Magias ofensivas escolhem 1 inimigo; Magen escolhe 1 aliado;
+## MEND continua self. Área, multiplicidade e "todos" da magia original não se aplicam.
 static func target(id: String) -> String:
 	var spell := spell_of(id)
-	if PrayerBook.SPELLS.has(spell):
-		match String(PrayerBook.entry(spell).get("target", "self")):
-			"ally": return "ally"
-			"allies": return "all_allies"
-			"enemies": return "all_enemies"
-			"enemy": return "enemy"
-			_: return "self"
-	var d := SkillBook.def(spell)
-	if String(d.get("kind", "")) == "heal" and String(d.get("targets", "")) == "":
+	if spell == &"mend":
 		return "self"
-	if String(d.get("targets", "")) == "3T":
-		return "all_enemies"
+	if PrayerBook.SPELLS.has(spell):
+		return "ally" if String(PrayerBook.entry(spell).get("target", "self")) in ["ally", "allies"] else "enemy"
 	return "enemy"
 
 
 static func target_label(id: String) -> String:
 	match target(id):
-		"all_enemies": return "All enemies"
-		"all_allies": return "All allies"
 		"ally": return "One ally"
 		"self": return "Self"
 		_: return "One enemy"
+
+
+## Efeito legível da pedra. É o texto mostrado ao jogador: nunca repete o nome da magia,
+## que já aparece no nome do item (decisão do criador, 2026-12-05).
+static func desc(id: String) -> String:
+	for d in DEFS:
+		if String(d.id) == id:
+			return String(d.desc)
+	return ""
+
+
+## Linha curta para a oferta dos NPCs: efeito + 1 ACT + alvo.
+static func short_info(id: String) -> String:
+	if not is_stone(id):
+		return ""
+	return "%s | %s | 1 ACT" % [desc(id), target_label(id)]
 
 
 static func info(id: String) -> String:
 	if not is_stone(id):
 		return ""
 	var where := "Battle + map" if context(id) == "both" else "Battle"
-	return "%s | %s | %s | %d ACT | no HP/EN/PP/SP" % [spell_name(spell_of(id)),
-		target_label(id), where, act_cost(id)]
+	return "%s | %s | %s | %d ACT | no HP/EN/PP/SP" % [desc(id), target_label(id), where, act_cost(id)]
 
 
 static func is_usable_on_map(id: String) -> bool:
