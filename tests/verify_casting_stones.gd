@@ -116,10 +116,10 @@ func _test_catalog() -> void:
 		check(SurvivalData.item_npc_only(id), "%s is NPC-only (not normal shop)" % id)
 		check(SurvivalData.item_context(id) == String(e[4]), "%s item context agrees" % id)
 		var nm := String(SurvivalCastingStones.entry(id).name)
-		check(nm.begins_with("C. Stone: "), "%s display prefix" % id)
+		check(nm.begins_with("Stone: "), "%s display prefix" % id)
 		check(nm != nm.to_upper() or String(e[0]).to_upper() == String(e[0]), "%s preserves spell case" % id)
-	check(SurvivalCastingStones.entry("casting_stone_raam").name == "C. Stone: Ra'am", "Ra'am spelling preserved")
-	check(SurvivalCastingStones.entry("casting_stone_mend").name == "C. Stone: MEND", "MEND spelling preserved")
+	check(SurvivalCastingStones.entry("casting_stone_raam").name == "Stone: Ra'am", "Ra'am spelling preserved")
+	check(SurvivalCastingStones.entry("casting_stone_mend").name == "Stone: MEND", "MEND spelling preserved")
 	for prayer in ["casting_stone_refuah", "casting_stone_raam", "casting_stone_magen",
 			"casting_stone_zohar", "casting_stone_mishpat"]:
 		check(SurvivalCastingStones.price(prayer) == 90, "%s costs 90" % prayer)
@@ -469,9 +469,9 @@ func _test_field_heals() -> void:
 	SurvivalState.patch({"casting_stone_mend": 1, "fallen_hp": SurvivalState.fallen_max_hp() - 30})
 	var mend_def: Dictionary = w.FIELD_HEAL_DEFS["mend"]
 	var refuah_def: Dictionary = w.FIELD_HEAL_DEFS["refuah"]
-	var mend_entry := {"caster_uid": "", "caster_name": "C. STONE", "spell": "mend",
+	var mend_entry := {"caster_uid": "", "caster_name": "STONE", "spell": "mend",
 		"stone": "casting_stone_mend", "def": mend_def}
-	var refuah_entry := {"caster_uid": "", "caster_name": "C. STONE", "spell": "refuah",
+	var refuah_entry := {"caster_uid": "", "caster_name": "STONE", "spell": "refuah",
 		"stone": "casting_stone_refuah", "def": refuah_def}
 	var hp0 := int(SurvivalState.data().fallen_hp)
 	var en0 := int(SurvivalState.data().fallen_en)
@@ -1075,11 +1075,12 @@ func _test_battle_parity() -> void:
 
 func _test_plan_flow() -> void:
 	await _new_battle()
-	# Tooltip real do menu ITEM: nome da pedra uma vez, depois o efeito.
+	# Tooltip real do menu ITEM: só o efeito; o nome já está na linha da pedra.
 	b.item_ids = ["casting_stone_mend"]
 	var tooltip := b.item_info(0)
-	check(tooltip.begins_with("C. Stone: MEND: Restores"), "ITEM tooltip: stone name followed by the effect")
-	check(not tooltip.contains("MEND: MEND"), "ITEM tooltip does not repeat the spell name")
+	check(tooltip.begins_with("Restores"), "ITEM tooltip starts with the effect")
+	check(not tooltip.contains("Stone") and not tooltip.contains("MEND"),
+		"ITEM tooltip does not repeat the stone or spell name")
 	check(tooltip.contains("1 ACT") and tooltip.contains("Self"), "ITEM tooltip states 1 ACT and the single target")
 	_reset_units()
 	b._planned.clear()

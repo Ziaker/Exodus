@@ -95,7 +95,7 @@ static func entry(id: String) -> Dictionary:
 		if String(d.id) == id:
 			var spell := StringName(d.spell)
 			var def := {
-				"id": id, "name": "C. Stone: " + spell_name(spell), "spell": String(spell),
+				"id": id, "name": "Stone: " + spell_name(spell), "spell": String(spell),
 				"kind": "casting_stone", "context": context(id), "target": target(id),
 				"price": -1, "npc_only": true, "desc": String(d.desc),
 				"info": info(id),

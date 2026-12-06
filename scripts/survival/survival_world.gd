@@ -5264,7 +5264,7 @@ func use_item_on_map(item_id: String, uid: String) -> String:
 			var spell := SurvivalCastingStones.spell_of(item_id)
 			if not spell in [&"mend", &"refuah"]:
 				return "This stone can only be used in battle."
-			var entry := {"caster_uid": "", "caster_name": "C. STONE", "spell": String(spell),
+			var entry := {"caster_uid": "", "caster_name": "STONE", "spell": String(spell),
 				"stone": item_id, "def": FIELD_HEAL_DEFS[String(spell)]}
 			return cast_field_heal(entry, uid)
 	var amount := int(def.get("amount", 0))
@@ -6925,7 +6925,7 @@ func field_heal_rows() -> Array[Dictionary]:
 		if int(s.get(stone_id, 0)) <= 0:
 			continue
 		var spell := String(SurvivalCastingStones.spell_of(stone_id))
-		rows.append({"caster_uid": "", "caster_name": "C. STONE", "spell": spell,
+		rows.append({"caster_uid": "", "caster_name": "STONE", "spell": spell,
 			"stone": stone_id, "def": FIELD_HEAL_DEFS[spell]})
 	for sk in s.get("skills", []):
 		var k := String(sk)
@@ -7105,7 +7105,7 @@ func _draw_menu_field_heal(b: Rect2) -> void:
 			var row_name := "%s — %s" % [String(hr.caster_name), String(hr.def.name)]
 			var row_info := String(hr.def.info)
 			if hr.has("stone"):
-				row_name = "C. STONE — %s" % String(hr.def.name)
+				row_name = "STONE — %s" % String(hr.def.name)
 				row_info = "+%d HP (no cost)" % int(hr.def.amount)
 			_text(bold_font(), ("> " if sel else "  ") + row_name, b.position.x + 18, y + 2, 12, Color.WHITE if sel else INK)
 			_text(ui_font, row_info, b.end.x - 20, y + 2, 11, GREEN_INK, HORIZONTAL_ALIGNMENT_RIGHT)

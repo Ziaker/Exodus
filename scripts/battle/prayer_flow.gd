@@ -19,7 +19,7 @@ var menu_ids: Array[StringName] = []
 var menu_info: Array[String] = []
 var _choice := -1
 var _plan_start_pp := 0
-## D-255: durante uma prece em pedra, os logs trocam o custo nominal em PP por "C. Stone".
+## D-255: durante uma prece em pedra, os logs trocam o custo nominal em PP por "Stone".
 var _stone_pp_note := ""
 var _stone_pp_short := ""
 var _stone_alt_note := ""
@@ -430,7 +430,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 		var nominal_cost := _cost(d)
 		_stone_pp_note = "(%d PP)" % nominal_cost
 		_stone_pp_short = "%d PP" % nominal_cost
-		_stone_alt_note = "(C. Stone, 1 ACT)"
+		_stone_alt_note = "(Stone, 1 ACT)"
 	else:
 		_clear_stone_notes()
 	battle.tzaraat_begin_cast()
@@ -505,7 +505,7 @@ func execute(unit: BattleUnit, detail: Dictionary, reacting: bool) -> bool:
 			d["done"] = true
 			_clear_stone_notes()
 			return true
-		_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
+		_log("%s casts %s from a Stone (%d ACT, no HP/EN/PP/SP)." % [
 			unit.display_name, PrayerBook.spell_name(id), acts_needed])
 		var stone_target: BattleUnit = d.get("target", unit)
 		await battle._present_casting_stone(unit, id, stone_target, stone_id)
@@ -1606,7 +1606,7 @@ func battle_end(victory: bool) -> void:
 func _log(text: String) -> void:
 	if not _stone_pp_note.is_empty():
 		text = text.replace(_stone_pp_note, _stone_alt_note)
-		text = text.replace(_stone_pp_short, "C. Stone")
+		text = text.replace(_stone_pp_short, "Stone")
 	battle._append_log(text)
 
 

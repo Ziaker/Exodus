@@ -1198,7 +1198,9 @@ func item_info(index: int) -> String:
 	if def.is_empty():
 		return ""
 	if SurvivalCastingStones.is_stone(item_ids[index]):
-		return "%s: %s" % [String(def.name), String(def.info)]
+		# Decisão do criador (2026-12-05): a linha já mostra Stone: <magia>; o tooltip
+		# traz só o efeito, para não repetir o nome no texto.
+		return String(def.info)
 	return "%s: %s" % [NameCase.of(String(def.name)), String(def.info)]
 
 
@@ -1455,7 +1457,7 @@ func _commit_casting_stone(unit: BattleUnit, stone_id: String, acts: int) -> boo
 		return true
 	if acts > 0:
 		unit.grant_acts(acts)
-	_append_log("%s: the C. Stone is no longer in the bag; cast cancelled." % unit.display_name)
+	_append_log("%s: the Stone is no longer in the bag; cast cancelled." % unit.display_name)
 	return false
 
 

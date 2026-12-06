@@ -13,7 +13,7 @@ A decisão canônica é a **D-255** em `docs/DECISIONS.md`; o GDD, `SURVIVAL_MOD
 
 ## Catálogo (15)
 
-O item é `casting_stone_<magia>`; o nome exibido é `C. Stone: <grafia original>`. O preço do
+O item é `casting_stone_<magia>`; o nome exibido é `Stone: <grafia original>`. O preço do
 Stonekeeper é derivado do código: **40 + 2 × EN base** para Mazik/Animal e **90 fixos** para
 preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT é o original.
 
@@ -61,12 +61,12 @@ preces. O custo de conjuração é sempre **0 HP / 0 EN / 0 PP / 0 SP**; o ACT �
 
 O jogador vê o que a pedra faz em todo lugar onde ela aparece:
 
-- **Menu ITEM da batalha:** o tooltip mostra `C. Stone: <nome>` seguido do **efeito**, do alvo
+- **Menu ITEM da batalha:** o tooltip mostra `Stone: <nome>` seguido do **efeito**, do alvo
   único, do local, de **1 ACT** e de `no HP/EN/PP/SP`; o nome da magia não se repete no texto.
 - **Bolsa/menu do mapa:** a linha da pedra usa o mesmo texto de efeito.
 - **Oferta dos quatro NPCs:** a barra do evento mostra o efeito da pedra destacada, o alvo
   único e **1 ACT**; a compra/troca/presente/claim continua com o preço ou a condição.
-- **FIELD HEAL:** MEND e Refuah aparecem como `C. STONE — <nome>` com `+20/25 HP (no cost)`.
+- **FIELD HEAL:** MEND e Refuah aparecem como `STONE — <nome>` com `+20/25 HP (no cost)`.
 
 ## Mapa
 

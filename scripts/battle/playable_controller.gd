@@ -2800,7 +2800,7 @@ func _execute_skill(unit: BattleUnit, detail: Dictionary, reacting: bool, planne
 		# COMMITTED: 1 ACT pago e uma unidade consumida, antes do arremesso.
 		if not _commit_casting_stone(unit, stone_id, _last_acts_spent):
 			return false
-		_append_log("%s casts %s from a C. Stone (%d ACT, no HP/EN/PP/SP)." % [
+		_append_log("%s casts %s from a Stone (%d ACT, no HP/EN/PP/SP)." % [
 			unit.display_name, d.name, _last_acts_spent])
 		var stone_target: BattleUnit = target if target != null else (ally_target if ally_target != null else unit)
 		if String(d.kind) in ["strike", "magic"]:
