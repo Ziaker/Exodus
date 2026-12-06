@@ -109,6 +109,9 @@ pre.json{background:#000;border:1px solid rgba(255,255,255,.25);padding:8px;max-
 .fl.cta{left:50%;top:48%;transform:translate(-50%,-50%);display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.7);padding:8px 14px;border:1px solid rgba(255,255,255,.4)}
 .pbar{display:flex;height:12px;margin:8px 0 4px;background:#1a1114}.pbar span{display:block;height:100%}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dim)}.legend i{display:inline-block;width:9px;height:9px;margin-right:4px}
+
+#bgTool canvas{display:block;border:1px solid rgba(255,255,255,.3);background:#000;image-rendering:pixelated;width:100%;max-width:300px;cursor:default}
+#bgTool.pick canvas{cursor:crosshair;border-color:var(--acc2)}
 @media(max-width:1000px){#panel{flex-direction:column;overflow:auto}.colbox{flex:none;overflow:visible}#tabs button{padding:6px 4px;font-size:11px}.fl.bl{display:none}}
 </style>
 </head>
@@ -582,15 +585,19 @@ function analyzeSpawn(stratum,entries,seed,samples){const pool=spawnPool(stratum
 
 /* ---------------- Imagens: máscara real, silhueta e outline (port do gerador Python) ---------------- */
 async function loadImg(url){const b=await (await fetch(url)).blob();const bm=await createImageBitmap(b,{colorSpaceConversion:'none'});bm.naturalWidth=bm.width;bm.naturalHeight=bm.height;return bm}
-function maskFrom(im,trimFrame){const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);let W=c.width,H=c.height,ox=0,oy=0;
+function maskFrom(im,trimFrame,o){o=o||{};const manual=o.mode==='manual'&&Array.isArray(o.color);const tol=o.tol==null?14:o.tol,minPocket=o.pocket==null?40:o.pocket;
+  const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);let W=c.width,H=c.height,ox=0,oy=0;
   if(trimFrame&&W>8&&H>8){ox=2;oy=2;W-=4;H-=4}const id=x.getImageData(ox,oy,W,H),px=id.data,A=new Uint8Array(W*H);
-  const cor=[px[3],px[(W-1)*4+3],px[(H-1)*W*4+3],px[((H-1)*W+W-1)*4+3]];
-  if(cor.filter(a=>a<40).length>=3){for(let i=0;i<W*H;i++)A[i]=px[i*4+3]>40?255:0}
-  else{const bg=[px[0],px[1],px[2]],tol=14,isBg=i=>px[i*4+3]<40||(Math.abs(px[i*4]-bg[0])<=tol&&Math.abs(px[i*4+1]-bg[1])<=tol&&Math.abs(px[i*4+2]-bg[2])<=tol);
+  const cor=[px[3],px[(W-1)*4+3],px[(H-1)*W*4+3],px[((H-1)*W+W-1)*4+3]];const realAlpha=cor.filter(a=>a<40).length>=3;let bg=null;
+  if(realAlpha&&!manual){for(let i=0;i<W*H;i++)A[i]=px[i*4+3]>40?255:0}
+  else{bg=manual?o.color:[px[0],px[1],px[2]];const isBg=i=>px[i*4+3]<40||(Math.abs(px[i*4]-bg[0])<=tol&&Math.abs(px[i*4+1]-bg[1])<=tol&&Math.abs(px[i*4+2]-bg[2])<=tol);
     const vis=new Uint8Array(W*H),q=[];const push=i=>{if(!vis[i]&&isBg(i)){vis[i]=1;q.push(i)}};for(let x2=0;x2<W;x2++){push(x2);push((H-1)*W+x2)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
-    while(q.length){const i=q.pop(),cx=i%W,cy=(i/W)|0;if(cx+1<W)push(i+1);if(cx>0)push(i-1);if(cy+1<H)push(i+W);if(cy>0)push(i-W)}/* bolsões de fundo fechados (vão entre patas/braços/caudas) >= 40 px também são fundo (igual ao gerador do jogo) */const seen=new Uint8Array(W*H);for(let i0=0;i0<W*H;i0++){if(!vis[i0]&&!seen[i0]&&isBg(i0)){const comp=[i0];seen[i0]=1;for(let k=0;k<comp.length;k++){const i=comp[k],x=i%W,y=(i/W)|0;for(const j of[x+1<W?i+1:-1,x>0?i-1:-1,y+1<H?i+W:-1,y>0?i-W:-1]){if(j>=0&&!seen[j]&&!vis[j]&&isBg(j)){seen[j]=1;comp.push(j)}}}if(comp.length>=40)for(const i of comp)vis[i]=1}}for(let i=0;i<W*H;i++)A[i]=vis[i]?0:255}
+    while(q.length){const i=q.pop(),cx=i%W,cy=(i/W)|0;if(cx+1<W)push(i+1);if(cx>0)push(i-1);if(cy+1<H)push(i+W);if(cy>0)push(i-W)}
+    if(o.global){for(let i=0;i<W*H;i++)if(isBg(i))vis[i]=1}
+    else if(minPocket>0){const seen=new Uint8Array(W*H);for(let i0=0;i0<W*H;i0++){if(!vis[i0]&&!seen[i0]&&isBg(i0)){const comp=[i0];seen[i0]=1;for(let k=0;k<comp.length;k++){const i=comp[k],x3=i%W,y3=(i/W)|0;for(const j of[x3+1<W?i+1:-1,x3>0?i-1:-1,y3+1<H?i+W:-1,y3>0?i-W:-1]){if(j>=0&&!seen[j]&&!vis[j]&&isBg(j)){seen[j]=1;comp.push(j)}}}if(comp.length>=minPocket)for(const i of comp)vis[i]=1}}}
+    for(let i=0;i<W*H;i++)A[i]=vis[i]?0:255}
   let x0=W,y0=H,x1=-1,y1=-1;for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++)if(A[y*W+xx]){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(y<y0)y0=y;if(y>y1)y1=y}
-  if(x1<0)throw new Error('Máscara vazia: a imagem não tem pixels visíveis.');return{W,H,px,A,bbox:[x0,y0,x1+1,y1+1],opaqueBg:!(cor.filter(a=>a<40).length>=3)}}
+  if(x1<0)throw new Error('Máscara vazia: nada sobrou depois de remover o fundo (aumente a tolerância? troque a cor do fundo).');return{W,H,px,A,bbox:[x0,y0,x1+1,y1+1],opaqueBg:!realAlpha||manual,bg}}
 function dilate(A,W,H,r){if(r<=0)return A;const T=new Uint8Array(W*H),O=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=0;for(let k=-r;k<=r&&!m;k++){const xx=x+k;if(xx>=0&&xx<W&&A[y*W+xx])m=255}T[y*W+x]=m}
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=0;for(let k=-r;k<=r&&!m;k++){const yy=y+k;if(yy>=0&&yy<H&&T[yy*W+x])m=255}O[y*W+x]=m}return O}
 const hexRGBA=h=>{h=String(h||'#000000').replace('#','');return[parseInt(h.slice(0,2),16)||0,parseInt(h.slice(2,4),16)||0,parseInt(h.slice(4,6),16)||0,h.length>=8?parseInt(h.slice(6,8),16):255]};
@@ -688,7 +695,7 @@ function panelAttr(){const s=S.sheet,sp=spBreakdown(s),keys=SCHEMA.STAT_KEYS;con
 function distributionScale(s,f){const o={};SCHEMA.STAT_KEYS.forEach(k=>o[k]=Math.max(minFor(k,s),Math.round(int(s.stats[k])*f)));const c=clone(s);c.stats=o;return{stats:o,sp:spBreakdown(c).total}}
 function panelAppearance(){const s=S.sheet,ap=s.appearance;const bat=DB.battlers.filter(n=>!S.q2||n.toLowerCase().includes(S.q2.toLowerCase()));
   return sec('app','Appearance',`
-  <div id="apThumbs" class="flexc" style="margin-bottom:6px"></div><div class="row"><button data-a="pickImg">IMPORT FILE…</button><button data-a="gallery" class="go">PROJECT ASSET…</button></div>
+  <div id="apThumbs" class="flexc" style="margin-bottom:6px"></div><div class="row"><button data-a="pickImg">IMPORT FILE…</button><button data-a="gallery" class="go">PROJECT ASSET…</button></div><div id="bgTool"></div>
   <div class="drop" data-dz="img" style="text-align:center;padding:8px" ${S.ro?'':''}><small class="dim">${S.img?`Origem: <b>${esc(S.img.label)}</b> (${S.img.im.naturalWidth}×${S.img.im.naturalHeight}${S.img.M.opaqueBg?' · fundo opaco recortado':' · alfa real'})`:'solte um PNG/WebP/JPG aqui (arrastar e soltar)'}</small></div>
   <div class="row">${fld('Modo (combate)',sel('appearance.mode',SCHEMA.MODES,SCHEMA.MODE_LABELS))}${fld('Modo (exploração)',sel('appearance.world_mode',SCHEMA.MODES,SCHEMA.MODE_LABELS))}</div>
   <div class="row"><label>Corpo <input type="color" data-b="appearance.body_color" data-t="str" value="${esc(ap.body_color.slice(0,7))}"></label><label>Outline <input type="color" data-b="appearance.outline_color" data-t="str" value="${esc(ap.outline_color.slice(0,7))}"></label><label>Tintura <input type="color" data-b="appearance.tint" data-t="str" value="${esc(ap.tint.slice(0,7))}"></label>
@@ -938,10 +945,10 @@ document.addEventListener('drop',async e=>{const z=zoneOf(e);if(!z)return;e.prev
 
 /* ----- imagens ----- */
 async function loadSheetImage(){S.img=null;const src=S.sheet&&S.sheet.appearance.source;if(!src||!DB.ok){VARc={};return}const p=resPath(src);if(!await Src.exists(p)){VARc={};renderAll();return}
-  try{const im=await loadImg(await Src.url(p));S.img={kind:'project',label:p,path:p,im,M:maskFrom(im,/assets\/graphics\/battlers\//.test(p))};VARc={};renderAll()}catch(e){console.warn(e)}}
-async function setImageFromProject(name){const p=DB.K.battlersDir+name;const im=await loadImg(await Src.url(p));S.img={kind:'project',label:p,path:p,im,M:maskFrom(im,true)};S.sheet.appearance.source='res://'+p;S.pending={};commit();VARc={};renderAll()}
-async function setImageFromFile(f){if(!/^image\/(png|webp|jpeg)$/.test(f.type)){toast('Formato não suportado: use PNG, WebP ou JPG.');return}const url=URL.createObjectURL(f);const im=await loadImg(url);let M;try{M=maskFrom(im,false)}catch(e){toast(e.message);return}
-  S.img={kind:'file',label:f.name,file:f,im,M,url};S.pending={};S.sheet.appearance.source='';commit();VARc={};renderAll();toast('Imagem carregada ('+im.naturalWidth+'×'+im.naturalHeight+'). Use GENERATE VISUALS e depois EXPORT para copiá-la ao projeto.')}
+  try{const im=await loadImg(await Src.url(p));const trim=/assets\/graphics\/battlers\//.test(p);S.img={kind:'project',label:p,path:p,im,trim};bgFromSheet();try{S.img.M=maskFrom(im,S.img.trim,bgOpts())}catch(e){S.bg=bgDefaults();S.img.M=maskFrom(im,trim,bgOpts())}VARc={};renderAll()}catch(e){console.warn(e)}}
+async function setImageFromProject(name){const p=DB.K.battlersDir+name;const im=await loadImg(await Src.url(p));S.bg=bgDefaults();delete S.sheet.appearance.bg_removal;S.img={kind:'project',label:p,path:p,im,trim:true,M:maskFrom(im,true,bgOpts())};S.sheet.appearance.source='res://'+p;S.pending={};commit();VARc={};renderAll()}
+async function setImageFromFile(f){if(!/^image\/(png|webp|jpeg)$/.test(f.type)){toast('Formato não suportado: use PNG, WebP ou JPG.');return}const url=URL.createObjectURL(f);const im=await loadImg(url);S.bg=bgDefaults();delete S.sheet.appearance.bg_removal;let M;try{M=maskFrom(im,false,bgOpts())}catch(e){toast(e.message);return}
+  S.img={kind:'file',label:f.name,file:f,im,trim:false,M,url};S.pending={};S.sheet.appearance.source='';commit();VARc={};renderAll();toast('Imagem carregada ('+im.naturalWidth+'×'+im.naturalHeight+'). Use GENERATE VISUALS e depois EXPORT para copiá-la ao projeto.')}
 $('#fileImg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(S.pickBackdrop){S.pickBackdrop=false;S.pv.stageImg=await loadImg(URL.createObjectURL(f));S.pv.stage='file';S.pvDirty=true;renderAll();return}await setImageFromFile(f)});
 $('#fileJson').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!confirmDiscard())return;try{const j=JSON.parse(await f.text());const n=normalize(j,f.name.replace(/\.json$/i,''));resetSheet(n,{dirty:true});S.imported=true;renderAll();const r=validate(n,{builtinIds:DB.natives.map(x=>x.id)});toast('Importado: '+n.id+' — '+r.errors.length+' erro(s), '+r.warnings.length+' aviso(s).')}catch(err){toast('JSON inválido: '+err.message)}});
 async function generateVisuals(){if(!S.img){toast('Escolha ou importe uma imagem primeiro.');return}const s=S.sheet,id=s.id;if(!validId(id)){toast('Defina um ID válido antes de gerar.');return}const ap=s.appearance,dir='assets/generated/forge/'+id+'/',pend={};
@@ -1122,7 +1129,7 @@ function renderAll(){if(!DB.ok||!S.sheet||!S.sheet.skills)return;const ae=docume
   RENDER.top();RENDER.field();$('#tabs').innerHTML=TABLIST.map(([k,l])=>`<button data-a="tab" data-arg="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('');
   $('#panel').innerHTML=VIEW[S.tab]();[['kit','kit'],['rules','rules'],['loot','loot'],['app','img']].forEach(([sec,dz])=>$$('#panel [data-sec="'+sec+'"]').forEach(e=>{if(!e.dataset.dz)e.dataset.dz=dz}));$$('#panel .colbox').forEach((c,i)=>c.scrollTop=sc[i]||0);
   if(selq){const n=$(selq);if(n&&!n.disabled){n.focus({preventScroll:true});try{if(ss!=null&&n.setSelectionRange)n.setSelectionRange(ss,se)}catch(e){}}}
-  drawPreview();fillThumbs()}
+  drawPreview();fillThumbs();fillBgTool()}
 function paintDirty(){const d=$('#dirty');if(d)d.style.visibility=S.dirty?'visible':'hidden'}
 
 /* ---- visual: miniaturas, galeria, cores por tipo, barra de probabilidades ---- */
@@ -1138,6 +1145,48 @@ function openGallery(){const q=(S.gq||'').toLowerCase(),L=DB.battlers.filter(n=>
 RENDER.GL=()=>{const ae=document.activeElement,p=ae&&ae.selectionStart;openGallery();const n=$('#modalBox [data-q="gq"]');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}};
 ACT.gallery=()=>openGallery();
 ACT.pickBattler=async n=>{closeModal();await setImageFromProject(n)};
+
+/* ---- ferramenta de remoção de fundo ---- */
+const bgDefaults=()=>({mode:'auto',color:'#647f74',tol:14,pocket:40,global:false,view:'mask',picking:false,err:''});
+S.bg=bgDefaults();
+const hexToRgb=h=>{h=String(h||'#000000').replace('#','');return[parseInt(h.slice(0,2),16)||0,parseInt(h.slice(2,4),16)||0,parseInt(h.slice(4,6),16)||0]};
+const rgbToHex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,v)).toString(16).padStart(2,'0')).join('');
+const bgOpts=()=>({mode:S.bg.mode,color:hexToRgb(S.bg.color),tol:S.bg.tol,pocket:S.bg.pocket,global:S.bg.global});
+function bgIsDefault(){const d=bgDefaults(),b=S.bg;return b.mode==='auto'&&b.tol===d.tol&&b.pocket===d.pocket&&!b.global&&!(S.img&&S.img.trimUser)}
+function bgSaveToSheet(){const ap=S.sheet.appearance,b=S.bg;if(bgIsDefault()){delete ap.bg_removal;return}ap.bg_removal={mode:b.mode,color:b.color,tolerance:b.tol,min_pocket:b.pocket,global:b.global,trim:!!(S.img&&S.img.trim)}}
+function remask(){if(!S.img)return;try{S.img.M=maskFrom(S.img.im,S.img.trim,bgOpts());S.bg.err=''}catch(e){S.bg.err=e.message}VARc={}}
+function bgFromSheet(){const b=S.sheet.appearance.bg_removal;S.bg=bgDefaults();if(isObj(b)){S.bg.mode=b.mode==='manual'?'manual':'auto';if(b.color)S.bg.color=String(b.color);if(b.tolerance!=null)S.bg.tol=int(b.tolerance,14);if(b.min_pocket!=null)S.bg.pocket=int(b.min_pocket,40);S.bg.global=!!b.global;if(S.img&&b.trim!=null)S.img.trim=!!b.trim}}
+function fillBgTool(){const el=$('#bgTool');if(!el)return;if(!S.img){el.innerHTML='';return}const b=S.bg,M=S.img.M;const removed=100*(1-M.A.reduce((a,v)=>a+(v?1:0),0)/(M.W*M.H));
+  el.classList.toggle('pick',b.picking);const autoHex=M.bg&&b.mode==='auto'?rgbToHex(M.bg):'';
+  el.innerHTML=`<div class="hd" style="margin-top:10px">BACKGROUND REMOVAL<small>cor do fundo + vãos fechados</small></div>
+  <canvas id="bgCv" title="${b.picking?'clique na cor do fundo':''}"></canvas>
+  <div class="row"><button data-a="bgView" data-arg="orig" class="${b.view==='orig'?'on':''}">ORIGINAL</button><button data-a="bgView" data-arg="mask" class="${b.view==='mask'?'on':''}">MÁSCARA</button><button data-a="bgView" data-arg="cut" class="${b.view==='cut'?'on':''}">RECORTE</button><button data-a="bgPick" class="${b.picking?'go':''}">${b.picking?'CLIQUE NA IMAGEM…':'CONTA-GOTAS'}</button></div>
+  <div class="row"><label><input type="radio" name="bgm" data-bg="mode" value="auto" ${b.mode==='auto'?'checked':''}> Auto (cor do canto)</label><label><input type="radio" name="bgm" data-bg="mode" value="manual" ${b.mode==='manual'?'checked':''}> Manual</label><input type="color" data-bg="color" value="${esc(b.mode==='manual'?b.color:(autoHex||b.color))}" ${b.mode==='manual'?'':'disabled'}><span class="mono">${esc(b.mode==='manual'?b.color:(autoHex||'—'))}</span></div>
+  <div class="pri-grid" style="grid-template-columns:110px 1fr 40px"><span>Tolerância</span><input type="range" min="0" max="120" step="1" data-bg="tol" value="${b.tol}"><span class="v" id="bgTolV">${b.tol}</span><span>Vão mínimo (px)</span><input type="range" min="0" max="400" step="5" data-bg="pocket" value="${b.pocket}" ${b.global?'disabled':''}><span class="v" id="bgPocV">${b.pocket}</span></div>
+  <div class="row"><label><input type="checkbox" data-bg="global" ${b.global?'checked':''}> remover essa cor em toda a imagem</label><label><input type="checkbox" data-bg="trim" ${S.img.trim?'checked':''}> cortar moldura de 2 px</label></div>
+  <div class="row"><button data-a="bgReset">RESET AUTO</button><button data-a="bgSave" class="go">SAVE CUTOUT PNG</button></div>
+  <small class="dim" id="bgInfo">${removed.toFixed(1)}% da imagem removida · recorte ${M.bbox[2]-M.bbox[0]}×${M.bbox[3]-M.bbox[1]} px${b.err?'':''}</small>${b.err?`<div class="msg err">${esc(b.err)}</div>`:''}
+  <small class="dim" style="display:block">Auto = padrão do jogo (cor do canto, tolerância 14, vão 40). Vão = fundo fechado entre patas, braços e caudas. Valores diferentes do padrão ficam gravados em appearance.bg_removal.</small>`;
+  drawBgCv()}
+function drawBgCv(){const cv=$('#bgCv');if(!cv||!S.img)return;const M=S.img.M,W=M.W,H=M.H;cv.width=W;cv.height=H;cv.style.maxWidth=Math.max(160,Math.min(300,W*3))+'px';const g=cv.getContext('2d'),id=g.createImageData(W,H),d=id.data,v=S.bg.view;
+  for(let i=0;i<W*H;i++){const p=i*4,on=M.A[i]>0,chk=(((i%W)>>3)+(((i/W)|0)>>3))&1?28:46;
+    if(v==='cut'){if(on){d[p]=M.px[p];d[p+1]=M.px[p+1];d[p+2]=M.px[p+2];d[p+3]=255}else{d[p]=d[p+1]=d[p+2]=chk;d[p+3]=255}}
+    else if(v==='mask'&&!on){d[p]=Math.round(M.px[p]*0.35+220*0.65);d[p+1]=Math.round(M.px[p+1]*0.35+40*0.65);d[p+2]=Math.round(M.px[p+2]*0.35+60*0.65);d[p+3]=255}
+    else{d[p]=M.px[p];d[p+1]=M.px[p+1];d[p+2]=M.px[p+2];d[p+3]=255}}
+  g.putImageData(id,0,0)}
+function bgApply(full){remask();bgSaveToSheet();if(full){commit();renderAll()}else{drawBgCv();fillThumbs();drawPreview();const M=S.img.M;const e=$('#bgInfo');if(e)e.textContent=(100*(1-M.A.reduce((a,v)=>a+(v?1:0),0)/(M.W*M.H))).toFixed(1)+'% da imagem removida · recorte '+(M.bbox[2]-M.bbox[0])+'×'+(M.bbox[3]-M.bbox[1])+' px';S.dirty=true;paintDirty()}}
+document.addEventListener('input',e=>{const el=e.target;if(!el.dataset.bg||S.ro||el.type!=='range')return;const k=el.dataset.bg;S.bg[k]=int(el.value);const v=$(k==='tol'?'#bgTolV':'#bgPocV');if(v)v.textContent=el.value;bgApply(false)});
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.bg||S.ro)return;const k=el.dataset.bg;
+  if(k==='tol'||k==='pocket')S.bg[k]=int(el.value);else if(k==='mode'){S.bg.mode=el.value;if(el.value==='manual'&&S.img&&S.img.M.bg&&!S.bg.manualSet){S.bg.color=rgbToHex(S.img.M.bg)}}
+  else if(k==='color'){S.bg.color=el.value;S.bg.manualSet=true}else if(k==='global')S.bg.global=el.checked;else if(k==='trim'){S.img.trim=el.checked;S.img.trimUser=true}
+  bgApply(true)},true);
+document.addEventListener('click',e=>{const cv=e.target.closest&&e.target.closest('#bgCv');if(!cv||!S.bg.picking||!S.img||S.ro)return;const M=S.img.M,r=cv.getBoundingClientRect();const px=Math.min(M.W-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*M.W))),py=Math.min(M.H-1,Math.max(0,Math.floor((e.clientY-r.top)/r.height*M.H)));const p=(py*M.W+px)*4;
+  S.bg.color=rgbToHex([M.px[p],M.px[p+1],M.px[p+2]]);S.bg.mode='manual';S.bg.manualSet=true;S.bg.picking=false;bgApply(true)});
+ACT.bgView=v=>{S.bg.view=v;drawBgCv();$$('#bgTool [data-a="bgView"]').forEach(b=>b.classList.toggle('on',b.dataset.arg===v))};
+ACT.bgPick=()=>{S.bg.picking=!S.bg.picking;fillBgTool()};
+ACT.bgReset=()=>{const v=S.bg.view;S.bg=bgDefaults();S.bg.view=v;if(S.img){S.img.trim=/assets\/graphics\/battlers\//.test(S.img.label||'');S.img.trimUser=false}bgApply(true)};
+ACT.bgSave=async()=>{if(!S.img)return;const c=renderVariant(S.img.M,'original',Object.assign({},S.sheet.appearance,{tint:'#ffffff',outline_width:0,padding:Math.max(0,int(S.sheet.appearance.padding))}));const b=await canvasBlob(c),id=S.sheet.id||'enemy';
+  try{await Src.write('assets/generated/forge/'+id+'/cutout.png',b);toast('Recorte salvo em assets/generated/forge/'+id+'/cutout.png')}catch(err){downloadBlob(id+'_cutout.png',b);toast('Recorte baixado: '+id+'_cutout.png')}};
 </script>
 </body>
 </html>
