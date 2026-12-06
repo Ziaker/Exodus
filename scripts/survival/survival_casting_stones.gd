@@ -20,13 +20,13 @@ const NPC_NAMES := {
 const NPC_CHANCES := {"stonekeeper": 0.10, "engraver": 0.20, "magus": 0.15, "scribe": 0.15}
 const NPC_SALTS := {"stonekeeper": 1401, "engraver": 1402, "magus": 1403, "scribe": 1404}
 const NPC_TEXTS := {
-	"stonekeeper": "Stones remember the words cut into them. Buy what you can carry.",
-	"engraver": "Two stones for one. I do not haggle.",
-	"magus": "Name a stone and beat me for it. Or walk away.",
-	"scribe": "I carve stones for those who cannot pray. Take one, and forget my name.",
+	"stonekeeper": "Stones remember the words cut into them. Three of each. Pay, and they are yours.",
+	"engraver": "Two stones for one. Any two. I cut the old word into the new shell.",
+	"magus": "I have no name left to lose. Beat me and take two stones. Lose and walk away empty.",
+	"scribe": "I carve for those who cannot pray. Take one you do not know, and forget my name.",
 }
 ## Figuras escolhidas pelo criador (opção C, 2026-12-05): corpo inteiro SMT VX já autorizado.
-## Os diálogos continuam provisórios até a homologação do criador.
+## Textos aprovados pelo criador em 2026-12-05 (sem pendência de diálogo).
 ## Caminho local para não criar dependência circular de class_name com SurvivalData.
 const NPC_REF_PICTURES := "res://Shin Megami Tensei VX The Genesis/Shin Megami Tensei The Genesis/Graphics/Pictures/"
 const NPC_PICTURE_FILES := {

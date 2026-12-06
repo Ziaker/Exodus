@@ -600,6 +600,14 @@ func _test_npc_ui() -> void:
 	check(_select_event_option(opts_s, "stone:gift:" + String(rec_s.offers[0])), "Scribe gift option exists")
 	w.confirm_event()
 	check(not w.event_open and bool(SurvivalState.stone_record(enc_s).claimed), "Scribe UI delivers the one gift")
+	# Textos aprovados pelo criador (2026-12-05).
+	check(SurvivalCastingStones.npc_text("stonekeeper") == "Stones remember the words cut into them. Three of each. Pay, and they are yours.", "Stonekeeper text approved")
+	check(SurvivalCastingStones.npc_text("engraver") == "Two stones for one. Any two. I cut the old word into the new shell.", "Engraver text approved")
+	check(SurvivalCastingStones.npc_text("magus") == "I have no name left to lose. Beat me and take two stones. Lose and walk away empty.", "Magus text approved")
+	check(SurvivalCastingStones.npc_text("scribe") == "I carve for those who cannot pray. Take one you do not know, and forget my name.", "Scribe text approved")
+	# Scribe sem magia desconhecida: sem prêmio substituto, sem opção morta; só LEAVE.
+	check(w._stone_scribe_options({"offers": []}).is_empty(), "Scribe with no unknown stone has no gift option")
+	check(w._stone_intro("scribe", {"offers": []}) == "You already know every stone I carry.", "Scribe no-stone line approved")
 	# Magus: vitória pendente mostra os 3 claims; a escolha entrega 2.
 	var seed_m := _find_kind_seed("magus")
 	SurvivalState.patch({"seed": seed_m})

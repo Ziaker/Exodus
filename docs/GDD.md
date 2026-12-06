@@ -3797,7 +3797,7 @@ Prompt de implementação: [2026-12-05-prompt-arremessaveis-phys-d253.md](plans/
 
 ### D-255 · Casting Stones (2026-12-05)
 
-**Mecânica implementada; opções C do arremesso e das figuras dos NPCs aprovadas; diálogos dos NPCs, adversário do Magus e fallback do Scribe pendentes do criador.**
+**Mecânica implementada; opções C do arremesso e das figuras dos NPCs aprovadas; diálogos, adversário do Magus, fallback do Scribe e economia aprovados pelo criador em 2026-12-05.**
 
 Quinze consumíveis exclusivos do Survival conjuram a magia ou prece original: MEND, IGNOMA, THUNDER CALL, WEAKEN, MARK OF SUN, Seti, Hema, Seshen, Kha Heka, Metut iguep, Refuah, Ra'am, Magen, Zohar e Mishpat. O item é `casting_stone_<magia>` e o nome exibido é `Stone: <grafia original>`. Qualquer personagem com o comando ITEM pode usar; não é preciso conhecer a magia.
 

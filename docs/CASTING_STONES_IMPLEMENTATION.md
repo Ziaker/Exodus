@@ -1,9 +1,9 @@
 # D-255 — Casting Stones (implementação)
 
 **Status:** mecânica implementada e testada headless em 2026-12-05; **opções C do arremesso e
-das figuras dos quatro NPCs aprovadas pelo criador**. Os diálogos dos NPCs, o adversário
-concreto do Nameless Magus e o fallback do Scribe sem magias desconhecidas continuam
-pendentes do criador.
+das figuras dos quatro NPCs aprovadas pelo criador**. Em 2026-12-05 o criador também aprovou os
+diálogos dos quatro NPCs, o adversário do Nameless Magus (`human_sN_cantor`, derrota sem custo
+extra), o fallback do Scribe (sem prêmio substituto; só LEAVE) e a economia final.
 
 **Base:** `main` publicada em `516909d` (D-252 a D-254) + D-255. O ID D-252 do lote PHYS
 remoto foi preservado; esta decisão foi renumerada de D-252 para D-255 para não colidir com
@@ -124,25 +124,27 @@ arremesso; a apresentação não aplica dano nem altera o estado.
 - `scripts/battle/playable_controller.gd` — ACT real, fila, `_pay_skill`, hook.
 - `scripts/battle/prayer_flow.gd` — política `stone`, sem PP/EN/SP/evolução.
 - `scripts/battle/casting_stone_fx.gd` — protótipo A/B/C.
-- `tests/verify_casting_stones.gd` — 1.426 verificações (catálogo, texto de efeito na UI,
+- `tests/verify_casting_stones.gd` — 1.432 verificações (catálogo, texto de efeito na UI,
   save, colocação, NPCs, curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação,
   VFX hook).
 - `tools/record_casting_stone_variants.gd` — gravação A/B/C na arena real.
 
-## Pendências autorais (não decididas por este documento)
+## Aprovações do criador (2026-12-05)
 
-1. **Estética do arremesso:** C escolhida e ativa (2026-12-05); A/B ficam como histórico.
+1. **Estética do arremesso:** C escolhida e ativa; A/B ficam como histórico.
 2. **Figuras dos NPCs:** opção C escolhida (Stonekeeper `P99_if魔界人1.png`, Engraver
-   `P99_if魔界人5.png`, Magus `P99_メシア02.png`, Scribe `P99_一般♂20.png`). Os **diálogos**
-   continuam provisórios até a homologação do criador.
-3. **Adversário do Nameless Magus:** confirmar o humano/mago existente, o custo da derrota e
-   se o encontro é consumido na derrota (o modelo atual restaura HP/EN/grupo/continues e
-   consome o encontro).
-4. **Scribe sem magias desconhecidas:** definir fallback ou confirmar que não há prêmio.
-5. **Economia final:** confirmar os preços derivados e a distribuição dos NPCs.
+   `P99_if魔界人5.png`, Magus `P99_メシア02.png`, Scribe `P99_一般♂20.png`).
+3. **Diálogos:** aprovados os quatro textos exibidos pelo jogo (Stonekeeper, Engraver, Magus e
+   Scribe); não há mais diálogo provisório.
+4. **Adversário do Nameless Magus:** `human_sN_cantor` do estrato, label `NAMELESS MAGUS`;
+   derrota sem custo extra (HP/EN/grupo/continues restaurados), encontro consumido, sem pedras.
+5. **Scribe sem magias desconhecidas:** sem prêmio substituto; a linha “You already know every
+   stone I carry.” e o encontro oferecem apenas LEAVE.
+6. **Economia final:** aprovados os preços derivados (40 + 2 × EN base; 90 fixos para preces) e
+   a distribuição por estrato (Stonekeeper 10%, Engraver 20%, Magus 15%, Scribe 15%).
 
 ## Evidência
 
-Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1426 FAILED: 0`.
+Teste dedicado: `tests/verify_casting_stones.gd` → `CASTING STONES CHECKS PASSED: 1432 FAILED: 0`.
 Regressões D-241, D-244, preces, mundo, strata, fortune, NPCs e batalha são executadas junto da
 entrega; os vídeos A/B/C são gravados pelo fluxo real (menu ITEM, alvo, arremesso, VFX original).

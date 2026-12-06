@@ -2880,7 +2880,7 @@ func _stone_intro(kind: String, rec: Dictionary) -> String:
 			return base + "  Win and take 2 units of one of three stones."
 		"scribe":
 			if (rec.get("offers", []) as Array).is_empty():
-				return "No unknown stone remains in your active party's knowledge."
+				return "You already know every stone I carry."
 			return base + "  Choose one stone you do not know."
 	return base
 
@@ -2973,8 +2973,6 @@ func _stone_scribe_options(rec: Dictionary) -> Array[Dictionary]:
 		var nm := SurvivalCastingStones.spell_name(SurvivalCastingStones.spell_of(sid))
 		opts.append({"id": "stone:gift:" + sid, "label": ("TAKE " + nm) if int(s.get(sid, 0)) < 99 else (nm + " FULL"),
 			"info": SurvivalCastingStones.short_info(sid)})
-	if opts.is_empty():
-		opts.append({"id": "stone:none", "label": "NO UNKNOWN STONE"})
 	return opts
 
 
@@ -3070,9 +3068,6 @@ func _confirm_stone_event(id: String) -> bool:
 				_finish_stone_event(enc, String(gift_res.msg))
 			else:
 				event_feedback = String(gift_res.msg)
-			return true
-		"none":
-			event_feedback = "No unknown stone remains. The Scribe has nothing to give."
 			return true
 	return false
 
