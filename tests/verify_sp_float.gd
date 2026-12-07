@@ -14,7 +14,15 @@ var checks := 0
 
 func _initialize() -> void:
 	SANDBOX.begin()
+	GameSettings.save_path_override = "user://exodus_settings_sp_float_%d.json" % OS.get_process_id()
+	GameSettings.clear_file()
 	call_deferred("_run")
+
+
+func _finalize() -> void:
+	GameSettings.clear_file()
+	GameSettings.save_path_override = ""
+	SANDBOX.end()
 
 func check(ok: bool, reason: String) -> void:
 	if not ok:
@@ -44,7 +52,8 @@ func _run() -> void:
 	# Creator 2026-11-25: a hero's gain comes out of an enemy, never out of the hero's card.
 	var foe_art: Rect2 = hud.enemy_sprite_rect(0).grow(10)
 	check(foe_art.has_point(gain.from), "A hero's SP gain leaves from an enemy, not from the hero's card")
-	check(gain.to.y > hud.HEADER_BASELINE and gain.to.y < hud.TURN_STRIP_TOP, "The letters land under the SP label, above the turn strip")
+	var min_y: float = hud.HEADER_BASELINE if GameSettings.sp_bar_style() == &"current" else 0.0
+	check(gain.to.y > min_y and gain.to.y < hud.TURN_STRIP_TOP, "The letters land at the SP label, above the turn strip")
 	check(hud.SP_FLOAT_INKS.gain == Color("81e6a8"), "Gains are green")
 
 	# A hero losing SP still leaves from the hero's own side (top of the log above its window).
@@ -94,10 +103,13 @@ func _run() -> void:
 
 	# The letter is random: over many changes more than one different letter shows up.
 	var seen := {}
+	var samples: Array[Dictionary] = []
 	for _k in 12:
 		hero.add_sp(1)
 		await process_frame
-		seen[hud.sp_float_text(hud.sp_floats()[hud.sp_floats().size() - 1])] = true
+		var latest: Dictionary = hud.sp_floats().back()
+		seen[hud.sp_float_text(latest)] = true
+		samples.append(latest)
 	check(seen.size() > 3, "The letters vary from one SP change to the next")
 
 	# Timing: the letters last SP_FLOAT_TIME, fade at the end, then are dropped.
@@ -105,14 +117,15 @@ func _run() -> void:
 	# Arc: every letter bends away from the straight line, at its own speed, over the same time.
 	var bent := 0
 	var curves := {}
-	for f in hud.sp_floats():
+	for f in samples:
 		var mid_age: float = hud.SP_FLOAT_TIME * 0.5
 		var straight: Vector2 = f.from.lerp(f.to, 0.5)
 		if hud.sp_float_pos(f, hud.SP_FLOAT_TIME * 0.0) == f.from and hud.sp_float_pos(f, hud.SP_FLOAT_TIME) == f.to: bent += 1
 		curves[snappedf(float(f.curve), 0.01)] = true
 		check(absf(float(f.arc)) >= hud.SP_ARC_MIN, "Every letter flies along an arc")
 		check(hud.sp_float_pos(f, mid_age).distance_to(straight) > 1.0, "The middle of the flight is off the straight line")
-	check(bent == hud.sp_floats().size() and curves.size() > 3, "Arcs start at the source, end at the label and have random speeds")
+	check(bent == samples.size() and curves.size() > 3, "Arcs start at the source, end at the label and have random speeds")
+	check(not hud.sp_floats().is_empty(), "Active floats remain live before SP_FLOAT_TIME")
 	check(hud.sp_float_alpha(0.0) == 1.0 and hud.sp_float_alpha(hud.SP_FLOAT_TIME) == 0.0, "Floats fade out at the end")
 	await create_timer(1.0).timeout
 	check(hud.sp_floats().is_empty(), "Finished floats are dropped")

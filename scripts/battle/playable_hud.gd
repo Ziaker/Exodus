@@ -2175,6 +2175,10 @@ func sp_float_pos(f: Dictionary, age: float) -> Vector2:
 	var t := pow(clampf(age / SP_FLOAT_TIME, 0.0, 1.0), float(f.curve))
 	var from: Vector2 = f.from
 	var to: Vector2 = f.to
+	if t <= 0.0:
+		return from
+	if t >= 1.0:
+		return to
 	var dir := (to - from).normalized()
 	var control := from.lerp(to, 0.5) + Vector2(-dir.y, dir.x) * float(f.arc)
 	return from.lerp(control, t).lerp(control.lerp(to, t), t)

@@ -89,7 +89,13 @@ func _reset() -> void:
 	foe.skills = [&"venom_bite"]
 
 
+func _finalize() -> void:
+	BattleUnit.damage_multiplier = BattleUnit.DAMAGE_MULTIPLIER_DEFAULT
+	SANDBOX.end()
+
+
 func _run() -> void:
+	BattleUnit.damage_multiplier = 1.0  # fórmulas exatas: o +20% global de dano tem teste próprio (verify_damage_multiplier)
 	b = FxBattle.new()
 	b.offer_reserve = true
 	root.add_child(b)
@@ -104,6 +110,8 @@ func _run() -> void:
 	await _verify_venom_bite()
 	await _verify_vfx()
 	b.queue_free()
+	BattleUnit.damage_multiplier = BattleUnit.DAMAGE_MULTIPLIER_DEFAULT
+	SANDBOX.end()
 	if fails == 0:
 		print("ALL D-222 PHASE 4 (BATCH 6B) CHECKS PASSED")
 	quit(fails)

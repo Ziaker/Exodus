@@ -69,7 +69,7 @@ func _process(_delta: float) -> void:
 
 ## Skills egípcias que o combate liga a um VFX próprio (`_gfx_start`). Egípcia fora desta lista cairia no visual do Seger.
 const EGYPTIAN_WIRED: Array[StringName] = [&"seger", &"mekhat", &"ak", &"seshen", &"shesasa", &"metut_iguep", &"kha_heka", &"peseh_metut",
-		&"seti", &"sesher", &"hema", &"aton_hema", &"talqa_kora"]
+		&"seti", &"sesher", &"hema", &"aton_hema", &"talqa_kora", &"henek", &"henek_zahav"]
 
 
 ## Tem VFX próprio de skill (os mesmos dois motores que o combate usa).
@@ -205,6 +205,16 @@ func _start_prayer(id: StringName) -> float:
 		&"adin": fx.play_adin(caster, 0)
 		&"adina": fx.play_adin(caster, 1)
 		&"adinut": fx.play_adin(caster, 2)
+		&"mattan":
+			if fx.has_method("play_mattan"):
+				fx.call("play_mattan", caster, other, false)
+			else:
+				return -1.0
+		&"mattan_zahav":
+			if fx.has_method("play_mattan"):
+				fx.call("play_mattan", caster, other, true)
+			else:
+				return -1.0
 		_: return -1.0
 	return 0.0
 

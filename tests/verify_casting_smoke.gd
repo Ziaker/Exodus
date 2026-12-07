@@ -110,7 +110,8 @@ func _run() -> void:
 		await process_frame
 	check(bool(done[1]), "IGNOMA stone cast resolved")
 	check(int(SurvivalState.data().get("casting_stone_ignoma", 0)) == 0, "IGNOMA stone consumed")
-	check(hero.acts_available == acts0 - 2, "IGNOMA stone paid 2 ACT (got %d)" % hero.acts_available)
+	# D-255 (613c356): toda pedra custa 1 ACT fixo, inclusive IGNOMA.
+	check(hero.acts_available == acts0 - 1, "IGNOMA stone paid 1 ACT (got %d)" % hero.acts_available)
 	check(hero.current_hp == hp0 and hero.current_en == en0, "IGNOMA stone paid no HP/EN")
 	check(foes[0].current_hp < 500, "IGNOMA stone dealt damage")
 

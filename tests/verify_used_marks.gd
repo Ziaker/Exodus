@@ -50,9 +50,14 @@ func _run() -> void:
 				var id := String(npc.id)
 				match String(npc.role):
 					"event":
-						(changes.events_done as Array).append(id)
-						if String(npc.get("kind", "")) == "wanderer":
-							(changes.wanderers_done as Array).append(id)
+						var kind := String(npc.get("kind", ""))
+						if SurvivalCastingStones.is_npc_kind(kind):
+							SurvivalState.ensure_stone_encounter(id, kind)
+							SurvivalState.mark_stone_done(id)
+						else:
+							(changes.events_done as Array).append(id)
+							if kind == "wanderer":
+								(changes.wanderers_done as Array).append(id)
 					"recruit":
 						(changes.recruits_done as Array).append(id)
 					"yoch", "anubis", "fallen":

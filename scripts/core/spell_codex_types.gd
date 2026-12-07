@@ -29,6 +29,7 @@ const FUNCTION_OF := {
 	&"weaken": SUPPORT, &"weakenen": SUPPORT, &"mark_of_sun": SUPPORT, &"metut_iguep": SUPPORT, &"rock_body": SUPPORT,
 	&"stone_body": SUPPORT, &"verdant_might": SUPPORT, &"verdant_shell": SUPPORT, &"keen_gaze": SUPPORT,
 	&"ether_link": SUPPORT, &"aegis_iris": SUPPORT, &"seger": SUPPORT, &"ak": SUPPORT, &"mekhat": SUPPORT,
+	&"bestow": SUPPORT, &"bestow_zahav": SUPPORT, &"henek": SUPPORT, &"henek_zahav": SUPPORT,
 	# Skills: utilidade (cura)
 	&"energy_eat": UTILITY, &"mend": UTILITY,
 	# Rezas
@@ -36,6 +37,7 @@ const FUNCTION_OF := {
 	&"hasneh_haboer": ATTACK, &"shalhevet": ATTACK, &"esh": ATTACK, &"ur_esh": ATTACK, &"nitzotz": ATTACK, &"esh_ochelet": ATTACK,
 	&"haganah": SUPPORT, &"magen": SUPPORT, &"gevurah": SUPPORT, &"zohar": SUPPORT, &"sanverim": SUPPORT, &"chaki": SUPPORT,
 	&"nogah": SUPPORT, &"meir": SUPPORT, &"gever": SUPPORT, &"angel_hug": SUPPORT, &"gods_message": SUPPORT,
+	&"mattan": SUPPORT, &"mattan_zahav": SUPPORT,
 	&"refuah": UTILITY, &"tahorah": UTILITY, &"nechamah": UTILITY, &"lior": UTILITY, &"seraf": UTILITY,
 	&"adin": UTILITY, &"adina": UTILITY, &"adinut": UTILITY,
 }
