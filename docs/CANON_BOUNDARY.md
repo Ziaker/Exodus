@@ -69,6 +69,10 @@ Este documento separa de forma explícita o que pertence ao **jogo principal (ca
 
 ---
 
+* **D-256 — organização e cena angelical:** a pasta [`docs/lore/`](lore/README.md) é a área de consulta e evolução da narrativa; oito atos sem prólogo/introdução. **D-256 — anjo não identificado, semelhança entre Gabriel e Deviron:** questiona a motivação real da ascensão, a falta de asas de Deviron (semelhança com Gabriel) e a presença de Yoch; menciona edição/rematerialização de carne em humanos para testes, ainda sem nome. Conhece a presença de Yoch, mas o despreza e **nunca o ataca no combate contra ele**. É prenúncio da semelhança entre mensageiro e caído; motivações de Gabriel desconhecidas, tédio apenas aparente. Identidade do anjo, ato, falas e detalhes de implementação pendentes. Ver [`docs/lore/EVENTOS_AVULSOS.md`](lore/EVENTOS_AVULSOS.md#e-ang-001--semelhança-entre-o-mensageiro-e-o-caído-d-256). Não vincular o elenco do Survival aos anjos canônicos.
+
+---
+
 ## 2. NÃO-CANÔNICO — Exclusivos do Survival Mode (`for fun` / sandbox, fora da lore)
 
 * **Estrutura roguelike (`D-066`–`D-076`, `D-101`, `D-114`):** 5 estratos de 7 demônios, Guardiões (`SUCCUBUS`, `INCUBUS`, `LAKSHMI`, `PAZUZU`, `BEELZEBUB`), `DESCEND`, labirintos 25×21 procedurais (estratos 2–5), **Necrópole Saturnina** como 1ª dungeon do Survival (`D-114`, [`docs/NECROPOLE_SATURNINA.md`](NECROPOLE_SATURNINA.md)), `OMEN` 0–5, `CODEX`, `DAILY`, score, 3 continues, `follow_hero` (`D-101`).

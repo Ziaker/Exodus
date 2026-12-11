@@ -35,6 +35,7 @@ visual pertence exclusivamente ao diretor criativo.
 
 ### 0.3 Relação com outros documentos
 
+- [`docs/lore/README.md`](lore/README.md) — área dedicada à consulta, organização e evolução do plot, mundo, personagens, decisões narrativas, prólogo separado dos oito atos, eventos avulsos e pendências (D-256). O índice global de IDs e o histórico abaixo continuam preservados; novas decisões de lore devem ser registradas na pasta e referenciadas no índice, com atualização das seções correlatas quando necessário. Não confundir ato narrativo com ACT de combate.
 - `docs/COMBAT_SPEC.md` — fonte técnica autoritativa de combate. Fórmulas, limiares e
   valores não são duplicados neste GDD; são linkados.
 - `assets/SOURCE_ASSETS.md` — proveniência dos assets temporários.
@@ -1662,6 +1663,14 @@ A história de **EXODUS** aborda **simetria**, **perfeição** e **falsos Messia
 - **Fonte:** `Polaris.zip/chat.txt`, mensagens do criador de 23–30/11/2026 e confirmação de Jesus na história em 04/12. A mídia omitida não foi recuperada. Os registros são narrativos, não implementação.
 
 - **D-252 (2026-12-05), identidade mecânica confirmada de Judas:** humano, sem EN e PP, arsenal ofensivo de arremessáveis PHYS e capacidades passivas, inspirado no THROW dos ninjas de Final Fantasy. Não define passivas individuais, atributos, progressão, aparência ou arco narrativo adicional. Os oito itens universais são D-253; implementação de Judas não autorizada nesta etapa.
+
+### 14.4 D-256 — Organização da lore e prenúncio Gabriel/Deviron — **CÂNONE NARRATIVO; IMPLEMENTAÇÃO PENDENTE**
+
+A campanha possui **oito atos**, sem contar o prólogo/introdução. A distribuição de eventos, títulos e limites dos atos ainda não foi definida; a nova área [`docs/lore/`](lore/README.md) concentra esse trabalho.
+
+**D-256 — anjo não identificado, semelhança entre Gabriel e Deviron:** questiona a motivação real da ascensão, a falta de asas de Deviron (semelhança com Gabriel) e a presença de Yoch; menciona edição/rematerialização de carne em humanos para testes, ainda sem nome. Conhece a presença de Yoch, mas o despreza e **nunca o ataca no combate contra ele**. É prenúncio da semelhança entre mensageiro e caído; motivações de Gabriel desconhecidas, tédio apenas aparente. Identidade do anjo, ato, falas e detalhes de implementação pendentes. Ver [`docs/lore/EVENTOS_AVULSOS.md`](lore/EVENTOS_AVULSOS.md#e-ang-001--semelhança-entre-o-mensageiro-e-o-caído-d-256).
+
+---
 
 ## 15. Cosmologia e teologia — **CONFIRMADO / PENDENTE**
 
@@ -3810,3 +3819,6 @@ No mapa, só MEND (20 HP) e Refuah (25 HP) são usáveis, sem custo de recurso, 
 Ofertas, compras, troca, duelo e claim persistem no save v4; campos ausentes começam em zero/vazio. A opção C foi aprovada pelo criador em 2026-12-05: rotação com rastro de tinta/energia. A rocha é o único projétil; quando a magia original teria um voo próprio (IGNOMA, Seti, Hema, Kha Heka), o VFX entra diretamente no impacto, inclusive em alvos próprios e aliados. A apresentação não cria turno, hit, reação ou evento. As figuras dos NPCs usam a opção C escolhida; os diálogos, o adversário concreto do Magus e o fallback do Scribe aguardam o criador. O fallback do Scribe sem magias desconhecidas não inventa prêmio.
 
 Testes: `tests/verify_casting_stones.gd` (catálogo, save v3/v4, colocação, transações, curas de campo, paridade pedra vs. magia/prece, fila, SILENCE, reação e VFX hook).
+
+- **D-256 · 2026-12-11 (decisão do criador) — organização da lore e nova cena angelical.**
+  Campanha com oito atos além do prólogo/introdução, centralizada em `docs/lore/` sem remover o histórico anterior. **D-256 — anjo não identificado, semelhança entre Gabriel e Deviron:** questiona a motivação real da ascensão, a falta de asas de Deviron (semelhança com Gabriel) e a presença de Yoch; menciona edição/rematerialização de carne em humanos para testes, ainda sem nome. Conhece a presença de Yoch, mas o despreza e **nunca o ataca no combate contra ele**. É prenúncio da semelhança entre mensageiro e caído; motivações de Gabriel desconhecidas, tédio apenas aparente. Identidade do anjo, ato, falas e detalhes de implementação pendentes. Ver [`docs/lore/EVENTOS_AVULSOS.md`](lore/EVENTOS_AVULSOS.md#e-ang-001--semelhança-entre-o-mensageiro-e-o-caído-d-256). A proibição de atacar Yoch vale exclusivamente para esse encontro; nenhuma mecânica foi implementada nesta decisão.
