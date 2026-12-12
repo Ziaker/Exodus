@@ -22,7 +22,9 @@ Cafarnaum. A transição jogável e sua integração com o Godot estão **PENDEN
 - Na margem há um homem pescando, cuja identidade não é apresentada pelo nome ao jogador. Internamente, trata-se de Yako, irmão de Yoch. Ver E-YAK-001.
 - O pescador comenta um milagre de águas azuis e cristalinas através de magia. Acredita que Jesus seria capaz de ensinar a ele e ao irmão essa prece, para que os peixes e as bebidas fossem mais saborosos.
 
-**Limites:** a crença do pescador não estabelece autoria do milagre ou ensino efetivo da prece; o conteúdo literal das falas, o motivo do encontro de Jesus, a sequência dos eventos, o ato, o nome do rio, a relação com o lago antes mencionado na D-234, os itens/preços e as interações exatas permanecem pendentes. Não introduzir sistema de pesca jogável nem determinar presença/natureza de peixes como espécie ou fauna sem conciliar com D-126/D-128. Preserva-se D-062 (vista superior, travessa lateral, filtro e continuidade visual).
+**Complemento D-258:** opções ignorar ou perguntar se Jesus fez aquilo; o pescador não sabe, relata que a água já estava azul quando chegaram e acredita que o milagre ocorreu diretamente na sua vinda, pois era o único pescando na margem. Logo após responder, captura um peixe muito maior que os que costuma encontrar nos rios avermelhados. Ver E-YAK-001 em `docs/lore/EVENTOS_AVULSOS.md` para a sequência e limites da ramificação.
+
+**Limites:** a crença do pescador não estabelece autoria do milagre ou ensino efetivo da prece; o conteúdo literal das falas, o motivo do encontro de Jesus, a sequência dos eventos, o ato, o nome do rio, a relação com o lago antes mencionado na D-234, os itens/preços e as interações exatas permanecem pendentes. Não introduzir sistema de pesca jogável. A D-258 confirma a captura de um peixe na cena; sua natureza/classificação cosmológica continua pendente de conciliação com D-126/D-128. Preserva-se D-062 (vista superior, travessa lateral, filtro e continuidade visual).
 
 ### Cratera de areia branca da abertura
 

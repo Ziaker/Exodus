@@ -21,18 +21,27 @@ Cada evento abaixo tem status e origem. Os IDs E-* são chaves editoriais locais
 
 **CONFIRMADO:** no meio de Cafarnaum, primeira cidade, Jesus real encontra Yoch. O evento em si ainda não foi planejado; o criador ainda não chegou à parte correspondente de sua leitura da Bíblia. Não preencher com um episódio bíblico por inferência. Ato, gatilho, falas, participação de outros personagens e sequência em relação ao pescador pendentes.
 
-## E-YAK-001 — O pescador sem nome e o rio azul (D-234/D-257)
+## E-YAK-001 — O pescador sem nome e o rio azul (D-234/D-257/D-258)
 
 **CONFIRMADO:** na margem do único rio azul entre os rios avermelhados de EXODUS, em Cafarnaum, há um homem pescando. A identidade interna é Yako, irmão de Yoch, mas o nome não é dado nesse encontro. Ele comenta um milagre de águas azuis e cristalinas através de magia, acreditando que Jesus poderia ensinar a ele e ao irmão a prece, para que peixes e bebidas fossem mais saborosos.
 
-**Limites:** não transformar a crença em fato sobre Jesus ou o milagre, não revelar o nome na fala/UI, não confirmar ensino, efeito mágico, existência de fauna ou mecânica de pesca além do enunciado. A localização atual é o rio; a menção anterior a lago em D-234 permanece no histórico, sem concluir que o rio e o lago sejam a mesma coisa. Falas literais, ato e ordem dos encontros pendentes. Ver [LOCAIS](LOCAIS.md).
+### Continuação do diálogo (D-258)
+
+Após o comentário inicial registrado na D-257, o jogador recebe duas opções (conteúdo, não texto final de UI):
+
+- **Ignorar.** Comportamento posterior ainda não especificado.
+- **Perguntar se Jesus teria feito aquilo.** O pescador diz não saber. Quando chegaram, a água já estava azul. Acredita ter sido um milagre ocorrido diretamente na sua vinda, pois era o único que estava pescando na margem. Logo após a resposta, ele captura um grande peixe e menciona que é muito maior do que os que normalmente encontra nos rios avermelhados.
+
+**Nota de precisão:** “sua vinda” preserva a formulação do criador, sem escolher o referente. A captura do peixe é um acontecimento explícito, não uma hipótese. O tamanho é comparado pelo pescador com suas capturas habituais, sem causalidade ou valor numérico definido. Não fixar se a captura também ocorre ao ignorar.
+
+**Limites:** não transformar a crença em fato sobre Jesus ou o milagre, não revelar o nome na fala/UI, não confirmar ensino, efeito mágico ou mecânica de pesca além do enunciado. A presença do peixe capturado é confirmada na cena pela D-258; sua classificação e a conciliação com a ausência da raça dos Animais permanecem abertas. A localização atual é o rio; a menção anterior a lago em D-234 permanece no histórico, sem concluir que o rio e o lago sejam a mesma coisa. Falas literais, ato e ordem dos encontros pendentes. Ver [LOCAIS](LOCAIS.md).
 
 ## Outros acontecimentos aprovados (âncoras narrativas)
 
 | Evento | Definição e condição | Posição |
 |---|---|---|
 | E-JES-001 | Jesus real encontra Yoch no meio de Cafarnaum (D-257); evento não planejado | Primeira cidade; ato pendente |
-| E-YAK-001 | Yako humano, seguidor de Jesus, pescador anônimo na margem do rio azul; comentário sobre águas cristalinas e desejo de aprender a prece (D-234/D-257) | Primeira cidade; ato pendente |
+| E-YAK-001 | Yako humano, seguidor de Jesus, pescador anônimo na margem do rio azul; comentário sobre águas cristalinas e desejo de aprender a prece; opções ignorar/perguntar, resposta incerta sobre Jesus e captura de peixe grande na sequência da pergunta (D-234/D-257/D-258) | Primeira cidade; ato pendente |
 | E-ANP-001 | Primeiro encontro com Anpu: identifica Deviron como Unas em sua perspectiva; estranha Yoch, convida ambos ao combate; prece seguida de Ra'am provoca observação sobre a magia (D-226) | Ato pendente |
 | E-GAB-001 | Gabriel à saída do templo após o quarto anjo repreende Yoch por seguir o Demiurgo, censura hebraica pendente, e infecta seu braço (D-147/D-226) | Após quarto anjo; ato pendente |
 | E-ANP-002 | Anpu solicita demonstração, copia a magia como Heka Ra'am, deixa Yoch a 1 HP, parabeniza-o e deixa consumível sem nome (+5 MAK/+5 MEF/+20 EN base latente para Yoch). Aprendizado condicional da magia por Anpu (D-226) | Cronologia da segunda demonstração em aberto |

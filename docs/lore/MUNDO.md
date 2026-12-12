@@ -88,9 +88,9 @@ Pássaros tier 2 e 3 mantêm mais capacidades e anatomia animalescas e conseguem
 
 O desfecho e a origem da Dimensão Daema estão em [PLOT.md](PLOT.md); D-248 prevalece sobre descrições anteriores genéricas. A hipótese de Maziks como habitantes da dimensão não é fato universal confirmado.
 
-## Hidrografia e referência a peixes (D-257)
+## Hidrografia e peixes (D-257/D-258)
 
-O rio de Cafarnaum é azul e cristalino, único entre os rios avermelhados de EXODUS. Yako pesca e menciona peixes e bebidas mais saborosos como motivação para aprender a prece que acredita que Jesus poderia ensinar. Essa é uma fala e ação canônicas da cena; a existência/natureza dos peixes e sua relação com a ausência da raça dos Animais na era primordial não foram esclarecidas. Não revogar D-126/D-128 nem excluir a cena; conciliação pendente do criador. Ver [LOCAIS](LOCAIS.md).
+O rio de Cafarnaum é azul e cristalino, único entre os rios avermelhados de EXODUS. Yako pesca e menciona peixes e bebidas mais saborosos como motivação para aprender a prece que acredita que Jesus poderia ensinar. A D-258 confirma que Yako captura um grande peixe logo após responder à pergunta sobre Jesus, comparando-o aos peixes menores que costuma encontrar nos rios avermelhados. Portanto, a presença do peixe na cena está confirmada, assim como o relato de capturas habituais; sua natureza/classificação e relação com a ausência da raça dos Animais na era primordial continuam sem esclarecimento. Não concluir causalidade entre a cor das águas e o tamanho dos peixes. Não revogar D-126/D-128 nem excluir a cena; conciliação pendente do criador. Ver [LOCAIS](LOCAIS.md).
 
 ## Experimentos sobre humanos (D-256)
 
