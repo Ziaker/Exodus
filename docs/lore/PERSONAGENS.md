@@ -106,7 +106,7 @@ Ficha e comportamento de combate: [COMBAT_SPEC.md, D-235](../COMBAT_SPEC.md#d-23
 
 **Identidade e personalidade:** Yoch não é João Batista (D-234 corrige a identificação de D-232; mantém-se Yochanan como origem do nome). A referência de dupla é João e Tiago, Filhos do Trovão. **Yako é irmão de Yoch.** Yako tem ambições e personalidade afrontosa, bruta e impetuosa; Yoch é igualmente impetuoso, porém mais calmo. Não se fixam as ambições específicas, diálogos ou desfecho dos irmãos.
 
-**Campanha:** Yako será encontrado cedo no jogo, ainda humano, já seguindo Jesus em Cafarnaum, perto de um lago. Posteriormente torna-se Mazik por influência de Gabriel, como punição pela heresia de seguir Deviron e ser mago verdadeiro. Yako é boss no jogo, conjura preces e usa EN. Não se presume a cronologia exata da mudança de lealdade, da transformação e da luta, nem o papel adicional de Jesus ou Gabriel.
+**Campanha:** Yako será encontrado cedo no jogo, ainda humano, já seguindo Jesus em Cafarnaum. D-257: aparece como pescador anônimo na margem do rio azul; comenta o milagre das águas e acredita que Jesus poderia ensinar a ele e ao irmão essa prece para melhorar o sabor de peixes e bebidas. A crença não comprova autoria ou ensino. A referência anterior a lago (D-234) permanece histórica. Ver [EVENTOS_AVULSOS](EVENTOS_AVULSOS.md). Posteriormente torna-se Mazik por influência de Gabriel, como punição pela heresia de seguir Deviron e ser mago verdadeiro. Yako é boss no jogo, conjura preces e usa EN. Não se presume a cronologia exata da mudança de lealdade, da transformação e da luta, nem o papel adicional de Jesus ou Gabriel.
 
 **Progressão mágica:** Yoch aprende ZAHAV com Anpu e aprende `Barak` com Yako. `Barak` é também uma versão ZAHAV de `Ra'am`, distinta de `Heka Ra'am` (Anpu, D-226). Perto do final do jogo Yoch aprende `Barak Ha'ra'am`, ZAHAV de `Barak`. `Barak` e `Barak Ha'ra'am` não terão VFX tipográfico de reza (exceção expressa à D-113). `Ra'am` original mantém seu visual e a ficha atual; `Heka Ra'am` mantém suas regras anteriores.
 
@@ -121,6 +121,10 @@ Ficha e comportamento de combate: [COMBAT_SPEC.md, D-235](../COMBAT_SPEC.md#d-23
 - **26/11, 12:27–12:28:** Herodes é boss com três lacaios que o curam constantemente, reafirmando o conceito histórico de 26/04/2025. D-146/D-147 fixam Tzaraat e a dependência de sacerdotes. Correntes e condição obrigatória de eliminar os três antes de Herodes permanecem referência histórica não revalidadas; sem ficha ou regras novas.
 - **05/12, 14:33–14:34:** descrição posterior de Yoch: pele marrom, cabelo loiro, olhos azuis (simbolizam ser usuário de magia); torna-se branco por Tzaraat. **Divergência visual:** o roteiro de 22/11 registra olhos amarelos; a descrição de 05/12 é posterior, mas a aplicação da cor à cena inicial e a arte final ficam para conciliação autoral (D-239). Preservar o texto original e não modificar sprites. A expressão coloquial “Permavenom de EXODUS” não revoga D-147 (Tzaraat antecessora de Permavenom), nem a imunidade/transmissão/limpeza de D-147/D-148.
 - **Fonte:** `Polaris.zip/chat.txt`, 26/11 e 05/12/2026, mensagens do criador; sem dados pessoais ou imagens omitidas.
+
+## Complemento D-257 — Jesus real e Yoch em Cafarnaum
+
+O Jesus real encontra Yoch no meio da primeira cidade. A natureza do evento ainda não foi planejada pelo criador, que não chegou a essa parte da leitura bíblica. Não antecipar o episódio, falas ou relação entre os personagens. Ver [EVENTOS_AVULSOS](EVENTOS_AVULSOS.md).
 
 ## Complemento D-256 — Gabriel, Deviron e o anjo não identificado
 

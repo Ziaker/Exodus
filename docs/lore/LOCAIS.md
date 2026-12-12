@@ -12,6 +12,18 @@ para o mapa-múndi por uma travessa lateral. Nas duas vistas, o filtro **Cartuch
 Fita de horror** é obrigatório e a estética deve seguir a dos ambientes aprovados de
 Cafarnaum. A transição jogável e sua integração com o Godot estão **PENDENTES**.
 
+### Cafarnaum — primeira cidade (D-257, 2026-12-12)
+
+**CONFIRMADO — narrativa e design; implementação não realizada nesta decisão.**
+
+- Primeira cidade do jogo. Apresenta o básico das mecânicas do overworld: comprar itens básicos de cura e conversar com NPCs.
+- O Jesus real (D-250), não o Jesus maligno, encontra Yoch no meio da cidade durante um evento cujo conteúdo o criador ainda não planejou, pois ainda não chegou a essa parte da leitura bíblica. Ver E-JES-001.
+- A cidade possui uma margem de rio azul, único entre os rios avermelhados de EXODUS. A água é descrita como azul e cristalina.
+- Na margem há um homem pescando, cuja identidade não é apresentada pelo nome ao jogador. Internamente, trata-se de Yako, irmão de Yoch. Ver E-YAK-001.
+- O pescador comenta um milagre de águas azuis e cristalinas através de magia. Acredita que Jesus seria capaz de ensinar a ele e ao irmão essa prece, para que os peixes e as bebidas fossem mais saborosos.
+
+**Limites:** a crença do pescador não estabelece autoria do milagre ou ensino efetivo da prece; o conteúdo literal das falas, o motivo do encontro de Jesus, a sequência dos eventos, o ato, o nome do rio, a relação com o lago antes mencionado na D-234, os itens/preços e as interações exatas permanecem pendentes. Não introduzir sistema de pesca jogável nem determinar presença/natureza de peixes como espécie ou fauna sem conciliar com D-126/D-128. Preserva-se D-062 (vista superior, travessa lateral, filtro e continuidade visual).
+
 ### Cratera de areia branca da abertura
 
 O mesmo terreno serve às duas vistas. Na vista superior, a crista elevada
@@ -58,7 +70,7 @@ Demais localizações, geografia, hubs, dungeons e regras de exploração: **PEN
 
 ## Outros lugares citados na lore
 
-- **Cafarnaum:** encontro inicial com Yako perto de um lago; nome/local exato do lago pendente (D-234).
+- **Cafarnaum:** primeira cidade, encontro com Jesus real e pescador anônimo à margem do rio azul (D-257). A referência anterior a um lago (D-234) não estabelece sua relação geográfica com o rio.
 - **Céu:** origem de Deviron antes da expulsão; indescritível e irrelevante em detalhes para o plot (D-126/D-128). A ausência de asas e semelhança com Gabriel entram no evento E-ANG-001 (D-256).
 - **Templos e dungeons angelicais:** locais de ensino das rezas; após o quarto anjo Gabriel aparece à saída do templo. Yoch permanece fora de dungeons para Hineni, com Anpu substituindo-o em pontos da história (D-144/D-145/D-226/D-251).
 - **Dimensão Daema:** universo antigo após o reset (D-248). Ver [PLOT](PLOT.md).

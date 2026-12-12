@@ -47,7 +47,7 @@ A história de **EXODUS** aborda **simetria**, **perfeição** e **falsos Messia
 | Era primordial | Teste de criação da humanidade; Deviron e anjos experimentais | D-126/D-128 |
 | Antes da chegada | Anpu possui relevância nos acontecimentos anteriores à vinda de Deviron, sem cronologia definida | D-144 |
 | Prólogo | Expulsão pelos anjos, queda e promessa de retorno ao céu; abertura e resgate de Yoch | D-050/D-051/D-128 |
-| Início do jogo | Yako humano segue Jesus em Cafarnaum perto de um lago | D-234 |
+| Início do jogo | Cafarnaum é a primeira cidade; compra de itens básicos de cura e conversas com NPCs. Jesus real encontra Yoch no meio da cidade (evento pendente de roteiro). Yako humano, seguidor de Jesus, aparece sem nome como pescador na margem do único rio azul | D-234/D-257 |
 | Primeiro encontro Anpu | Anpu identifica Deviron como Unas em sua perspectiva; desafia Deviron e Yoch | D-226 |
 | Após o quarto anjo | Gabriel repreende Yoch e o infecta; não identifica o quarto anjo com Gabriel | D-226/D-147 |
 | Yako | Punição por Herodes, súplica no leito de morte, edição corporal por Gabriel; Yoch mata Yako Mazik e desperta para EN | D-234/D-249 |

@@ -25,7 +25,9 @@ Nenhum item desta página deve ser convertido em decisão de design, cena, regra
 | Moisés/Óros | O objeto é canônico, a cosmologia Sudê-misê não deve virar subtrama; presença e uso do cajado, limites de invocação abertos | D-144/D-145 |
 | Hineni | Alcance, custo, interface, alvos simultâneos, bloqueios, implementação | D-251 |
 | Mundo | Explicação do reset, destino de Deviron, sobreviventes, memória/alma, hipótese Maziks como criaturas da Dimensão Daema | D-248 |
-| Locais | Nome do lago, geografia, hubs, facções, dungeons, vínculos entre mapas e atos | GDD §16, D-234 |
+| Cafarnaum | Evento Jesus real/Yoch a definir após leitura bíblica; falas do pescador, ordem dos encontros, catálogo/preços de itens de cura, interações e implementação do overworld | D-257 |
+| Rio azul e peixes | Nome do rio, relação com o lago da D-234, origem do milagre, existência/natureza dos peixes e conciliação com ausência da raça dos Animais. Não concluir que Jesus realizou ou ensinou a prece | D-126/D-128/D-234/D-257 |
+| Locais | Geografia, hubs, facções, dungeons, vínculos entre mapas e atos | GDD §16, D-234/D-257 |
 | Prólogo | Marcadores hebraicos, nomes, falas, divergências e detalhes do roteiro | D-050/D-051, D-249 |
 
 ## Banco histórico separado

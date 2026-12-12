@@ -1785,7 +1785,7 @@ Pássaros tier 2 e 3 mantêm mais capacidades e anatomia animalescas e conseguem
 
 **Identidade e personalidade:** Yoch não é João Batista (D-234 corrige a identificação de D-232; mantém-se Yochanan como origem do nome). A referência de dupla é João e Tiago, Filhos do Trovão. **Yako é irmão de Yoch.** Yako tem ambições e personalidade afrontosa, bruta e impetuosa; Yoch é igualmente impetuoso, porém mais calmo. Não se fixam as ambições específicas, diálogos ou desfecho dos irmãos.
 
-**Campanha:** Yako será encontrado cedo no jogo, ainda humano, já seguindo Jesus em Cafarnaum, perto de um lago. Posteriormente torna-se Mazik por influência de Gabriel, como punição pela heresia de seguir Deviron e ser mago verdadeiro. Yako é boss no jogo, conjura preces e usa EN. Não se presume a cronologia exata da mudança de lealdade, da transformação e da luta, nem o papel adicional de Jesus ou Gabriel.
+**Campanha:** Yako será encontrado cedo no jogo, ainda humano, já seguindo Jesus em Cafarnaum. D-257 esclarece a cena na margem do rio azul, pescando sem nome apresentado ao jogador; a menção anterior a um lago permanece no histórico D-234, sem definir a relação geográfica. Posteriormente torna-se Mazik por influência de Gabriel, como punição pela heresia de seguir Deviron e ser mago verdadeiro. Yako é boss no jogo, conjura preces e usa EN. Não se presume a cronologia exata da mudança de lealdade, da transformação e da luta, nem o papel adicional de Jesus ou Gabriel.
 
 **Progressão mágica:** Yoch aprende ZAHAV com Anpu e aprende `Barak` com Yako. `Barak` é também uma versão ZAHAV de `Ra'am`, distinta de `Heka Ra'am` (Anpu, D-226). Perto do final do jogo Yoch aprende `Barak Ha'ra'am`, ZAHAV de `Barak`. `Barak` e `Barak Ha'ra'am` não terão VFX tipográfico de reza (exceção expressa à D-113). `Ra'am` original mantém seu visual e a ficha atual; `Heka Ra'am` mantém suas regras anteriores.
 
@@ -1813,6 +1813,18 @@ Imagens confirmadas: mar de areia branca, lugar desolado, céu vermelho-escuro.
 para o mapa-múndi por uma travessa lateral. Nas duas vistas, o filtro **Cartucho ocre +
 Fita de horror** é obrigatório e a estética deve seguir a dos ambientes aprovados de
 Cafarnaum. A transição jogável e sua integração com o Godot estão **PENDENTES**.
+
+### Cafarnaum — primeira cidade (D-257, 2026-12-12)
+
+**CONFIRMADO — narrativa e design; implementação não realizada nesta decisão.**
+
+- Primeira cidade do jogo. Apresenta o básico das mecânicas do overworld: comprar itens básicos de cura e conversar com NPCs.
+- O Jesus real (D-250), não o Jesus maligno, encontra Yoch no meio da cidade durante um evento cujo conteúdo o criador ainda não planejou, pois ainda não chegou a essa parte da leitura bíblica. Ver E-JES-001.
+- A cidade possui uma margem de rio azul, único entre os rios avermelhados de EXODUS. A água é descrita como azul e cristalina.
+- Na margem há um homem pescando, cuja identidade não é apresentada pelo nome ao jogador. Internamente, trata-se de Yako, irmão de Yoch. Ver E-YAK-001.
+- O pescador comenta um milagre de águas azuis e cristalinas através de magia. Acredita que Jesus seria capaz de ensinar a ele e ao irmão essa prece, para que os peixes e as bebidas fossem mais saborosos.
+
+**Limites:** a crença do pescador não estabelece autoria do milagre ou ensino efetivo da prece; o conteúdo literal das falas, o motivo do encontro de Jesus, a sequência dos eventos, o ato, o nome do rio, a relação com o lago antes mencionado na D-234, os itens/preços e as interações exatas permanecem pendentes. Não introduzir sistema de pesca jogável nem determinar presença/natureza de peixes como espécie ou fauna sem conciliar com D-126/D-128. Preserva-se D-062 (vista superior, travessa lateral, filtro e continuidade visual).
 
 ### Cratera de areia branca da abertura
 
@@ -3822,3 +3834,6 @@ Testes: `tests/verify_casting_stones.gd` (catálogo, save v3/v4, colocação, tr
 
 - **D-256 · 2026-12-11 (decisão do criador) — organização da lore e nova cena angelical.**
   Campanha com oito atos além do prólogo/introdução, centralizada em `docs/lore/` sem remover o histórico anterior. **D-256 — anjo não identificado, semelhança entre Gabriel e Deviron:** questiona a motivação real da ascensão, a falta de asas de Deviron (semelhança com Gabriel) e a presença de Yoch; menciona edição/rematerialização de carne em humanos para testes, ainda sem nome. Conhece a presença de Yoch, mas o despreza e **nunca o ataca no combate contra ele**. É prenúncio da semelhança entre mensageiro e caído; motivações de Gabriel desconhecidas, tédio apenas aparente. Identidade do anjo, ato, falas e detalhes de implementação pendentes. Ver [`docs/lore/EVENTOS_AVULSOS.md`](lore/EVENTOS_AVULSOS.md#e-ang-001--semelhança-entre-o-mensageiro-e-o-caído-d-256). A proibição de atacar Yoch vale exclusivamente para esse encontro; nenhuma mecânica foi implementada nesta decisão.
+
+- **D-257 · 2026-12-12 (decisão do criador) — Cafarnaum, primeiro encontro com Jesus real e pescador anônimo — CÂNONE NARRATIVO E DESIGN.**
+  **Cafarnaum é a primeira cidade de EXODUS.** Nela estão as mecânicas básicas do overworld: compra de itens básicos de cura e conversas com NPCs. No meio da cidade, o Jesus real encontra Yoch em evento ainda não planejado. Na margem de um rio azul, único entre os rios avermelhados de EXODUS, há um homem pescando, sem nome apresentado ao jogador (é Yako). Ele comenta o milagre das águas azuis e cristalinas através de magia e acredita que Jesus seria capaz de ensinar a ele e ao irmão essa prece, para que peixes e bebidas fossem mais saborosos. A margem do rio é a localização atual do encontro antes descrito como perto de um lago (D-234); não se define se há outro lago, nem o nome do rio. A fala expressa a crença de Yako, não comprova autoria do milagre, capacidade de Jesus ou aprendizado da prece. A referência a peixes e o ato de pescar são confirmados na cena, mas a existência/natureza de fauna e sua relação com a ausência da raça dos Animais (D-126/D-128) precisam de definição autoral. Não criar sistema de pesca, catálogo de loja, falas definitivas, ordem entre eventos ou ato por inferência. Registro detalhado: `docs/lore/LOCAIS.md` e `docs/lore/EVENTOS_AVULSOS.md` (E-JES-001, E-YAK-001). Nenhum código, arte ou diálogo literal alterado.
