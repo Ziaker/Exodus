@@ -6,6 +6,10 @@ Lore das formas de conjurar e suas implicações na campanha; fichas, fórmulas 
 
 ## Reza versus magia própria (D-146, D-249)
 
+**D-259 — Magia Holy e Kotodama.** Kotodama existe em Maesto. **Magia Holy é Kotodama**, a magia das preces, dos pedidos e das implorações. Conjurar por meio de uma prece consiste unicamente em pedir ajuda a uma entidade superior para recorrer às capacidades dela. Quanto mais o fiel sabe sobre o que essa entidade é capaz de fazer, mais consegue conjurar ao rezar a ela.
+
+**D-259 — Culto e poder em Maesto.** Quanto mais os **Sudê-misês** e os **Daemas** são cultuados, mais poderosos se tornam.
+
 **D-146 (distinção narrativa entre Reza e magia própria):** **Reza** é um pedido intermediado entre fiel e efeito: a energia para realizá-lo provém do **Daema detentor da prece**, não do humano que pede. **Magia verdadeira** provém da energia do próprio ser, de seu corpo, espírito e mente em harmonia. Assim, quando **Deviron absorve um anjo** e anula sua existência (D-128), **as preces daquele anjo deixam de produzir efeito nas mãos dos humanos que dependiam dele**; nada acontece na conjuração. **Yoch é exceção:** já usa, inconscientemente, sua **própria EN**, mesmo ao executar preces que os demais humanos obtêm dos anjos. Isso é **cânone narrativo**, não uma ordem para mudar o custo em PP, o menu de PRAY, a ausência atual de barra de EN de Yoch, os tipos de recurso ou a implementação das magias: seu **acesso explícito a EN em etapa posterior** está narrativamente confirmado pela D-249 após a morte de Yako pelas mãos de Yoch; forma de transição e regra mecânica permanecem pendentes. Ver §13.2.
 
 - Rezas são ensinadas pelos anjos nos templos; todas as magias de fogo por Gabriel (D-128).

@@ -11,6 +11,8 @@
 
 **Lore (D-128; GDD §9.1):** as magias de reza são aprendidas pelos ensinamentos dos anjos em seus templos; todas as magias de fogo são ensinadas por Gabriel. A distribuição e o desbloqueio mecânico continuam sujeitos às decisões de campanha, sem alteração das regras D-118.
 
+**D-259 — [Magia Holy e Kotodama em Maesto](lore/MAGIA_E_RELIGIAO.md).** Magia Holy é Kotodama. Pela prece, o fiel pede ajuda a uma entidade superior para usar as capacidades dela. Quanto melhor as conhece, mais consegue conjurar ao rezar a essa entidade.
+
 **D-146 — esclarecimento narrativo sobre a fonte de energia (sem alteração da D-118):** a **Reza** dos humanos comuns intermedeia um pedido e a manifestação de uma magia, cuja energia provém do **Daema detentor da prece**. Depois de **Deviron absorver o anjo**, as preces alimentadas por aquele Daema **não produzem mais efeito** para humanos que dependem dele. **Yoch é exceção**: embora não saiba, já é um mago real e usa **sua própria EN**; por isso suas conjurações continuam funcionando mesmo após a absorção. Isso **não revoga** a aprendizagem das magias angelicais por Yoch ao derrotar um anjo, nem modifica seus custos em **PP**, a classificação das habilidades, a execução atual ou o recurso exibido no HUD. A **D-249** confirma que, após matar Yako Mazik, Yoch libera a própria capacidade e passa a conjurar por EN. A transição mecânica, custos, repertório e interface continuam sem implementação aprovada; nada muda nas rezas iniciais. A falha de conjuração de humanos dependentes ainda exige especificação mecânica antes de ser implementada.
 
 
